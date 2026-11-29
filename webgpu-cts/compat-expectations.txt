@@ -703,8 +703,6 @@ crbug.com/407076123 [ linux nvidia ] webgpu:api,validation,createBindGroup:buffe
 # Not implemented yet
 crbug.com/342840940 [ angle-opengl arch-x86_64 compat-min-es31 desktop display-server-x memory_ge_16gb nvidia-0x2184 release ubuntu ] webgpu:api,validation,capability_checks,features,texture_formats:check_capability_guarantees: [ Failure ]
 
-# Regression on Pixel 10 devices
-crbug.com/524800786 [ android android-pixel-10 ] webgpu:api,validation,image_copy,buffer_texture_copies:texture_buffer_usages:copyType="CopyB2T" [ Failure ]
 
 # PowerVR on OpenGLES limits maxSampledTexturesPerShaderStage and
 # maxSamplersPerShaderStage to 13, below the spec minimum of 16, to work around a
@@ -3040,9 +3038,6 @@ crbug.com/0000 [ android-pixel-6 android-t ] webgpu:api,validation,capability_ch
 crbug.com/0000 [ android-pixel-6 android-t ] webgpu:api,validation,capability_checks,limits,maxSampledTexturesPerShaderStage:createPipeline,at_over:limitTest="underDefault";testValueName="overLimit";async=true;bindingCombination="vertexAndFragmentWithPossibleFragmentStageOverflow";order="forward";bindGroupTest="differentGroups" [ Failure ]
 crbug.com/0000 [ android-pixel-6 android-t ] webgpu:api,validation,capability_checks,limits,maxSampledTexturesPerShaderStage:createPipelineLayout,at_over:limitTest="atDefault";testValueName="overLimit";visibility=2;order="shiftByHalf" [ Failure ]
 crbug.com/0000 [ android-pixel-6 ] webgpu:api,validation,capability_checks,limits,maxSampledTexturesPerShaderStage:createPipelineLayout,at_over:limitTest="atMaximum";testValueName="atLimit";visibility=7;order="shiftByHalf" [ Failure ]
-crbug.com/0000 [ android-pixel-6 ] webgpu:api,validation,capability_checks,limits,maxSampledTexturesPerShaderStage:createPipelineLayout,at_over:limitTest="betweenDefaultAndMaximum";testValueName="atLimit";visibility=5;order="shiftByHalf" [ Failure ]
-crbug.com/0000 [ android-pixel-6 ] webgpu:api,validation,capability_checks,limits,maxSampledTexturesPerShaderStage:createPipelineLayout,at_over:limitTest="overMaximum";testValueName="atLimit";visibility=3;order="shiftByHalf" [ Failure ]
-crbug.com/0000 [ android-pixel-6 ] webgpu:api,validation,capability_checks,limits,maxSampledTexturesPerShaderStage:createPipelineLayout,at_over:limitTest="underDefault";testValueName="atLimit";visibility=1;order="shiftByHalf" [ Failure ]
 crbug.com/0000 [ android-pixel-6 ] webgpu:api,validation,createBindGroupLayout:binding_type:entry1={"storageTexture":{"access":"read-only","format":"r32uint"}};entry2={"storageTexture":{"access":"read-only","format":"r32uint"}} [ Failure ]
 crbug.com/0000 [ android-pixel-6 ] webgpu:api,validation,createBindGroupLayout:binding_type:entry1={"storageTexture":{"access":"read-only","format":"r32uint"}};entry2={} [ Failure ]
 crbug.com/0000 [ android-pixel-6 ] webgpu:api,validation,createBindGroupLayout:binding_type:entry1={};entry2={"storageTexture":{"access":"read-only","format":"r32uint"}} [ Failure ]
