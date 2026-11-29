@@ -613,7 +613,6 @@ crbug.com/407109053 [ intel-0x9bc5 linux no-clang-coverage webgpu-adapter-defaul
 # `render_pipeline,overrides:*:isAsync=true` and `fma:values:stage="override"` flaky or failing on Android Qualcomm
 crbug.com/407109054 [ android-r qualcomm ] webgpu:api,operation,render_pipeline,overrides:precision:isAsync=true [ Failure ]
 crbug.com/407109054 [ android-pixel-4 ] webgpu:api,operation,render_pipeline,overrides:multi_entry_points:isAsync=true [ Failure ]
-crbug.com/407109054 [ android-pixel-4 ] webgpu:shader,validation,expression,call,builtin,fma:values:stage="override";type="vec3%3Cf32%3E" [ Failure ]
 
 crbug.com/407109057 [ android-pixel-6 arm ] webgpu:shader,execution,shader_io,fragment_builtins:inputs,interStage:nearFar=[0,1];sampleCount=4;interpolation={"type":"linear","sampling":"sample"} [ Failure ] # CAT:Accuracy
 crbug.com/407109057 [ android-pixel-6 android-t arm ] webgpu:shader,execution,shader_io,fragment_builtins:inputs,interStage:nearFar=[0,1];sampleCount=4;interpolation={"type":"perspective","sampling":"sample"} [ Failure ] # CAT:Accuracy
@@ -639,36 +638,7 @@ crbug.com/407076131 [ intel-0x9bc5 webgpu-dxc-enabled win10 ] webgpu:shader,exec
 
 # Assorted copyToTexture test failures
 crbug.com/358165874 [ linux nvidia-0x2184 ] webgpu:web_platform,copyToTexture,* [ Failure ]
-crbug.com/331237795 [ dawn-backend-validation nvidia release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default webgpu-no-worker win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_canvas:orientation="none";colorSpaceConversion="default";srcFlipYInCopy=false;dstFormat="rg32float";dstPremultiplied=false [ Failure ]
-crbug.com/331237795 [ dawn-backend-validation nvidia release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default webgpu-no-worker win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_canvas:orientation="none";colorSpaceConversion="default";srcFlipYInCopy=false;dstFormat="rgba8unorm";dstPremultiplied=false [ Failure ]
-crbug.com/331237795 [ dawn-backend-validation nvidia release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default webgpu-no-worker win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_canvas:orientation="none";colorSpaceConversion="default";srcFlipYInCopy=true;dstFormat="bgra8unorm-srgb";dstPremultiplied=false [ Failure ]
-crbug.com/331237795 [ dawn-backend-validation nvidia release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default webgpu-no-worker win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_canvas:orientation="none";colorSpaceConversion="default";srcFlipYInCopy=true;dstFormat="bgra8unorm";dstPremultiplied=false [ Failure ]
-crbug.com/331237795 [ dawn-backend-validation nvidia release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default webgpu-no-worker win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_canvas:orientation="none";colorSpaceConversion="default";srcFlipYInCopy=true;dstFormat="rg16float";dstPremultiplied=false [ Failure ]
-crbug.com/331237795 [ dawn-backend-validation nvidia release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default webgpu-no-worker win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_ImageData:alpha="premultiply";orientation="none";colorSpaceConversion="default";srcFlipYInCopy=false;dstFormat="bgra8unorm-srgb";dstPremultiplied=true [ Failure ]
-crbug.com/331237795 [ dawn-backend-validation nvidia nvidia_lt_32.0.15.8180 release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default webgpu-dxc-disabled webgpu-no-worker win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_ImageData:alpha="premultiply";orientation="none";colorSpaceConversion="default";srcFlipYInCopy=false;dstFormat="bgra8unorm";dstPremultiplied=true [ Failure ]
-crbug.com/331237795 [ dawn-backend-validation nvidia nvidia_lt_32.0.15.8180 release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default webgpu-dxc-enabled webgpu-no-worker win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_ImageData:alpha="premultiply";orientation="none";colorSpaceConversion="default";srcFlipYInCopy=false;dstFormat="bgra8unorm";dstPremultiplied=true [ Failure ]
-crbug.com/331237795 [ dawn-backend-validation nvidia release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default webgpu-dxc-disabled webgpu-no-worker win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_ImageData:alpha="premultiply";orientation="none";colorSpaceConversion="default";srcFlipYInCopy=false;dstFormat="r16float";dstPremultiplied=false [ Failure ]
-crbug.com/331237795 [ dawn-backend-validation nvidia release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default webgpu-no-worker win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_ImageData:alpha="premultiply";orientation="none";colorSpaceConversion="default";srcFlipYInCopy=false;dstFormat="r32float";dstPremultiplied=false [ Failure ]
-crbug.com/331237795 [ dawn-backend-validation nvidia release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default webgpu-no-worker win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_ImageData:alpha="premultiply";orientation="none";colorSpaceConversion="default";srcFlipYInCopy=false;dstFormat="r32float";dstPremultiplied=true [ Failure ]
-crbug.com/331237795 [ dawn-backend-validation nvidia release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default webgpu-no-worker win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_ImageData:alpha="premultiply";orientation="none";colorSpaceConversion="default";srcFlipYInCopy=false;dstFormat="r8unorm";dstPremultiplied=false [ Failure ]
-crbug.com/331237795 [ dawn-backend-validation nvidia release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default webgpu-no-worker win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_ImageData:alpha="premultiply";orientation="none";colorSpaceConversion="default";srcFlipYInCopy=false;dstFormat="r8unorm";dstPremultiplied=true [ Failure ]
-crbug.com/331237795 [ dawn-backend-validation nvidia release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default webgpu-no-worker win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_ImageData:alpha="premultiply";orientation="none";colorSpaceConversion="default";srcFlipYInCopy=false;dstFormat="rg32float";dstPremultiplied=false [ Failure ]
-crbug.com/331237795 [ dawn-backend-validation nvidia release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default webgpu-no-worker win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_ImageData:alpha="premultiply";orientation="none";colorSpaceConversion="default";srcFlipYInCopy=false;dstFormat="rg32float";dstPremultiplied=true [ Failure ]
-crbug.com/331237795 [ dawn-backend-validation nvidia release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default webgpu-no-worker win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_ImageData:alpha="premultiply";orientation="none";colorSpaceConversion="default";srcFlipYInCopy=false;dstFormat="rg8unorm";dstPremultiplied=true [ Failure ]
-crbug.com/331237795 [ dawn-backend-validation nvidia nvidia_lt_32.0.15.8180 release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default webgpu-dxc-disabled webgpu-no-worker win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_ImageData:alpha="premultiply";orientation="none";colorSpaceConversion="default";srcFlipYInCopy=false;dstFormat="rgb10a2unorm";dstPremultiplied=true [ Failure ]
-crbug.com/331237795 [ dawn-backend-validation nvidia nvidia_lt_32.0.15.8180 release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default webgpu-dxc-enabled webgpu-no-worker win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_ImageData:alpha="premultiply";orientation="none";colorSpaceConversion="default";srcFlipYInCopy=false;dstFormat="rgb10a2unorm";dstPremultiplied=true [ Failure ]
-crbug.com/331237795 [ dawn-backend-validation nvidia release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default webgpu-no-worker win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_ImageData:alpha="premultiply";orientation="none";colorSpaceConversion="default";srcFlipYInCopy=false;dstFormat="rgba16float";dstPremultiplied=false [ Failure ]
-crbug.com/331237795 [ dawn-backend-validation nvidia release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default webgpu-no-worker win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_ImageData:alpha="premultiply";orientation="none";colorSpaceConversion="default";srcFlipYInCopy=false;dstFormat="rgba16float";dstPremultiplied=true [ Failure ]
-crbug.com/331237795 [ dawn-backend-validation nvidia release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default webgpu-no-worker win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_ImageData:alpha="premultiply";orientation="none";colorSpaceConversion="default";srcFlipYInCopy=false;dstFormat="rgba32float";dstPremultiplied=false [ Failure ]
-crbug.com/331237795 [ dawn-backend-validation nvidia release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default webgpu-no-worker win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_ImageData:alpha="premultiply";orientation="none";colorSpaceConversion="default";srcFlipYInCopy=false;dstFormat="rgba8unorm-srgb";dstPremultiplied=true [ Failure ]
-crbug.com/331237795 [ dawn-backend-validation nvidia release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default webgpu-no-worker win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_ImageData:alpha="premultiply";orientation="none";colorSpaceConversion="default";srcFlipYInCopy=true;dstFormat="bgra8unorm-srgb";dstPremultiplied=false [ Failure ]
-crbug.com/331237795 [ dawn-backend-validation nvidia release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default webgpu-no-worker win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_ImageData:alpha="premultiply";orientation="none";colorSpaceConversion="default";srcFlipYInCopy=true;dstFormat="bgra8unorm-srgb";dstPremultiplied=true [ Failure ]
-crbug.com/331237795 [ dawn-backend-validation nvidia release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default webgpu-no-worker win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_ImageData:alpha="premultiply";orientation="none";colorSpaceConversion="default";srcFlipYInCopy=true;dstFormat="r16float";dstPremultiplied=true [ Failure ]
 crbug.com/407076128 [ dawn-backend-validation nvidia release-x64 target-cpu-64 webgpu-adapter-default win ] webgpu:web_platform,copyToTexture,ImageBitmap:copy_subrect_from_2D_Canvas:* [ Failure ]
-crbug.com/407076128 [ dawn-backend-validation nvidia-0x2184 release-x64 target-cpu-64 webgpu-adapter-default win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:copy_subrect_from_ImageData:* [ Failure ]
-crbug.com/42241502 [ dawn-backend-validation nvidia-0x2184 release-x64 target-cpu-64 webgpu-adapter-default win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_ImageData:alpha="none";orientation="none";colorSpaceConversion="default";* [ Failure ]
-crbug.com/42241502 [ dawn-backend-validation nvidia-0x2184 release-x64 target-cpu-64 webgpu-adapter-default win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_ImageData:alpha="premultiply";orientation="none";colorSpaceConversion="default";* [ Failure ]
-crbug.com/42241502 [ dawn-backend-validation nvidia-0x2184 release-x64 target-cpu-64 webgpu-adapter-default win10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_canvas:orientation="none";colorSpaceConversion="default";* [ Failure ]
 
 # `copyToTexture,image_file:from_multiple_formats` failures on Android and Linux
 crbug.com/407088842 [ android-pixel-4 ] webgpu:web_platform,copyToTexture,image_file:from_multiple_formats:imageName="four-colors.avif";srcDoFlipYDuringCopy=false [ Failure ]
@@ -975,7 +945,7 @@ crbug.com/560276285 [ linux nvidia-0x2184 ] webgpu:shader,execution,expression,c
 crbug.com/560276285 [ linux nvidia-0x2184 ] webgpu:shader,execution,expression,call,builtin,textureGather:sampled_array_2d_coords:* [ Failure ]
 crbug.com/560276285 [ linux nvidia-0x2184 ] webgpu:shader,execution,expression,call,builtin,textureGatherCompare:array_2d_coords:* [ Failure ]
 
-crbug.com/560293934 [ linux nvidia-0x2184 ] webgpu:api,operation,command_buffer,copyTextureToTexture:color_textures,* [ Failure ]
+crbug.com/560293934 [ dawn-no-backend-validation linux no-clang-coverage nvidia-0x2184 ] webgpu:api,operation,command_buffer,copyTextureToTexture:color_textures,* [ Failure ]
 crbug.com/560293934 [ linux nvidia-0x2184 ] webgpu:api,operation,command_buffer,image_copy:origins_and_extents:* [ Failure ]
 crbug.com/560293934 [ linux nvidia-0x2184 ] webgpu:api,operation,command_buffer,image_copy:rowsPerImage_and_bytesPerRow:* [ Failure ]
 crbug.com/560293934 [ clang-coverage dawn-no-backend-validation linux nvidia-0x2184 ] webgpu:api,operation,render_pipeline,sample_mask:fragment_output_mask:* [ Failure ]
@@ -1000,9 +970,6 @@ crbug.com/477643914 [ dawn-backend-validation qualcomm-0x36334330 webgpu-dxc-dis
 
 # finder:enable-unused
 
-# WebGPU-WebGPU canvas copy crashes in D3D12 debug layer on Windows Nvidia with Graphite enabled
-crbug.com/412395829 [ dawn-backend-validation nvidia release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default win10 ] webgpu:web_platform,copyToTexture,canvas:copy_contents_from_gpu_context_canvas:canvasType="offscreen";srcAndDstInSameGPUDevice=false;* [ RetryOnFailure ]
-crbug.com/412395829 [ dawn-backend-validation nvidia release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-adapter-default win10 ] webgpu:web_platform,copyToTexture,canvas:copy_contents_from_gpu_context_canvas:canvasType="onscreen";srcAndDstInSameGPUDevice=false;* [ RetryOnFailure ]
 
 # Pixel 4 failures, likely exposed by change to remove loop unrolling
 crbug.com/428272702 [ android-pixel-4 ] webgpu:shader,execution,expression,binary,f32_matrix_scalar_multiplication:* [ Failure ] # CAT:Critical
@@ -1551,8 +1518,10 @@ crbug.com/570630415 [ android-pixel-4 ] webgpu:api,operation,memory_sync,texture
 crbug.com/570628710 [ intel win ] webgpu:shader,execution,expression,access,structure,index:buffer_align: [ Failure ]
 
 # Flaky timeouts on Windows Intel, even with these tests marked Slow.
-crbug.com/565370020 [ intel win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersInFragmentStage:createPipeline,at_over:* [ RetryOnFailure ]
-crbug.com/565370020 [ dawn-no-backend-validation intel release-x64 target-cpu-64 webgpu-dxc-disabled win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersInVertexStage:createPipeline,at_over:* [ RetryOnFailure ]
+crbug.com/565370020 [ dawn-backend-validation intel-0x4680 release-x64 target-cpu-64 webgpu-dxc-disabled win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersInFragmentStage:createPipeline,at_over:* [ RetryOnFailure ]
+crbug.com/565370020 [ dawn-no-backend-validation intel release-x64 target-cpu-64 webgpu-dxc-disabled win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersInFragmentStage:createPipeline,at_over:* [ RetryOnFailure ]
+crbug.com/565370020 [ intel-0x4680 release-x64 target-cpu-64 webgpu-dxc-enabled win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersInFragmentStage:createPipeline,at_over:* [ RetryOnFailure ]
+crbug.com/565370020 [ dawn-no-backend-validation intel-0x4680 release-x64 target-cpu-64 webgpu-dxc-disabled win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersInVertexStage:createPipeline,at_over:* [ RetryOnFailure ]
 crbug.com/565370020 [ intel-0x4680 release-x64 target-cpu-64 webgpu-dxc-enabled win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersInVertexStage:createPipeline,at_over:* [ RetryOnFailure ]
 crbug.com/565370020 [ intel win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersPerShaderStage:createPipeline,at_over:* [ RetryOnFailure ]
 
@@ -1578,7 +1547,6 @@ crbug.com/0000 [ android-pixel-6 dawn-no-backend-validation webgpu-service-worke
 crbug.com/0000 [ android-pixel-4 ] webgpu:api,operation,command_buffer,copyTextureToTexture:color_textures,non_compressed,array:srcFormat="rgb10a2uint";dstFormat="rgb10a2uint";dimension="2d" [ Failure ]
 crbug.com/0000 [ android-pixel-4 ] webgpu:api,operation,command_buffer,copyTextureToTexture:color_textures,non_compressed,array:srcFormat="rgb10a2unorm";dstFormat="rgb10a2unorm";dimension="3d" [ Failure ]
 crbug.com/0000 [ android-pixel-6 ] webgpu:api,operation,command_buffer,copyTextureToTexture:color_textures,non_compressed,array:srcFormat="rgb10a2unorm";dstFormat="rgb10a2unorm";dimension="3d" [ Failure ]
-crbug.com/0000 [ amd mac ] webgpu:api,operation,render_pass,resolve:render_pass_resolve:colorFormat="r16float";separateResolvePass=true;storeOperation="store" [ Failure ]
 crbug.com/0000 [ android-pixel-6 dawn-no-backend-validation webgpu-service-worker ] webgpu:api,operation,render_pass,storeop2:storeOp_controls_whether_1x1_drawn_quad_is_stored:storeOp="store" [ Failure ]
 crbug.com/0000 [ android-pixel-4 ] webgpu:api,operation,render_pipeline,overrides:shared_shader_module:isAsync=true [ Failure ]
 crbug.com/0000 [ android qualcomm ] webgpu:api,operation,storage_texture,read_only:basic:format="r16snorm";shaderStage="vertex";dimension="2d";depthOrArrayLayers=2 [ Failure ]
@@ -1630,9 +1598,7 @@ crbug.com/0000 [ intel webgpu-dxc-disabled win ] webgpu:api,validation,compute_p
 crbug.com/0000 [ microsoft win ] webgpu:api,validation,compute_pipeline:limits,workgroup_storage_size:isAsync=true;type="mat4x4%3Cf32%3E" [ Failure ]
 crbug.com/0000 [ intel webgpu-dxc-disabled win ] webgpu:api,validation,compute_pipeline:limits,workgroup_storage_size:isAsync=true;type="vec4%3Cf32%3E" [ Failure ]
 crbug.com/0000 [ microsoft win ] webgpu:api,validation,compute_pipeline:limits,workgroup_storage_size:isAsync=true;type="vec4%3Cf32%3E" [ Failure ]
-crbug.com/0000 [ apple mac ] webgpu:api,validation,state,device_lost,destroy:command,copyTextureToBuffer:stage="submit";awaitLost=false [ Failure ]
 crbug.com/0000 [ android-pixel-4 ] webgpu:idl,javascript:device,EventTarget:test="canPassEventThroughDevice" [ Failure ]
-crbug.com/0000 [ intel win ] webgpu:shader,execution,expression,binary,af_matrix_addition:matrix:inputSource="const";cols=2;rows=2 [ Failure ]
 crbug.com/0000 [ intel win ] webgpu:shader,execution,expression,binary,af_matrix_addition:matrix:inputSource="const";cols=3;rows=2 [ Failure ]
 crbug.com/0000 [ android qualcomm ] webgpu:shader,execution,expression,call,builtin,bufferArrayView:mixed_types_aliasing:buffer="workgroup";pair="i32_paddedtf";overlap="offset";access="dynamic_base";aliased=true [ Failure ]
 crbug.com/0000 [ android qualcomm ] webgpu:shader,execution,expression,call,builtin,bufferArrayView:mixed_types_aliasing:buffer="workgroup";pair="i32_vec2f";overlap="same_start";access="dynamic_base";aliased=true [ Failure ]
@@ -1723,9 +1689,6 @@ crbug.com/0000 [ microsoft win ] webgpu:shader,execution,limits:struct_members: 
 crbug.com/0000 [ apple mac ] webgpu:shader,validation,decl,var:binding_point_on_resources:decl="texture";group="";binding="%40binding(0)" [ Failure ]
 crbug.com/0000 [ android-pixel-4 ] webgpu:shader,validation,expression,call,builtin,sqrt:values:stage="override";type="f32" [ Failure ]
 crbug.com/0000 [ android-pixel-4 dawn-backend-validation ] webgpu:shader,validation,extension,dual_source_blending:blend_src_same_type:blendSrc0Type="f32";blendSrc1Type="vec4i" [ Failure ]
-crbug.com/0000 [ android-pixel-4 ] webgpu:shader,validation,extension,dual_source_blending:blend_src_same_type:blendSrc0Type="f32";blendSrc1Type="vec4u" [ Failure ]
 crbug.com/0000 [ android-pixel-4 ] webgpu:shader,validation,extension,dual_source_blending:blend_src_same_type:blendSrc0Type="i32";blendSrc1Type="i32" [ Failure ]
-crbug.com/0000 [ android-pixel-4 ] webgpu:shader,validation,extension,dual_source_blending:blend_src_same_type:blendSrc0Type="i32";blendSrc1Type="vec2u" [ Failure ]
-crbug.com/0000 [ android-pixel-4 ] webgpu:shader,validation,extension,dual_source_blending:blend_src_same_type:blendSrc0Type="vec4i";blendSrc1Type="f32" [ Failure ]
 crbug.com/0000 [ android-pixel-6 dawn-no-backend-validation webgpu-service-worker ] webgpu:web_platform,canvas,readbackFromWebGPUCanvas:drawTo2DCanvas:format="bgra8unorm";alphaMode="opaque";colorSpace="display-p3";webgpuCanvasType="offscreen";canvas2DType="onscreen" [ Failure ]
 crbug.com/0000 [ android-pixel-10 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_fully_transparent_ImageData:dstPremultiplied=false [ Failure ]
