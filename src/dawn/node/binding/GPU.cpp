@@ -286,11 +286,11 @@ interop::Promise<std::optional<interop::Interface<interop::GPUAdapter>>> GPU::re
         return promise;
     }
 
-    if (flags_.Get("verbose")) {
-        std::cout << "using GPU adapter: " << adapterInfo.device << "\n";
-    }
+    // Keep stdout valid JSON when printing run info.
     if (flags_.Get("print-run-info")) {
         PrintRunInfo(adapterInfo);
+    } else if (flags_.Get("verbose")) {
+        std::cout << "using GPU adapter: " << adapterInfo.device << "\n";
     }
 
     auto gpuAdapter = GPUAdapter::Create<GPUAdapter>(env, *adapter, flags_, async_);
