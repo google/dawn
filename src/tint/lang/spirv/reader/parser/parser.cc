@@ -3117,6 +3117,33 @@ class Parser {
         });
     }
 
+    // If @p src_blk_id ends in OpBranchConditional and has an entry in branch_conditional_to_if_,
+    // return the terminator of the arm targeting @p dst_blk_id. Using the IR block's terminator
+    // directly cannot distinguish the true/false arms from the merge block emitted after the if.
+    core::ir::Terminator* BranchConditionalTerminator(uint32_t src_blk_id, uint32_t dst_blk_id) {
+        const auto& bb = current_spirv_function_->FindBlock(src_blk_id);
+        auto* terminator = (*bb).terminator();
+        if (terminator->opcode() != spv::Op::OpBranchConditional) {
+            return nullptr;
+        }
+
+        auto iter = branch_conditional_to_if_.find(terminator);
+        if (iter == branch_conditional_to_if_.end()) {
+            return nullptr;
+        }
+
+        uint32_t true_id = terminator->GetSingleWordInOperand(1);
+        uint32_t false_id = terminator->GetSingleWordInOperand(2);
+        auto* if_ = iter->second;
+        if (true_id == dst_blk_id) {
+            return if_->True()->Terminator();
+        }
+        if (false_id == dst_blk_id) {
+            return if_->False()->Terminator();
+        }
+        return nullptr;
+    }
+
     void EmitPhiInLoopMerge(spvtools::opt::Instruction& inst) {
         // All of the source blocks should exist as they will either be the loop header, if we
         // happened to jump out early, the body if we break or the continuing if we break-if.
@@ -3137,28 +3164,7 @@ class Parser {
             auto value_id = inst.GetSingleWordInOperand(i);
             auto blk_id = inst.GetSingleWordInOperand(i + 1);
 
-            core::ir::Terminator* term = nullptr;
-
-            // If the basic block ends in a branch conditional, then we really need to update the
-            // branch which goes to the current block, not the terminator of the block we emitted
-            // into. This difference is because the merge block will _also_ end up in the same IR
-            // block and we can't tell the difference if we just get the terminator.
-            const auto& bb = current_spirv_function_->FindBlock(blk_id);
-            auto* terminator = (*bb).terminator();
-            if (terminator->opcode() == spv::Op::OpBranchConditional) {
-                uint32_t true_id = terminator->GetSingleWordInOperand(1);
-                uint32_t false_id = terminator->GetSingleWordInOperand(2);
-
-                auto iter = branch_conditional_to_if_.find(terminator);
-                if (iter != branch_conditional_to_if_.end()) {
-                    auto* if_ = iter->second;
-                    if (true_id == phi_blk_id) {
-                        term = if_->True()->Terminator();
-                    } else if (false_id == phi_blk_id) {
-                        term = if_->False()->Terminator();
-                    }
-                }
-            }
+            core::ir::Terminator* term = BranchConditionalTerminator(blk_id, phi_blk_id);
 
             if (term == nullptr) {
                 auto value_blk_iter = spirv_id_to_block_.find(blk_id);
@@ -3214,6 +3220,7 @@ class Parser {
         auto* type = Type(inst.type_id());
 
         auto* phi_spirv_block = spirv_context_->get_instr_block(&inst);
+        auto phi_blk_id = phi_spirv_block->id();
 
         // The continue target is a walk stop block
         auto* loop = StopWalkingAt(phi_spirv_block->id())->As<core::ir::Loop>();
@@ -3227,9 +3234,13 @@ class Parser {
             auto value_id = inst.GetSingleWordInOperand(i);
             auto blk_id = inst.GetSingleWordInOperand(i + 1);
 
-            auto value_blk_iter = spirv_id_to_block_.find(blk_id);
-            auto* value_ir_blk = value_blk_iter->second;
-            auto* term = value_ir_blk->Terminator();
+            core::ir::Terminator* term = BranchConditionalTerminator(blk_id, phi_blk_id);
+
+            if (term == nullptr) {
+                auto value_blk_iter = spirv_id_to_block_.find(blk_id);
+                auto* value_ir_blk = value_blk_iter->second;
+                term = value_ir_blk->Terminator();
+            }
 
             if (term->Is<core::ir::Unreachable>()) {
                 default_value = value_id;
@@ -3450,28 +3461,7 @@ class Parser {
             auto value_id = inst.GetSingleWordInOperand(i);
             auto blk_id = inst.GetSingleWordInOperand(i + 1);
 
-            core::ir::Terminator* term = nullptr;
-
-            // If the basic block ends in a branch conditional, then we really need to update the
-            // branch which goes to the current block, not the terminator of the block we emitted
-            // into. This difference is because the merge block will _also_ end up in the same IR
-            // block and we can't tell the difference if we just get the terminator.
-            const auto& bb = current_spirv_function_->FindBlock(blk_id);
-            auto* terminator = (*bb).terminator();
-            if (terminator->opcode() == spv::Op::OpBranchConditional) {
-                uint32_t true_id = terminator->GetSingleWordInOperand(1);
-                uint32_t false_id = terminator->GetSingleWordInOperand(2);
-
-                auto iter = branch_conditional_to_if_.find(terminator);
-                TINT_ASSERT(iter != branch_conditional_to_if_.end());
-
-                auto* if_ = iter->second;
-                if (true_id == phi_blk_id) {
-                    term = if_->True()->Terminator();
-                } else if (false_id == phi_blk_id) {
-                    term = if_->False()->Terminator();
-                }
-            }
+            core::ir::Terminator* term = BranchConditionalTerminator(blk_id, phi_blk_id);
 
             if (term == nullptr) {
                 auto value_blk_iter = spirv_id_to_block_.find(blk_id);

@@ -2584,5 +2584,76 @@ TEST_F(SpirvParserTest, Phi_Bug_435621075) {
 )");
 }
 
+// An OpPhi in a loop continue resolves the terminator of an OpBranchConditional predecessor arm.
+TEST_F(SpirvParserTest, Phi_LoopContinue_BranchConditionalToContinue) {
+    EXPECT_IR(R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+        %int = OpTypeInt 32 1
+       %bool = OpTypeBool
+       %true = OpConstantTrue %bool
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+    %ep_type = OpTypeFunction %void
+       %main = OpFunction %void None %ep_type
+         %10 = OpLabel
+               OpBranch %20
+         %20 = OpLabel
+               OpLoopMerge %99 %80 None
+               OpBranch %25
+         %25 = OpLabel
+               OpSelectionMerge %60 None
+               OpBranchConditional %true %30 %60
+         %30 = OpLabel
+         %31 = OpIAdd %int %int_0 %int_1
+               OpBranchConditional %true %80 %99
+         %60 = OpLabel
+               OpBranch %80
+         %80 = OpLabel
+         %81 = OpPhi %int %31 %30 %int_0 %60
+         %82 = OpIAdd %int %81 %int_1
+               OpBranch %20
+         %99 = OpLabel
+               OpReturn
+               OpFunctionEnd
+)",
+              R"(
+%main = @compute @workgroup_size(1u, 1u, 1u) func():void {
+  $B1: {
+    loop [b: $B2, c: $B3] {  # loop_1
+      $B2: {  # body
+        if true [t: $B4, f: $B5] {  # if_1
+          $B4: {  # true
+            %2:i32 = spirv.add<i32> 0i, 1i
+            if true [t: $B6, f: $B7] {  # if_2
+              $B6: {  # true
+                continue %2  # -> $B3
+              }
+              $B7: {  # false
+                exit_loop  # loop_1
+              }
+            }
+            exit_if  # if_1
+          }
+          $B5: {  # false
+            exit_if  # if_1
+          }
+        }
+        continue 0i  # -> $B3
+      }
+      $B3 (%3:i32): {  # continuing
+        %4:i32 = spirv.add<i32> %3, 1i
+        next_iteration  # -> $B2
+      }
+    }
+    ret
+  }
+}
+)");
+}
+
 }  // namespace
 }  // namespace tint::spirv::reader
