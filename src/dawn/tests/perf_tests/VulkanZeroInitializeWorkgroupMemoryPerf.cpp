@@ -101,7 +101,7 @@ void VulkanZeroInitializeWorkgroupMemoryExtensionTest::SetUpPerfTest() {
 
     mBindGroup = utils::MakeBindGroup(device, bindGroupLayout,
                                       {
-                                          {0, buffer, 0, kWorkgroupArraySize},
+                                          {0, buffer, 0, sizeof(float) * kWorkgroupArraySize},
                                       });
 }
 
