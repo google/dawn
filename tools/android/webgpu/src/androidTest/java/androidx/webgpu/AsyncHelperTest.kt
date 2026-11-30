@@ -27,6 +27,7 @@ import androidx.webgpu.helper.initLibrary
 import dalvik.system.BaseDexClassLoader
 import java.io.File
 import java.net.URI
+import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
@@ -35,19 +36,21 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeFalse
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -306,32 +309,123 @@ class AsyncHelperTest {
     val hasReturned = AtomicBoolean(false)
 
     runBlocking {
-      ensureInProcessWebGpu(startPollingLoop = true)
+      ensureInProcessWebGpu(startPollingLoop = false)
       webGpu.execute {
-        val shaderModule = device.createShaderModule(
-          GPUShaderModuleDescriptor(shaderSourceWGSL = GPUShaderSourceWGSL(BASIC_SHADER))
-        )
-
-        /* Launch the function in a new coroutine, giving us a job handle we can cancel. */
-        val job = launch {
-          @Suppress("UNUSED_VARIABLE")
-          val unused = device.createRenderPipelineAndAwait(
-            GPURenderPipelineDescriptor(
-              vertex = GPUVertexState(module = shaderModule),
-              fragment = GPUFragmentState(
-                module = shaderModule,
-                targets = arrayOf(GPUColorTargetState(format = TextureFormat.RGBA8Unorm))
+        val backendType = webGpu.adapter.getInfo().backendType
+        device.getQueue().use { queue ->
+          device
+            .createBuffer(
+              GPUBufferDescriptor(
+                size = 16,
+                usage = BufferUsage.MapRead or BufferUsage.CopyDst,
               )
             )
-          )
-          hasReturned.set(true)
-        }
-        assumeFalse("The job completed before we could test it", hasReturned.get())
+            .use { buffer ->
+              val startAsyncRequest: suspend () -> Unit =
+                if (backendType == BackendType.Null) {
+                  // On the Null backend, Buffer::MapAsyncImpl advances the submitted serial
+                  // without ticking the device and completes the map inline (mLastUsageSerial ==
+                  // 0), so a subsequent queue.onSubmittedWorkDone() stays pending until
+                  // processEvents() runs.
+                  buffer.mapAsync(
+                    mode = MapMode.Read,
+                    offset = 0,
+                    size = 16,
+                    callbackExecutor = Executor(Runnable::run),
+                    callback = object : GPURequestCallback<Unit> {
+                      override fun onResult(result: Unit) {}
 
-        if (doCancel) {
-          job.cancel()
+                      override fun onError(exception: Exception) {
+                        throw AssertionError("Unexpected Null-backend mapAsync error", exception)
+                      }
+                    },
+                  )
+                  suspend { queue.onSubmittedWorkDone() }
+                } else {
+                  // Record a prior GPU write so GPU backends keep mapAndAwait() pending until
+                  // processEvents() runs (Vulkan takes the staged CopyFromStagingToBuffer path on
+                  // queue.writeBuffer() instead of host-visible CPU memory; OpenGLES marks the
+                  // buffer used in pending commands and defers the fence sync).
+                  device.createCommandEncoder().use { encoder ->
+                    encoder.clearBuffer(buffer, 0, 16)
+                    encoder.finish().use { cmd ->
+                      queue.submit(arrayOf(cmd))
+                    }
+                  }
+                  queue.writeBuffer(buffer, 0, ByteBuffer.allocateDirect(16))
+                  suspend { buffer.mapAndAwait(mode = MapMode.Read, offset = 0, size = 16) }
+                }
+
+              // Start UNDISPATCHED on the WebGPU dispatcher so the coroutine registers its native
+              // callback on this thread and suspends inside awaitGPURequest before returning here,
+              // avoiding both cross-thread Dawn access and races with job.cancel().
+              val job =
+                launch(dispatcher, start = CoroutineStart.UNDISPATCHED) {
+                  startAsyncRequest()
+                  hasReturned.set(true)
+                }
+              try {
+                assertTrue(
+                  "The job completed before we could test cancellation",
+                  job.isActive,
+                )
+
+                if (doCancel) {
+                  job.cancel()
+                  // Flush the pending serial first so the subsequent work-done marker tracks it,
+                  // then drain until the cancelled request's native callback has run safely.
+                  webGpu.instance.processEvents()
+                  val drainDone = AtomicBoolean(false)
+                  val drainError = AtomicReference<Exception>()
+                  queue.onSubmittedWorkDone(
+                    callbackExecutor = Executor(Runnable::run),
+                    callback = object : GPURequestCallback<Unit> {
+                      override fun onResult(result: Unit) {
+                        drainDone.set(true)
+                      }
+
+                      override fun onError(exception: Exception) {
+                        drainError.set(exception)
+                        drainDone.set(true)
+                      }
+                    },
+                  )
+                  val drained =
+                    withTimeoutOrNull(10_000L) {
+                      while (!drainDone.get()) {
+                        webGpu.instance.processEvents()
+                        if (!drainDone.get()) {
+                          delay(1L)
+                        }
+                      }
+                      true
+                    }
+                  assertEquals("Timed out draining cancelled WebGPU callback", true, drained)
+                  assertNull(
+                    "Unexpected error draining cancelled WebGPU callback: ${drainError.get()}",
+                    drainError.get(),
+                  )
+                } else {
+                  val completed =
+                    withTimeoutOrNull(10_000L) {
+                      while (!job.isCompleted) {
+                        webGpu.instance.processEvents()
+                        delay(1L)
+                      }
+                      true
+                    }
+                  assertEquals(
+                    "Timed out waiting for async WebGPU job to complete",
+                    true,
+                    completed,
+                  )
+                }
+                job.join()
+              } finally {
+                job.cancel()
+              }
+            }
         }
-        job.join()
       }
     }
     return hasReturned.get()
