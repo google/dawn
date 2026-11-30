@@ -558,6 +558,7 @@ set(unittest_sources
     "${Dawn_SOURCE_DIR}/src/dawn/wire/server/ServerMemoryTransferService_mock.h"
     "${Dawn_SOURCE_DIR}/src/utils/assert_test.cc"
     "${Dawn_SOURCE_DIR}/src/utils/heap_array_test.cc"
+    "${Dawn_SOURCE_DIR}/src/utils/json_test.cc"
     "${Dawn_SOURCE_DIR}/src/utils/numeric_test.cc"
     "${Dawn_SOURCE_DIR}/src/utils/span_tests.cc"
     "${Dawn_SOURCE_DIR}/src/utils/typed_integer_tests.cc"

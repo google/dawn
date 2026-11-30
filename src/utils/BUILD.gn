@@ -369,6 +369,8 @@ static_library("utils") {
     "compiler.h",
     "force_crash.h",
     "heap_array.h",
+    "json.cc",
+    "json.h",
     "log.cc",
     "log.h",
     "non_copyable.h",
@@ -427,6 +429,7 @@ source_set("unittests") {
   sources = [
     "assert_test.cc",
     "heap_array_test.cc",
+    "json_test.cc",
     "numeric_test.cc",
     "span_tests.cc",
     "typed_integer_tests.cc",

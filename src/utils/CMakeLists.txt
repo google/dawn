@@ -31,6 +31,7 @@ set(private_headers
     "force_crash.h"
     "gtest.h"
     "heap_array.h"
+    "json.h"
     "log.h"
     "non_copyable.h"
     "non_movable.h"
@@ -49,6 +50,7 @@ endif()
 
 set(sources
     "assert.cc"
+    "json.cc"
     "log.cc"
     "placeholder.cc"
 )

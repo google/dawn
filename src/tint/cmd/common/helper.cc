@@ -58,6 +58,7 @@
 #include "src/tint/utils/text/styled_text.h"
 #include "src/tint/utils/text/styled_text_printer.h"
 #include "src/tint/utils/text/text_style.h"
+#include "src/utils/json.h"
 
 namespace tint::cmd {
 namespace {
@@ -137,45 +138,6 @@ tint::Program ReadSpirv(const std::vector<uint32_t>& data, const LoadProgramOpti
 }
 #endif  // TINT_BUILD_SPV_READER
 
-std::string EscapeJsonString(std::string_view str) {
-    std::stringstream ss;
-    for (char c : str) {
-        switch (c) {
-            case '"':
-                ss << "\\\"";
-                break;
-            case '\\':
-                ss << "\\\\";
-                break;
-            case '\b':
-                ss << "\\b";
-                break;
-            case '\f':
-                ss << "\\f";
-                break;
-            case '\n':
-                ss << "\\n";
-                break;
-            case '\r':
-                ss << "\\r";
-                break;
-            case '\t':
-                ss << "\\t";
-                break;
-            default:
-                if (static_cast<unsigned char>(c) < 0x20) {
-                    char buf[7];
-                    snprintf(buf, sizeof(buf), "\\u%04x", static_cast<unsigned char>(c));
-                    ss << buf;
-                } else {
-                    ss << c;
-                }
-                break;
-        }
-    }
-    return ss.str();
-}
-
 std::string DiagnosticsToJson(const tint::diag::List& diagnostics) {
     std::stringstream ss;
     ss << "[\n";
@@ -200,10 +162,10 @@ std::string DiagnosticsToJson(const tint::diag::List& diagnostics) {
                 break;
         }
 
-        ss << ",\n    \"message\": \"" << EscapeJsonString(diag.message.Plain()) << "\"";
+        ss << ",\n    \"message\": \"" << dawn::EscapeJsonString(diag.message.Plain()) << "\"";
 
         if (diag.source.file && !diag.source.file->path.empty()) {
-            ss << ",\n    \"file\": \"" << EscapeJsonString(diag.source.file->path) << "\"";
+            ss << ",\n    \"file\": \"" << dawn::EscapeJsonString(diag.source.file->path) << "\"";
         }
 
         if (diag.source.range.begin.line > 0) {
