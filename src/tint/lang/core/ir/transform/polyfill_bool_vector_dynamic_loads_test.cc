@@ -182,5 +182,126 @@ TEST_F(IR_PolyfillBoolVectorDynamicLoadsTest, NoModify_ConstantIndexOrNonBoolVec
     EXPECT_EQ(src, str());
 }
 
+TEST_F(IR_PolyfillBoolVectorDynamicLoadsTest, LoadVectorElement_FunctionVar_U32Index) {
+    auto* func = b.Function("foo", ty.bool_());
+    auto* idx = b.FunctionParam("idx", ty.u32());
+    func->SetParams({idx});
+    b.Append(func->Block(), [&] {
+        auto* v = b.Var("v", b.Composite(ty.vec3<bool>(), true, false, true));
+        b.Return(func, b.LoadVectorElement(v, idx));
+    });
+
+    auto* src = R"(
+%foo = func(%idx:u32):bool {
+  $B1: {
+    %v:ptr<function, vec3<bool>, read_write> = var vec3<bool>(true, false, true)
+    %4:bool = load_vector_element %v, %idx
+    ret %4
+  }
+}
+)";
+    EXPECT_EQ(src, str());
+
+    auto* expect = R"(
+%foo = func(%idx:u32):bool {
+  $B1: {
+    %v:ptr<function, vec3<bool>, read_write> = var vec3<bool>(true, false, true)
+    %4:vec3<bool> = load %v
+    %5:bool = access %4, 0u
+    %6:bool = access %4, 1u
+    %7:bool = eq %idx, 1u
+    %8:bool = select %5, %6, %7
+    %9:bool = access %4, 2u
+    %10:bool = eq %idx, 2u
+    %11:bool = select %8, %9, %10
+    ret %11
+  }
+}
+)";
+
+    Run(PolyfillBoolVectorDynamicLoads);
+
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_PolyfillBoolVectorDynamicLoadsTest, LoadVectorElement_WorkgroupVar_I32Index) {
+    auto* v = b.Var<workgroup, vec2<bool>>("v");
+    mod.root_block->Append(v);
+
+    auto* func = b.Function("foo", ty.bool_());
+    auto* idx = b.FunctionParam("idx", ty.i32());
+    func->SetParams({idx});
+    b.Append(func->Block(), [&] { b.Return(func, b.LoadVectorElement(v, idx)); });
+
+    auto* src = R"(
+$B1: {  # root
+  %v:ptr<workgroup, vec2<bool>, read_write> = var
+}
+
+%foo = func(%idx:i32):bool {
+  $B2: {
+    %4:bool = load_vector_element %v, %idx
+    ret %4
+  }
+}
+)";
+    EXPECT_EQ(src, str());
+
+    auto* expect = R"(
+$B1: {  # root
+  %v:ptr<workgroup, vec2<bool>, read_write> = var
+}
+
+%foo = func(%idx:i32):bool {
+  $B2: {
+    %4:vec2<bool> = load %v
+    %5:u32 = convert %idx
+    %6:bool = access %4, 0u
+    %7:bool = access %4, 1u
+    %8:bool = eq %5, 1u
+    %9:bool = select %6, %7, %8
+    ret %9
+  }
+}
+)";
+
+    Run(PolyfillBoolVectorDynamicLoads);
+
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_PolyfillBoolVectorDynamicLoadsTest, LoadVectorElement_NoModify_ConstantIndexOrNonBool) {
+    auto* func = b.Function("foo", ty.bool_());
+    auto* idx = b.FunctionParam("idx", ty.u32());
+    func->SetParams({idx});
+    b.Append(func->Block(), [&] {
+        auto* bv = b.Var("bv", b.Zero<vec3<bool>>());
+        auto* iv = b.Var("iv", b.Zero<vec3<i32>>());
+        auto* c = b.LoadVectorElement(bv, 1_u);
+        auto* i = b.LoadVectorElement(iv, idx);
+        auto* cmp = b.Equal(i, 0_i);
+        b.Return(func, b.Call(ty.bool_(), core::BuiltinFn::kSelect, c, cmp, c));
+    });
+
+    auto* src = R"(
+%foo = func(%idx:u32):bool {
+  $B1: {
+    %bv:ptr<function, vec3<bool>, read_write> = var vec3<bool>(false)
+    %iv:ptr<function, vec3<i32>, read_write> = var vec3<i32>(0i)
+    %5:bool = load_vector_element %bv, 1u
+    %6:i32 = load_vector_element %iv, %idx
+    %7:bool = eq %6, 0i
+    %8:bool = select %5, %7, %5
+    ret %8
+  }
+}
+)";
+    EXPECT_EQ(src, str());
+
+    Run(PolyfillBoolVectorDynamicLoads);
+
+    EXPECT_EQ(src, str());
+}
+
 }  // namespace
 }  // namespace tint::core::ir::transform

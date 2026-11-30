@@ -44,6 +44,7 @@
 #include "src/tint/lang/core/ir/transform/demote_to_helper.h"
 #include "src/tint/lang/core/ir/transform/direct_variable_access.h"
 #include "src/tint/lang/core/ir/transform/multiplanar_external_texture.h"
+#include "src/tint/lang/core/ir/transform/polyfill_bool_vector_dynamic_loads.h"
 #include "src/tint/lang/core/ir/transform/prevent_infinite_loops.h"
 #include "src/tint/lang/core/ir/transform/propagate_buffer_sizes.h"
 #include "src/tint/lang/core/ir/transform/remove_continue_in_switch.h"
@@ -351,6 +352,12 @@ Result<RaiseResult> Raise(core::ir::Module& module, const Options& options) {
 
     if (options.workarounds.collapse_subgroup_min_max) {
         TINT_CHECK_RESULT(core::ir::transform::CollapseSubgroupMinMax(module));
+    }
+
+    // PolyfillBoolVectorDynamicLoads must come after Robustness, so the select chain uses the
+    // clamped index, and before BuiltinPolyfill, which lowers `select`.
+    if (options.workarounds.polyfill_bool_vec_dynamic_load) {
+        TINT_CHECK_RESULT(core::ir::transform::PolyfillBoolVectorDynamicLoads(module));
     }
 
     TINT_CHECK_RESULT(raise::BinaryPolyfill(module));

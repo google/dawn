@@ -970,12 +970,12 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
       "https://crbug.com/dawn/481158754", ToggleStage::Device}},
     {Toggle::PolyfillBoolVecDynamicLoad,
      {"polyfill_bool_vec_dynamic_load",
-      "Work around a driver bug on some Qualcomm GPUs where dynamic component loads on "
-      "boolean vectors fail.",
+      "Work around driver bugs where dynamic component loads on boolean vectors fail or return "
+      "wrong values.",
       "https://crbug.com/587337006", ToggleStage::Device}},
     {Toggle::PolyfillBoolVecDynamicStore,
      {"polyfill_bool_vec_dynamic_store",
-      "Workaround a driver bug on some Intel GPUs where dynamic component stores on "
+      "Work around a driver bug on some Intel GPUs where dynamic component stores on "
       "boolean vectors fail.",
       "https://crbug.com/540789158", ToggleStage::Device}},
     {Toggle::VulkanRelaxMaxInterStageShaderVariables,

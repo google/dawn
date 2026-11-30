@@ -41,6 +41,7 @@
 #include "src/tint/lang/core/ir/transform/conversion_polyfill.h"
 #include "src/tint/lang/core/ir/transform/demote_to_helper.h"
 #include "src/tint/lang/core/ir/transform/multiplanar_external_texture.h"
+#include "src/tint/lang/core/ir/transform/polyfill_bool_vector_dynamic_loads.h"
 #include "src/tint/lang/core/ir/transform/polyfill_bool_vector_dynamic_stores.h"
 #include "src/tint/lang/core/ir/transform/prepare_immediate_data.h"
 #include "src/tint/lang/core/ir/transform/preserve_padding.h"
@@ -307,6 +308,10 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
     TINT_CHECK_RESULT(raise::ModuleConstant(module, module_const_config));
 
     TINT_CHECK_RESULT(raise::SwitchReturn(module));
+
+    if (options.workarounds.polyfill_bool_vec_dynamic_load) {
+        TINT_CHECK_RESULT(core::ir::transform::PolyfillBoolVectorDynamicLoads(module));
+    }
 
     if (options.workarounds.polyfill_bool_vec_dynamic_store) {
         TINT_CHECK_RESULT(core::ir::transform::PolyfillBoolVectorDynamicStores(module));

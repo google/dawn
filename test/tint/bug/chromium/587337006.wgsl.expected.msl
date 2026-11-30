@@ -4,7 +4,9 @@ using namespace metal;
 void main_inner(uint3 n) {
   int const i = 0;
   bool3 const v = bool3(true);
-  bool const b = !(bool3(all(v))[i]);
+  bool3 const v_1 = bool3(all(v));
+  uint const v_2 = uint(i);
+  bool const b = !(select(select(v_1.x, v_1.y, (v_2 == 1u)), v_1.z, (v_2 == 2u)));
   switch(i) {
     default:
     {
@@ -14,6 +16,6 @@ void main_inner(uint3 n) {
 }
 
 [[max_total_threads_per_threadgroup(1)]]
-kernel void v_1(uint3 n [[threadgroups_per_grid]]) {
+kernel void v_3(uint3 n [[threadgroups_per_grid]]) {
   (main_inner(n));
 }

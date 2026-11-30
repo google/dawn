@@ -38,8 +38,8 @@ class Module;
 namespace tint::core::ir::transform {
 
 /// PolyfillBoolVectorDynamicLoads is a transform that replaces dynamically indexed element reads of
-/// boolean vector values with constant element extractions and a branchless select chain, to work
-/// around a driver shader compiler bug.
+/// boolean vector values and variables with constant element extractions and a branchless select
+/// chain, to work around driver shader compiler bugs.
 /// @param module the module to transform
 /// @returns success or failure
 Result<SuccessType> PolyfillBoolVectorDynamicLoads(core::ir::Module& ir);

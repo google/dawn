@@ -357,8 +357,7 @@ If not provided, will be inferred from input filename extension:
     TINT_DEFER(opts->rename_all = *rename_all.value);
 
     auto& polyfill_bool_vec_dynamic_load = options.Add<BoolOption>(
-        "polyfill-bool-vec-dynamic-load",
-        "Polyfill dynamically indexed reads of boolean vectors (SPIR-V and GLSL only)",
+        "polyfill-bool-vec-dynamic-load", "Polyfill dynamically indexed reads of boolean vectors",
         Default{false});
     TINT_DEFER(opts->polyfill_bool_vec_dynamic_load = *polyfill_bool_vec_dynamic_load.value);
 
@@ -1400,6 +1399,7 @@ tint::msl::writer::ArrayLengthOptions GenerateArrayLengthFromConstants(tint::cor
     gen_options.group_to_argument_buffer_info = options.group_to_argument_buffer_info;
     gen_options.array_length_from_constants = GenerateArrayLengthFromConstants(ir, options.ep_name);
     gen_options.extensions.enable_tensors = options.enable_tensors;
+    gen_options.workarounds.polyfill_bool_vec_dynamic_load = options.polyfill_bool_vec_dynamic_load;
 
     auto entry_point = inspector.GetEntryPoint(options.ep_name);
     gen_options.non_constant_zero_offset = tint::RoundUp(4U, entry_point.immediate_data_size);
@@ -1487,6 +1487,7 @@ tint::msl::writer::ArrayLengthOptions GenerateArrayLengthFromConstants(tint::cor
         options.hlsl_shader_model < kMinShaderModelForPackUnpack4x8InHLSL;
     gen_options.compiler = for_fxc ? tint::hlsl::writer::Options::Compiler::kFXC
                                    : tint::hlsl::writer::Options::Compiler::kDXC_2021;
+    gen_options.workarounds.polyfill_bool_vec_dynamic_load = options.polyfill_bool_vec_dynamic_load;
     gen_options.bindings = tint::GenerateBindings(ir, options.ep_name, false, false);
     gen_options.resource_table = tint::core::ir::transform::GenerateResourceTableConfig(
         ir, options.treat_samplers_as_filtering, options.treat_textures_as_unfilterable);

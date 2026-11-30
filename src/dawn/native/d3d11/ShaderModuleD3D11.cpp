@@ -171,6 +171,8 @@ ResultOrUnknownError<d3d::CompiledShader> ShaderModule::Compile(
         device->IsToggleEnabled(Toggle::ScalarizeMaxMinClamp);
     // TODO(dawn:1705): do we need to support it?
     req.hlsl.tintOptions.workarounds.polyfill_reflect_vec2_f32 = false;
+    req.hlsl.tintOptions.workarounds.polyfill_bool_vec_dynamic_load =
+        device->IsToggleEnabled(Toggle::PolyfillBoolVecDynamicLoad);
 
     // D3D11 doesn't support shader model 6+ features
     req.hlsl.tintOptions.extensions.polyfill_dot_4x8_packed = true;

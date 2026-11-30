@@ -522,12 +522,6 @@ TEST_P(PolyfillBuiltinSimpleTests, BoolVectorDynamicIndexStore) {
 
 // Regression test for crbug.com/587337006.
 TEST_P(PolyfillBuiltinSimpleTests, BoolVectorDynamicIndexLoad) {
-    // TODO(crbug.com/588514168): These drivers return wrong values for dynamically indexed reads of
-    // boolean vectors and don't enable the polyfill by default yet.
-    DAWN_SUPPRESS_TEST_IF((IsMetal() || IsWebGPUOn(wgpu::BackendType::Metal)) && IsIntel());
-    DAWN_SUPPRESS_TEST_IF(IsD3D12() && (IsIntel() || IsNvidia()));
-    DAWN_SUPPRESS_TEST_IF(IsVulkan() && ((IsWindows() && IsIntel()) || IsImgTec()));
-
     std::string shader = R"(
         @group(0) @binding(0) var<storage, read> input : array<u32, 3>;
         @group(0) @binding(1) var<storage, read_write> output : array<u32, 4>;
@@ -570,6 +564,75 @@ TEST_P(PolyfillBuiltinSimpleTests, BoolVectorDynamicIndexLoad) {
 
     std::vector<uint32_t> expected = {1u, 0u, 1u, 1u};
     EXPECT_BUFFER_U32_RANGE_EQ(expected.data(), outputBuffer, 0, 4);
+}
+
+// Test dynamically indexed reads of boolean vectors through memory views (function, private, and
+// workgroup variables). Some drivers return wrong values when the variable is initialized from
+// literals (crbug.com/588514168).
+TEST_P(PolyfillBuiltinSimpleTests, BoolVectorDynamicIndexLoadMemoryView) {
+    std::string shader = R"(
+        struct S {
+            v : vec3<bool>,
+        }
+
+        var<private> privVec : vec3<bool>;
+        var<workgroup> wgVec : vec3<bool>;
+
+        @group(0) @binding(0) var<storage, read> input : array<u32, 3>;
+        @group(0) @binding(1) var<storage, read_write> output : array<u32, 15>;
+
+        @compute @workgroup_size(3) fn main(@builtin(local_invocation_index) lane : u32) {
+            let idx = input[lane];
+            let runtimeVec = vec3<bool>(input[0] == 2u, input[1] == 0u, input[2] == 0u);
+
+            var funcConstVec = vec3<bool>(true, false, true);
+            var funcRuntimeVec = runtimeVec;
+            privVec = runtimeVec;
+            if (lane == 0u) {
+                wgVec = runtimeVec;
+            }
+            workgroupBarrier();
+
+            var structVar = S(runtimeVec);
+
+            output[0u + lane] = select(0u, 1u, funcConstVec[idx]);
+            output[3u + lane] = select(0u, 1u, funcRuntimeVec[idx]);
+            output[6u + lane] = select(0u, 1u, privVec[idx]);
+            output[9u + lane] = select(0u, 1u, wgVec[idx]);
+            output[12u + lane] = select(0u, 1u, structVar.v[idx]);
+        }
+    )";
+
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(shader.c_str(), "main");
+
+    // input[lane] selects lane 2, 1, 0 of <true, false, true>.
+    std::vector<uint32_t> inputData = {2u, 1u, 0u};
+    wgpu::Buffer inputBuffer = CreateBuffer(inputData, wgpu::BufferUsage::Storage);
+    wgpu::Buffer outputBuffer = CreateBuffer(15);
+
+    wgpu::BindGroup bindGroup = utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0),
+                                                     {{0, inputBuffer}, {1, outputBuffer}});
+
+    wgpu::CommandBuffer commands;
+    {
+        wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+        wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+        pass.SetPipeline(pipeline);
+        pass.SetBindGroup(0, bindGroup);
+        pass.DispatchWorkgroups(1);
+        pass.End();
+        commands = encoder.Finish();
+    }
+    queue.Submit(1, &commands);
+
+    std::vector<uint32_t> expected = {
+        1u, 0u, 1u,  // funcConstVec
+        1u, 0u, 1u,  // funcRuntimeVec
+        1u, 0u, 1u,  // privVec
+        1u, 0u, 1u,  // wgVec
+        1u, 0u, 1u,  // structVar.v
+    };
+    EXPECT_BUFFER_U32_RANGE_EQ(expected.data(), outputBuffer, 0, expected.size());
 }
 
 // Regression test for crbug.com/590462414.
@@ -671,7 +734,9 @@ DAWN_INSTANTIATE_TEST(PolyfillBuiltinSimpleTests,
                       VulkanBackend(),
                       WebGPUBackend(),
                       D3D12Backend({"scalarize_max_min_clamp"}),
+                      D3D12Backend({"polyfill_bool_vec_dynamic_load"}),
                       MetalBackend({"scalarize_max_min_clamp"}),
+                      MetalBackend({"polyfill_bool_vec_dynamic_load"}),
                       MetalBackend({"polyfill_bool_vec_dynamic_store"}),
                       VulkanBackend({"scalarize_max_min_clamp"}),
                       VulkanBackend({"polyfill_bool_vec_dynamic_load"}),
@@ -680,6 +745,7 @@ DAWN_INSTANTIATE_TEST(PolyfillBuiltinSimpleTests,
                       VulkanBackend({"vulkan_sample_compare_depth_cube_array_workaround"}),
                       VulkanBackend({"spirv_polyfill_float_negation", "spirv_polyfill_float_abs"}),
                       D3D11Backend({"scalarize_max_min_clamp"}),
+                      D3D11Backend({"polyfill_bool_vec_dynamic_load"}),
                       OpenGLESBackend(),
                       OpenGLESBackend({"polyfill_bool_vec_dynamic_load"}));
 

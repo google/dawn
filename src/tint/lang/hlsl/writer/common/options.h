@@ -142,13 +142,18 @@ struct Options {
         /// Set to `true` to polyfill f16 `ceil` and `floor` builtins.
         bool polyfill_f16_ceil_floor = false;
 
+        /// Set to `true` to polyfill dynamic component loads on boolean vectors with constant
+        /// element extractions and a branchless scalar select chain.
+        bool polyfill_bool_vec_dynamic_load = false;
+
         TINT_REFLECT(Workarounds,
                      scalarize_max_min_clamp,
                      polyfill_reflect_vec2_f32,
                      polyfill_subgroup_broadcast_f16,
                      d3d12_decompose_workgroup_access,
                      collapse_subgroup_min_max,
-                     polyfill_f16_ceil_floor);
+                     polyfill_f16_ceil_floor,
+                     polyfill_bool_vec_dynamic_load);
         bool operator==(const Workarounds&) const = default;
     };
 

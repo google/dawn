@@ -146,6 +146,10 @@ struct Options {
         /// Set to `true` to work around a driver bug with u32 divide and modulo operations.
         bool fix_u32_div_mod = false;
 
+        /// Set to `true` to polyfill dynamic component loads on boolean vectors with constant
+        /// element extractions and a branchless scalar select chain.
+        bool polyfill_bool_vec_dynamic_load = false;
+
         /// Set to `true` to polyfill dynamic component stores on boolean vectors with a branchless
         /// select-based whole vector write operation.
         bool polyfill_bool_vec_dynamic_store = false;
@@ -164,6 +168,7 @@ struct Options {
                      replace_workgroup_bool_with_u32,
                      collapse_subgroup_min_max,
                      fix_u32_div_mod,
+                     polyfill_bool_vec_dynamic_load,
                      polyfill_bool_vec_dynamic_store,
                      polyfill_extract_bits);
         TINT_REFLECT_HASH_CODE(Workarounds);

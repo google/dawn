@@ -1,0 +1,87 @@
+; SPIR-V
+; Version: 1.3
+; Generator: Google Tint Compiler; 1
+; Bound: 52
+; Schema: 0
+               OpCapability Shader
+         %31 = OpExtInstImport "GLSL.std.450"
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main" %main_local_invocation_index_Input
+               OpExecutionMode %main LocalSize 4 1 1
+               OpMemberName %input_block_tint_explicit_layout 0 "inner"
+               OpName %input_block_tint_explicit_layout "input_block_tint_explicit_layout"
+               OpMemberName %output_block_tint_explicit_layout 0 "inner"
+               OpName %output_block_tint_explicit_layout "output_block_tint_explicit_layout"
+               OpName %main_local_invocation_index_Input "main_local_invocation_index_Input"
+               OpName %main_inner "main_inner"
+               OpName %lane "lane"
+               OpName %v "v"
+               OpName %main "main"
+               OpDecorate %_arr_uint_uint_4 ArrayStride 4
+               OpMemberDecorate %input_block_tint_explicit_layout 0 Offset 0
+               OpDecorate %input_block_tint_explicit_layout Block
+               OpDecorate %1 DescriptorSet 0
+               OpDecorate %1 Binding 0
+               OpDecorate %1 NonWritable
+               OpMemberDecorate %output_block_tint_explicit_layout 0 Offset 0
+               OpDecorate %output_block_tint_explicit_layout Block
+               OpDecorate %7 DescriptorSet 0
+               OpDecorate %7 Binding 1
+               OpDecorate %7 Coherent
+               OpDecorate %main_local_invocation_index_Input BuiltIn LocalInvocationIndex
+       %uint = OpTypeInt 32 0
+     %uint_4 = OpConstant %uint 4
+%_arr_uint_uint_4 = OpTypeArray %uint %uint_4
+%input_block_tint_explicit_layout = OpTypeStruct %_arr_uint_uint_4
+%_ptr_StorageBuffer_input_block_tint_explicit_layout = OpTypePointer StorageBuffer %input_block_tint_explicit_layout
+          %1 = OpVariable %_ptr_StorageBuffer_input_block_tint_explicit_layout StorageBuffer
+%output_block_tint_explicit_layout = OpTypeStruct %_arr_uint_uint_4
+%_ptr_StorageBuffer_output_block_tint_explicit_layout = OpTypePointer StorageBuffer %output_block_tint_explicit_layout
+          %7 = OpVariable %_ptr_StorageBuffer_output_block_tint_explicit_layout StorageBuffer
+%_ptr_Input_uint = OpTypePointer Input %uint
+%main_local_invocation_index_Input = OpVariable %_ptr_Input_uint Input
+       %void = OpTypeVoid
+         %15 = OpTypeFunction %void %uint
+       %bool = OpTypeBool
+     %v4bool = OpTypeVector %bool 4
+%_ptr_Function_v4bool = OpTypePointer Function %v4bool
+       %true = OpConstantTrue %bool
+      %false = OpConstantFalse %bool
+         %21 = OpConstantComposite %v4bool %true %false %false %true
+%_ptr_StorageBuffer_uint = OpTypePointer StorageBuffer %uint
+     %uint_0 = OpConstant %uint 0
+%_ptr_StorageBuffer_uint_0 = OpTypePointer StorageBuffer %uint
+     %uint_3 = OpConstant %uint 3
+     %uint_1 = OpConstant %uint 1
+     %uint_2 = OpConstant %uint 2
+         %48 = OpTypeFunction %void
+ %main_inner = OpFunction %void None %15
+       %lane = OpFunctionParameter %uint
+         %16 = OpLabel
+          %v = OpVariable %_ptr_Function_v4bool Function
+               OpStore %v %21
+         %24 = OpAccessChain %_ptr_StorageBuffer_uint %7 %uint_0 %lane
+         %27 = OpAccessChain %_ptr_StorageBuffer_uint_0 %1 %uint_0 %lane
+         %29 = OpLoad %uint %27 None
+         %30 = OpExtInst %uint %31 UMin %29 %uint_3
+         %33 = OpLoad %v4bool %v None
+         %34 = OpCompositeExtract %bool %33 0
+         %35 = OpCompositeExtract %bool %33 1
+         %36 = OpIEqual %bool %30 %uint_1
+         %38 = OpSelect %bool %36 %35 %34
+         %39 = OpCompositeExtract %bool %33 2
+         %40 = OpIEqual %bool %30 %uint_2
+         %42 = OpSelect %bool %40 %39 %38
+         %43 = OpCompositeExtract %bool %33 3
+         %44 = OpIEqual %bool %30 %uint_3
+         %45 = OpSelect %bool %44 %43 %42
+         %46 = OpSelect %uint %45 %uint_1 %uint_0
+               OpStore %24 %46 None
+               OpReturn
+               OpFunctionEnd
+       %main = OpFunction %void None %48
+         %49 = OpLabel
+         %50 = OpLoad %uint %main_local_invocation_index_Input None
+         %51 = OpFunctionCall %void %main_inner %50
+               OpReturn
+               OpFunctionEnd

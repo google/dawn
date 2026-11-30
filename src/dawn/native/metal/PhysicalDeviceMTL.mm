@@ -549,8 +549,9 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         deviceToggles->Default(Toggle::UseBlitForDepthTextureToTextureCopyToNonzeroSubresource,
                                true);
 
-        // Dynamically indexed stores on boolean vectors cause problems on Intel Mac
-        // (crbug.com/540789158).
+        // Dynamically indexed reads and stores on boolean vectors cause problems on Intel Mac
+        // (crbug.com/588514168, crbug.com/540789158).
+        deviceToggles->Default(Toggle::PolyfillBoolVecDynamicLoad, true);
         deviceToggles->Default(Toggle::PolyfillBoolVecDynamicStore, true);
 
         if ([NSProcessInfo.processInfo

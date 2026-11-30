@@ -31,8 +31,10 @@
 
 #include "src/tint/lang/core/fluent_types.h"
 #include "src/tint/lang/core/ir/builder.h"
+#include "src/tint/lang/core/ir/load_vector_element.h"
 #include "src/tint/lang/core/ir/module.h"
 #include "src/tint/lang/core/ir/validator/validate.h"
+#include "src/tint/lang/core/type/memory_view.h"
 #include "src/tint/lang/core/type/vector.h"
 
 namespace tint::core::ir::transform {
@@ -55,16 +57,32 @@ struct State {
 
     /// Process the module.
     void Process() {
-        Vector<core::ir::Access*, 8> worklist;
+        Vector<core::ir::Access*, 8> accesses;
+        Vector<core::ir::LoadVectorElement*, 8> vector_loads;
         for (auto* inst : ir.Instructions()) {
             if (auto* access = inst->As<core::ir::Access>(); access && ShouldReplace(access)) {
-                worklist.Push(access);
+                accesses.Push(access);
+            } else if (auto* load = inst->As<core::ir::LoadVectorElement>();
+                       load && ShouldReplace(load)) {
+                vector_loads.Push(load);
             }
         }
 
-        for (auto* access : worklist) {
-            b.InsertBefore(access, [&] { ReplaceWithSelectChain(access); });
+        for (auto* access : accesses) {
+            b.InsertBefore(access, [&] {
+                ReplaceWithSelectChain(access->Object(), access->Indices()[0],
+                                       access->DetachResult());
+            });
             access->Destroy();
+        }
+
+        // Load the whole vector, then select the element from the loaded value.
+        for (auto* load : vector_loads) {
+            b.InsertBefore(load, [&] {
+                auto* vec = b.Load(load->From())->Result();
+                ReplaceWithSelectChain(vec, load->Index(), load->DetachResult());
+            });
+            load->Destroy();
         }
     }
 
@@ -76,21 +94,30 @@ struct State {
                !indices[0]->Is<core::ir::Constant>();
     }
 
-    /// Replaces `vec[index]` with a chain of selects over constant-index reads.
+    /// @returns true if @p load reads an element of a boolean vector variable with a non-constant
+    /// index.
+    bool ShouldReplace(core::ir::LoadVectorElement* load) {
+        auto* mv = load->From()->Type()->As<core::type::MemoryView>();
+        return mv && mv->StoreType()->IsBoolVector() && !load->Index()->Is<core::ir::Constant>();
+    }
+
+    /// Replaces `vec[index]` with a chain of selects over constant-index reads, writing the final
+    /// result to @p result.
     /// Out-of-bounds indices return vec[0].
     /// For example, if `vec` is a vec3, `vec[index]` will become:
     ///   index == 2 ? vec[2] : (index == 1 ? vec[1] : vec[0])
-    void ReplaceWithSelectChain(core::ir::Access* access) {
-        auto* vec = access->Object();
+    void ReplaceWithSelectChain(core::ir::Value* vec,
+                                core::ir::Value* raw_index,
+                                core::ir::InstructionResult* result) {
         uint32_t width = vec->Type()->As<core::type::Vector>()->Width();
-        auto* index = b.InsertConvertIfNeeded(ty.u32(), access->Indices()[0]);
+        auto* index = b.InsertConvertIfNeeded(ty.u32(), raw_index);
 
-        core::ir::Value* result = b.Access<bool>(vec, 0_u);
+        core::ir::Value* chain = b.Access<bool>(vec, 0_u);
         for (uint32_t i = 1; i < width; ++i) {
             auto* elem = b.Access<bool>(vec, u32(i));
             auto* cond = b.Equal(index, u32(i));
-            auto* dst = (i + 1 == width) ? access->DetachResult() : b.InstructionResult(ty.bool_());
-            result = b.CallReplaceResult(dst, core::BuiltinFn::kSelect, result, elem, cond);
+            auto* dst = (i + 1 == width) ? result : b.InstructionResult(ty.bool_());
+            chain = b.CallReplaceResult(dst, core::BuiltinFn::kSelect, chain, elem, cond);
         }
     }
 };

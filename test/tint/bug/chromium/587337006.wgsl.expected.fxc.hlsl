@@ -5,7 +5,9 @@ cbuffer cbuffer_tint_immediate_data : register(b0) {
 void main_inner(uint3 n) {
   int i = int(0);
   bool3 v = (true).xxx;
-  bool b = !(bool3((all(v)).xxx)[i]);
+  bool3 v_1 = bool3((all(v)).xxx);
+  uint v_2 = uint(i);
+  bool b = !((((v_2 == 2u)) ? (v_1.z) : ((((v_2 == 1u)) ? (v_1.y) : (v_1.x)))));
   {
     while(true) {
       break;

@@ -1,0 +1,20 @@
+#include <metal_stdlib>
+using namespace metal;
+
+struct tint_module_vars_struct {
+  const device array<uint, 4>* input;
+  device array<uint, 4>* output;
+};
+
+void main_inner(uint lane, tint_module_vars_struct tint_module_vars) {
+  bool4 v = bool4(true, false, false, true);
+  uint const v_1 = min((*tint_module_vars.input)[lane], 3u);
+  bool4 const v_2 = v;
+  (*tint_module_vars.output)[lane] = select(0u, 1u, select(select(select(v_2.x, v_2.y, (v_1 == 1u)), v_2.z, (v_1 == 2u)), v_2.w, (v_1 == 3u)));
+}
+
+[[max_total_threads_per_threadgroup(4)]]
+kernel void v_3(uint lane [[thread_index_in_threadgroup]], const device array<uint, 4>* input [[buffer(0)]], device array<uint, 4>* output [[buffer(1)]]) {
+  tint_module_vars_struct const tint_module_vars = tint_module_vars_struct{.input=input, .output=output};
+  (main_inner(lane, tint_module_vars));
+}

@@ -828,6 +828,13 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         deviceToggles->Default(Toggle::D3D12PolyfillF16CeilFloor, true);
     }
 
+    // DXC lowers dynamically indexed reads of boolean vectors in a way that returns wrong values
+    // on Intel and NVIDIA D3D12 drivers (crbug.com/588514168).
+    if (deviceToggles->IsEnabled(Toggle::UseDXC) &&
+        (gpu_info::IsIntel(vendorId) || gpu_info::IsNvidia(vendorId))) {
+        deviceToggles->Default(Toggle::PolyfillBoolVecDynamicLoad, true);
+    }
+
     // Currently this workaround is only needed on Intel Gen9, Gen9.5 and Gen11 GPUs.
     // See http://crbug.com/1161355 for more information.
     if (gpu_info::IsIntelGen9(vendorId, deviceId) || gpu_info::IsIntelGen11(vendorId, deviceId)) {
