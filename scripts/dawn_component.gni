@@ -113,7 +113,7 @@ template("dawn_component") {
     if (is_mac) {
       ldflags = [
         "-install_name",
-        "@rpath/lib${name}.dylib",
+        "@rpath/lib${output_name}.dylib",
       ]
     }
 
