@@ -355,7 +355,7 @@ TEST_F(SpirvParserTest, OpUnreachable_InsideLoop) {
         next_iteration  # -> $B2
       }
     }
-    ret
+    unreachable
   }
 }
 )");
@@ -625,8 +625,7 @@ TEST_F(SpirvParserTest, OpKill_InsideLoop) {
         next_iteration  # -> $B2
       }
     }
-    discard
-    ret
+    unreachable
   }
 }
 )");

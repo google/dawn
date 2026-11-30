@@ -1183,5 +1183,58 @@ $B1: {  # root
 )");
 }
 
+// A loop whose body returns lowers its unreachable merge even when it uses a continuing pointer.
+TEST_F(SpirvReaderTest, Loop_UnreachableMerge_UsesPointerFromUnreachableContinuing) {
+    auto got = Run(R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+        %int = OpTypeInt 32 1
+      %int_0 = OpConstant %int 0
+     %struct = OpTypeStruct %int
+%_ptr_Private_struct = OpTypePointer Private %struct
+%_ptr_Private_int = OpTypePointer Private %int
+        %var = OpVariable %_ptr_Private_struct Private
+    %ep_type = OpTypeFunction %void
+       %main = OpFunction %void None %ep_type
+         %10 = OpLabel
+               OpBranch %20
+         %20 = OpLabel
+               OpLoopMerge %99 %80 None
+               OpBranch %30
+         %30 = OpLabel
+               OpReturn
+         %80 = OpLabel
+         %35 = OpAccessChain %_ptr_Private_int %var %int_0
+               OpBranch %20
+         %99 = OpLabel
+         %36 = OpLoad %int %35
+               OpReturn
+               OpFunctionEnd
+)");
+    ASSERT_EQ(got, Success) << got.Failure();
+    EXPECT_EQ(got, R"(
+tint_symbol_1 = struct @align(4) {
+  tint_symbol:i32 @offset(0)
+}
+
+%main = @compute @workgroup_size(1u, 1u, 1u) func():void {
+  $B1: {
+    loop [b: $B2, c: $B3] {  # loop_1
+      $B2: {  # body
+        ret
+      }
+      $B3: {  # continuing
+        next_iteration  # -> $B2
+      }
+    }
+    unreachable
+  }
+}
+)");
+}
+
 }  // namespace
 }  // namespace tint::spirv::reader

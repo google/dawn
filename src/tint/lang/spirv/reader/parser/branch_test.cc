@@ -447,7 +447,7 @@ TEST_F(SpirvParserTest, BranchConditional_TrueBranchesToFalse) {
         unreachable
       }
     }
-    ret
+    unreachable
   }
 }
 )");
@@ -1677,7 +1677,7 @@ TEST_F(SpirvParserTest, Loop_Infinite_Branch) {
         next_iteration  # -> $B2
       }
     }
-    ret
+    unreachable
   }
 }
 )");
@@ -1726,7 +1726,7 @@ TEST_F(SpirvParserTest, Loop_Infinite_BranchConditional) {
         next_iteration  # -> $B2
       }
     }
-    ret
+    unreachable
   }
 }
 )");
@@ -3690,8 +3690,7 @@ TEST_F(SpirvParserTest, Loop_SingleBlock_BothBackedge) {
         next_iteration  # -> $B2
       }
     }
-    %4:i32 = spirv.add<i32> 3i, 3i
-    ret
+    unreachable
   }
 }
 )");
@@ -3737,8 +3736,7 @@ TEST_F(SpirvParserTest, Loop_SingleBlock_UnconditionalBackege) {
         next_iteration  # -> $B2
       }
     }
-    %4:i32 = spirv.add<i32> 3i, 3i
-    ret
+    unreachable
   }
 }
 )");
@@ -3792,8 +3790,7 @@ TEST_F(SpirvParserTest, Loop_Unconditional_Body_SingleBlockContinue) {
         next_iteration  # -> $B2
       }
     }
-    %6:i32 = spirv.add<i32> 2i, 3i
-    ret
+    unreachable
   }
 }
 )");
@@ -3851,8 +3848,7 @@ TEST_F(SpirvParserTest, Loop_Unconditional_Body_MultiBlockContinue) {
         next_iteration  # -> $B2
       }
     }
-    %7:i32 = spirv.add<i32> 2i, 3i
-    ret
+    unreachable
   }
 }
 )");
@@ -3924,8 +3920,7 @@ TEST_F(SpirvParserTest, Loop_Unconditional_Body_ContinueNestIf) {
         next_iteration  # -> $B2
       }
     }
-    %8:i32 = spirv.add<i32> 3i, 2i
-    ret
+    unreachable
   }
 }
 )");
@@ -4169,7 +4164,7 @@ TEST_F(SpirvParserTest, Loop_NestedIfContinue) {
         next_iteration  # -> $B2
       }
     }
-    ret
+    unreachable
   }
 }
 )");
@@ -4904,7 +4899,7 @@ TEST_F(SpirvParserTest, Branch_LoopContinue_LastInLoopConstruct) {
         next_iteration  # -> $B2
       }
     }
-    ret
+    unreachable
   }
 }
 )");
@@ -4969,7 +4964,7 @@ TEST_F(SpirvParserTest, Branch_LoopContinue_BeforeLast) {
         next_iteration  # -> $B2
       }
     }
-    ret
+    unreachable
   }
 }
 )");
@@ -5040,8 +5035,7 @@ TEST_F(SpirvParserTest, Branch_LoopContinue_FromSwitch) {
         next_iteration  # -> $B2
       }
     }
-    %8:i32 = spirv.add<i32> 3i, 1i
-    ret
+    unreachable
   }
 }
 )");
@@ -5494,8 +5488,7 @@ TEST_F(SpirvParserTest, BranchConditional_SwitchBreak_Continue_OnTrue) {
         next_iteration  # -> $B2
       }
     }
-    %8:i32 = spirv.add<i32> 3i, 1i
-    ret
+    unreachable
   }
 }
 )");
@@ -5574,8 +5567,7 @@ TEST_F(SpirvParserTest, BranchConditional_SwitchBreak_Continue_OnFalse) {
         next_iteration  # -> $B2
       }
     }
-    %8:i32 = spirv.add<i32> 3i, 1i
-    ret
+    unreachable
   }
 }
 )");
@@ -6173,8 +6165,7 @@ TEST_F(SpirvParserTest, BranchConditional_Continue_Continue_FromHeader) {
         next_iteration  # -> $B2
       }
     }
-    %5:i32 = spirv.add<i32> 1i, 2i
-    ret
+    unreachable
   }
 }
 )");
@@ -6236,8 +6227,7 @@ TEST_F(SpirvParserTest, BranchConditional_Continue_Continue_AfterHeader_Uncondit
         next_iteration  # -> $B2
       }
     }
-    %6:i32 = spirv.add<i32> 1i, 3i
-    ret
+    unreachable
   }
 }
 )");
@@ -6318,8 +6308,7 @@ TEST_F(SpirvParserTest, BranchConditional_Continue_Continue_AfterHeader_Conditio
         next_iteration  # -> $B2
       }
     }
-    %8:i32 = spirv.add<i32> 3i, 1i
-    ret
+    unreachable
   }
 }
 )");
@@ -6400,8 +6389,7 @@ TEST_F(SpirvParserTest,
         next_iteration  # -> $B2
       }
     }
-    %7:i32 = spirv.add<i32> 2i, 3i
-    ret
+    unreachable
   }
 }
 )");
@@ -6481,8 +6469,7 @@ TEST_F(SpirvParserTest, BranchConditional_LoopContinue_FromSwitch) {
         next_iteration  # -> $B2
       }
     }
-    %8:i32 = spirv.add<i32> 3i, 1i
-    ret
+    unreachable
   }
 }
 )");
@@ -6563,8 +6550,7 @@ TEST_F(SpirvParserTest, BranchConditional_Continue_IfBreak_OnTrue) {
         next_iteration  # -> $B2
       }
     }
-    %8:i32 = spirv.add<i32> 3i, 1i
-    ret
+    unreachable
   }
 }
 )");
@@ -6645,8 +6631,7 @@ TEST_F(SpirvParserTest, BranchConditional_Continue_IfBreak_OnFalse) {
         next_iteration  # -> $B2
       }
     }
-    %8:i32 = spirv.add<i32> 3i, 1i
-    ret
+    unreachable
   }
 }
 )");
@@ -6713,8 +6698,7 @@ TEST_F(SpirvParserTest, BranchConditional_Continue_Forward_OnTrue) {
         next_iteration  # -> $B2
       }
     }
-    %7:i32 = spirv.add<i32> 2i, 1i
-    ret
+    unreachable
   }
 }
 )");
@@ -6781,8 +6765,7 @@ TEST_F(SpirvParserTest, BranchConditional_Continue_Forward_OnFalse) {
         next_iteration  # -> $B2
       }
     }
-    %7:i32 = spirv.add<i32> 2i, 1i
-    ret
+    unreachable
   }
 }
 )");
@@ -6988,7 +6971,7 @@ TEST_F(SpirvParserTest, TrueBranch_LoopContinue) {
         next_iteration  # -> $B2
       }
     }
-    ret
+    unreachable
   }
 }
 )");
@@ -7161,7 +7144,7 @@ TEST_F(SpirvParserTest, FalseBranch_LoopContinue) {
         next_iteration  # -> $B2
       }
     }
-    ret
+    unreachable
   }
 }
 )");
@@ -7822,6 +7805,258 @@ TEST_F(SpirvParserTest, ReplicatePointerAccess_MultipleBlocks) {
       }
     }
     ret
+  }
+}
+)");
+}
+
+// An unreachable loop merge using a pointer from an unreachable continuing emits `unreachable`.
+TEST_F(SpirvParserTest, Loop_UnreachableMerge_UsesPointerFromUnreachableContinuing) {
+    EXPECT_IR(R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+        %int = OpTypeInt 32 1
+      %int_0 = OpConstant %int 0
+     %struct = OpTypeStruct %int
+%_ptr_Function_struct = OpTypePointer Function %struct
+%_ptr_Function_int = OpTypePointer Function %int
+    %ep_type = OpTypeFunction %void
+       %main = OpFunction %void None %ep_type
+         %10 = OpLabel
+        %var = OpVariable %_ptr_Function_struct Function
+               OpBranch %20
+         %20 = OpLabel
+               OpLoopMerge %99 %80 None
+               OpBranch %30
+         %30 = OpLabel
+               OpReturn
+         %80 = OpLabel
+         %35 = OpAccessChain %_ptr_Function_int %var %int_0
+               OpBranch %20
+         %99 = OpLabel
+         %36 = OpLoad %int %35
+               OpReturn
+               OpFunctionEnd
+)",
+              R"(
+%main = @compute @workgroup_size(1u, 1u, 1u) func():void {
+  $B1: {
+    %2:ptr<function, tint_symbol_1, read_write> = var
+    loop [b: $B2, c: $B3] {  # loop_1
+      $B2: {  # body
+        ret
+      }
+      $B3: {  # continuing
+        next_iteration  # -> $B2
+      }
+    }
+    unreachable
+  }
+}
+)");
+}
+
+// An unreachable loop merge using a value from an unreachable continuing emits `unreachable`.
+TEST_F(SpirvParserTest, Loop_UnreachableMerge_UsesValueFromUnreachableContinuing) {
+    EXPECT_IR(R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+        %int = OpTypeInt 32 1
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+    %ep_type = OpTypeFunction %void
+       %main = OpFunction %void None %ep_type
+         %10 = OpLabel
+               OpBranch %20
+         %20 = OpLabel
+               OpLoopMerge %99 %80 None
+               OpBranch %30
+         %30 = OpLabel
+               OpReturn
+         %80 = OpLabel
+         %35 = OpIAdd %int %int_0 %int_1
+               OpBranch %20
+         %99 = OpLabel
+         %36 = OpIAdd %int %35 %int_1
+               OpReturn
+               OpFunctionEnd
+)",
+              R"(
+%main = @compute @workgroup_size(1u, 1u, 1u) func():void {
+  $B1: {
+    loop [b: $B2, c: $B3] {  # loop_1
+      $B2: {  # body
+        ret
+      }
+      $B3: {  # continuing
+        next_iteration  # -> $B2
+      }
+    }
+    unreachable
+  }
+}
+)");
+}
+
+// An unreachable loop merge using a value from a reachable continuing emits `unreachable`.
+TEST_F(SpirvParserTest, Loop_UnreachableMerge_UsesValueFromReachableContinuing) {
+    EXPECT_IR(R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+        %int = OpTypeInt 32 1
+       %bool = OpTypeBool
+       %true = OpConstantTrue %bool
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+    %ep_type = OpTypeFunction %void
+       %main = OpFunction %void None %ep_type
+         %10 = OpLabel
+               OpBranch %20
+         %20 = OpLabel
+               OpLoopMerge %99 %80 None
+               OpBranch %30
+         %30 = OpLabel
+               OpBranchConditional %true %40 %80
+         %40 = OpLabel
+               OpReturn
+         %80 = OpLabel
+         %35 = OpIAdd %int %int_0 %int_1
+               OpBranch %20
+         %99 = OpLabel
+         %36 = OpIAdd %int %35 %int_1
+               OpReturn
+               OpFunctionEnd
+)",
+              R"(
+%main = @compute @workgroup_size(1u, 1u, 1u) func():void {
+  $B1: {
+    loop [b: $B2, c: $B3] {  # loop_1
+      $B2: {  # body
+        if true [t: $B4, f: $B5] {  # if_1
+          $B4: {  # true
+            ret
+          }
+          $B5: {  # false
+            continue  # -> $B3
+          }
+        }
+        unreachable
+      }
+      $B3: {  # continuing
+        %2:i32 = spirv.add<i32> 0i, 1i
+        next_iteration  # -> $B2
+      }
+    }
+    unreachable
+  }
+}
+)");
+}
+
+// An unreachable selection merge using a value from an arm emits `unreachable`.
+TEST_F(SpirvParserTest, If_UnreachableMerge_UsesValueFromArm) {
+    EXPECT_IR(R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+        %int = OpTypeInt 32 1
+       %bool = OpTypeBool
+       %true = OpConstantTrue %bool
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+    %ep_type = OpTypeFunction %void
+       %main = OpFunction %void None %ep_type
+         %10 = OpLabel
+               OpSelectionMerge %99 None
+               OpBranchConditional %true %20 %30
+         %20 = OpLabel
+         %35 = OpIAdd %int %int_0 %int_1
+               OpReturn
+         %30 = OpLabel
+               OpReturn
+         %99 = OpLabel
+         %36 = OpIAdd %int %35 %int_1
+               OpReturn
+               OpFunctionEnd
+)",
+              R"(
+%main = @compute @workgroup_size(1u, 1u, 1u) func():void {
+  $B1: {
+    if true [t: $B2, f: $B3] {  # if_1
+      $B2: {  # true
+        %2:i32 = spirv.add<i32> 0i, 1i
+        ret
+      }
+      $B3: {  # false
+        ret
+      }
+    }
+    unreachable
+  }
+}
+)");
+}
+
+// A reachable continuing block whose back-edge comes from an inner loop's unreachable merge block
+// terminates with next_iteration.
+TEST_F(SpirvParserTest, Loop_Continuing_UnreachableInnerLoopMerge) {
+    EXPECT_IR(R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+    %ep_type = OpTypeFunction %void
+       %main = OpFunction %void None %ep_type
+         %10 = OpLabel
+               OpBranch %20
+         %20 = OpLabel
+               OpLoopMerge %99 %80 None
+               OpBranch %80
+         %80 = OpLabel
+               OpBranch %30
+         %30 = OpLabel
+               OpLoopMerge %40 %35 None
+               OpBranch %35
+         %35 = OpLabel
+               OpBranch %30
+         %40 = OpLabel
+               OpBranch %20
+         %99 = OpLabel
+               OpReturn
+               OpFunctionEnd
+)",
+              R"(
+%main = @compute @workgroup_size(1u, 1u, 1u) func():void {
+  $B1: {
+    loop [b: $B2, c: $B3] {  # loop_1
+      $B2: {  # body
+        continue  # -> $B3
+      }
+      $B3: {  # continuing
+        loop [b: $B4, c: $B5] {  # loop_2
+          $B4: {  # body
+            continue  # -> $B5
+          }
+          $B5: {  # continuing
+            next_iteration  # -> $B4
+          }
+        }
+        next_iteration  # -> $B2
+      }
+    }
+    unreachable
   }
 }
 )");

@@ -475,7 +475,7 @@ TEST_F(SpirvParserTest, Phi_Switch_FromIf_BothJumpToMerge_InDefault) {
             unreachable
           }
         }
-        exit_switch 8.0f  # switch_1
+        unreachable
       }
     }
     %3:f32 = add %2, %2
@@ -536,7 +536,7 @@ TEST_F(SpirvParserTest, Phi_Switch_FromIfBreakBoth_InDefault) {
             exit_switch 8.0f  # switch_1
           }
         }
-        exit_switch 9.0f  # switch_1
+        unreachable
       }
     }
     %3:f32 = add %2, %2
@@ -1295,7 +1295,7 @@ $B1: {  # root
                 continue 1u  # -> $B4
               }
             }
-            continue 3u  # -> $B4
+            unreachable
           }
         }
         unreachable
@@ -2350,7 +2350,7 @@ TEST_F(SpirvParserTest, Phi_Propagated_BreakIf) {
         next_iteration true  # -> $B8
       }
     }
-    ret
+    unreachable
   }
 }
 )");
@@ -2480,24 +2480,21 @@ TEST_F(SpirvParserTest, Phi_FromContinuing) {
   $B1: {
     if true [t: $B2, f: $B3] {  # if_1
       $B2: {  # true
-        loop [i: $B4, b: $B5, c: $B6] {  # loop_1
-          $B4: {  # initializer
-            next_iteration 0i  # -> $B5
-          }
-          $B5 (%2:i32): {  # body
-            if true [t: $B7, f: $B8] {  # if_2
-              $B7: {  # true
+        loop [b: $B4, c: $B5] {  # loop_1
+          $B4: {  # body
+            if true [t: $B6, f: $B7] {  # if_2
+              $B6: {  # true
                 discard
                 ret
               }
-              $B8: {  # false
+              $B7: {  # false
                 exit_loop  # loop_1
               }
             }
             unreachable
           }
-          $B6: {  # continuing
-            next_iteration undef  # -> $B5
+          $B5: {  # continuing
+            next_iteration  # -> $B4
           }
         }
         exit_if  # if_1
@@ -2649,6 +2646,1008 @@ TEST_F(SpirvParserTest, Phi_LoopContinue_BranchConditionalToContinue) {
         next_iteration  # -> $B2
       }
     }
+    ret
+  }
+}
+)");
+}
+
+// An OpPhi in a reachable merge block ignores an incoming edge from an unreachable predecessor that
+// uses a value defined only in that unreachable predecessor.
+TEST_F(SpirvParserTest, Phi_IfMerge_UnreachablePredecessor) {
+    EXPECT_IR(R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+        %int = OpTypeInt 32 1
+       %bool = OpTypeBool
+       %true = OpConstantTrue %bool
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+    %ep_type = OpTypeFunction %void
+       %main = OpFunction %void None %ep_type
+         %10 = OpLabel
+               OpSelectionMerge %99 None
+               OpBranchConditional %true %20 %30
+         %20 = OpLabel
+               OpBranch %99
+         %30 = OpLabel
+               OpSelectionMerge %50 None
+               OpBranchConditional %true %31 %32
+         %31 = OpLabel
+               OpReturn
+         %32 = OpLabel
+               OpReturn
+         %50 = OpLabel
+         %51 = OpIAdd %int %int_0 %int_1
+               OpBranch %99
+         %99 = OpLabel
+         %98 = OpPhi %int %int_0 %20 %51 %50
+         %97 = OpIAdd %int %98 %int_1
+               OpReturn
+               OpFunctionEnd
+)",
+              R"(
+%main = @compute @workgroup_size(1u, 1u, 1u) func():void {
+  $B1: {
+    if true [t: $B2, f: $B3] {  # if_1
+      $B2: {  # true
+        exit_if  # if_1
+      }
+      $B3: {  # false
+        if true [t: $B4, f: $B5] {  # if_2
+          $B4: {  # true
+            ret
+          }
+          $B5: {  # false
+            ret
+          }
+        }
+        unreachable
+      }
+    }
+    %2:i32 = spirv.add<i32> 0i, 1i
+    ret
+  }
+}
+)");
+}
+
+// An OpPhi in a reachable loop header ignores incoming edges from unreachable predecessors, even
+// when they use values that do not dominate the predecessors.
+TEST_F(SpirvParserTest, Phi_LoopHeader_UnreachablePredecessors) {
+    EXPECT_IR(R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+        %int = OpTypeInt 32 1
+       %bool = OpTypeBool
+       %true = OpConstantTrue %bool
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+    %ep_type = OpTypeFunction %void
+       %main = OpFunction %void None %ep_type
+         %10 = OpLabel
+               OpSelectionMerge %15 None
+               OpBranchConditional %true %11 %15
+         %11 = OpLabel
+         %12 = OpIAdd %int %int_0 %int_1
+               OpBranch %15
+         %15 = OpLabel
+               OpBranch %20
+         %13 = OpLabel
+         %14 = OpIAdd %int %int_0 %int_1
+               OpBranch %20
+         %20 = OpLabel
+         %21 = OpPhi %int %int_0 %15 %14 %13 %12 %80
+               OpLoopMerge %99 %80 None
+               OpBranch %99
+         %80 = OpLabel
+               OpBranch %20
+         %99 = OpLabel
+         %98 = OpIAdd %int %21 %int_1
+               OpReturn
+               OpFunctionEnd
+)",
+              R"(
+%main = @compute @workgroup_size(1u, 1u, 1u) func():void {
+  $B1: {
+    if true [t: $B2, f: $B3] {  # if_1
+      $B2: {  # true
+        %2:i32 = spirv.add<i32> 0i, 1i
+        exit_if  # if_1
+      }
+      $B3: {  # false
+        exit_if  # if_1
+      }
+    }
+    loop [b: $B4, c: $B5] {  # loop_1
+      $B4: {  # body
+        exit_loop  # loop_1
+      }
+      $B5: {  # continuing
+        next_iteration  # -> $B4
+      }
+    }
+    %3:i32 = spirv.add<i32> 0i, 1i
+    ret
+  }
+}
+)");
+}
+
+// An OpPhi in a loop header whose continuing back-edge comes from an unreachable inner-loop merge
+// block should still emit a valid continuing block terminated by next_iteration.
+TEST_F(SpirvParserTest, Phi_LoopHeader_ContinuingUnreachableInnerLoopMerge) {
+    EXPECT_IR(R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+        %int = OpTypeInt 32 1
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+    %ep_type = OpTypeFunction %void
+       %main = OpFunction %void None %ep_type
+         %10 = OpLabel
+               OpBranch %20
+         %20 = OpLabel
+         %21 = OpPhi %int %int_0 %10 %36 %40
+               OpLoopMerge %99 %80 None
+               OpBranch %80
+         %80 = OpLabel
+               OpBranch %30
+         %30 = OpLabel
+               OpLoopMerge %40 %35 None
+               OpBranch %35
+         %35 = OpLabel
+         %36 = OpIAdd %int %int_0 %int_1
+               OpBranch %30
+         %40 = OpLabel
+               OpBranch %20
+         %99 = OpLabel
+               OpReturn
+               OpFunctionEnd
+)",
+              R"(
+%main = @compute @workgroup_size(1u, 1u, 1u) func():void {
+  $B1: {
+    loop [b: $B2, c: $B3] {  # loop_1
+      $B2: {  # body
+        continue  # -> $B3
+      }
+      $B3: {  # continuing
+        loop [b: $B4, c: $B5] {  # loop_2
+          $B4: {  # body
+            continue  # -> $B5
+          }
+          $B5: {  # continuing
+            %2:i32 = spirv.add<i32> 0i, 1i
+            next_iteration  # -> $B4
+          }
+        }
+        next_iteration  # -> $B2
+      }
+    }
+    unreachable
+  }
+}
+)");
+}
+
+// An OpPhi in a plain block outside any loop ignores unreachable predecessors and forwards the sole
+// reachable incoming value.
+TEST_F(SpirvParserTest, Phi_PlainBlock_UnreachablePredecessor) {
+    EXPECT_IR(R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+        %int = OpTypeInt 32 1
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+    %ep_type = OpTypeFunction %void
+       %main = OpFunction %void None %ep_type
+         %10 = OpLabel
+               OpBranch %20
+         %13 = OpLabel
+         %14 = OpIAdd %int %int_0 %int_1
+               OpBranch %20
+         %20 = OpLabel
+         %21 = OpPhi %int %int_0 %10 %14 %13
+         %22 = OpIAdd %int %21 %int_1
+               OpReturn
+               OpFunctionEnd
+)",
+              R"(
+%main = @compute @workgroup_size(1u, 1u, 1u) func():void {
+  $B1: {
+    %2:i32 = spirv.add<i32> 0i, 1i
+    ret
+  }
+}
+)");
+}
+
+// An OpPhi in a non-header loop body block whose reachable predecessor is not the loop header
+// ignores unreachable predecessors and forwards the sole reachable incoming value.
+TEST_F(SpirvParserTest, Phi_LoopBody_NonHeader_UnreachablePredecessor) {
+    EXPECT_IR(R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+        %int = OpTypeInt 32 1
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+    %ep_type = OpTypeFunction %void
+       %main = OpFunction %void None %ep_type
+         %10 = OpLabel
+               OpBranch %20
+         %20 = OpLabel
+               OpLoopMerge %99 %80 None
+               OpBranch %25
+         %25 = OpLabel
+               OpBranch %30
+         %26 = OpLabel
+         %27 = OpIAdd %int %int_0 %int_1
+               OpBranch %30
+         %30 = OpLabel
+         %31 = OpPhi %int %int_0 %25 %27 %26
+         %32 = OpIAdd %int %31 %int_1
+               OpBranch %99
+         %80 = OpLabel
+               OpBranch %20
+         %99 = OpLabel
+               OpReturn
+               OpFunctionEnd
+)",
+              R"(
+%main = @compute @workgroup_size(1u, 1u, 1u) func():void {
+  $B1: {
+    loop [b: $B2, c: $B3] {  # loop_1
+      $B2: {  # body
+        %2:i32 = spirv.add<i32> 0i, 1i
+        exit_loop  # loop_1
+      }
+      $B3: {  # continuing
+        next_iteration  # -> $B2
+      }
+    }
+    ret
+  }
+}
+)");
+}
+
+// An OpPhi in a sub-block of a loop continuing construct (not the continue target itself) ignores
+// unreachable predecessors and forwards the sole reachable incoming value.
+TEST_F(SpirvParserTest, Phi_LoopContinuing_SubBlock_UnreachablePredecessor) {
+    EXPECT_IR(R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+        %int = OpTypeInt 32 1
+       %bool = OpTypeBool
+       %true = OpConstantTrue %bool
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+    %ep_type = OpTypeFunction %void
+       %main = OpFunction %void None %ep_type
+         %10 = OpLabel
+               OpBranch %20
+         %20 = OpLabel
+               OpLoopMerge %99 %80 None
+               OpBranch %80
+         %80 = OpLabel
+               OpBranch %85
+         %81 = OpLabel
+         %82 = OpIAdd %int %int_0 %int_1
+               OpBranch %85
+         %85 = OpLabel
+         %86 = OpPhi %int %int_0 %80 %82 %81
+         %87 = OpIAdd %int %86 %int_1
+               OpBranchConditional %true %99 %20
+         %99 = OpLabel
+               OpReturn
+               OpFunctionEnd
+)",
+              R"(
+%main = @compute @workgroup_size(1u, 1u, 1u) func():void {
+  $B1: {
+    loop [b: $B2, c: $B3] {  # loop_1
+      $B2: {  # body
+        continue  # -> $B3
+      }
+      $B3: {  # continuing
+        %2:i32 = spirv.add<i32> 0i, 1i
+        break_if true  # -> [t: exit_loop loop_1, f: $B2]
+      }
+    }
+    ret
+  }
+}
+)");
+}
+
+// An OpPhi in a reachable loop merge block ignores incoming edges from unreachable predecessors,
+// even when they use values defined in unreachable blocks.
+TEST_F(SpirvParserTest, Phi_LoopMerge_UnreachablePredecessor) {
+    EXPECT_IR(R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+        %int = OpTypeInt 32 1
+       %bool = OpTypeBool
+       %true = OpConstantTrue %bool
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+    %ep_type = OpTypeFunction %void
+       %main = OpFunction %void None %ep_type
+         %10 = OpLabel
+               OpBranch %20
+         %20 = OpLabel
+               OpLoopMerge %99 %80 None
+               OpBranch %25
+         %25 = OpLabel
+               OpSelectionMerge %60 None
+               OpBranchConditional %true %30 %40
+         %30 = OpLabel
+               OpBranch %99
+         %40 = OpLabel
+               OpSelectionMerge %50 None
+               OpBranchConditional %true %41 %42
+         %41 = OpLabel
+               OpReturn
+         %42 = OpLabel
+               OpReturn
+         %50 = OpLabel
+         %51 = OpIAdd %int %int_0 %int_1
+               OpBranch %99
+         %60 = OpLabel
+               OpBranch %80
+         %80 = OpLabel
+               OpBranch %20
+         %99 = OpLabel
+         %90 = OpPhi %int %int_0 %30 %51 %50
+         %91 = OpIAdd %int %90 %int_1
+               OpReturn
+               OpFunctionEnd
+)",
+              R"(
+%main = @compute @workgroup_size(1u, 1u, 1u) func():void {
+  $B1: {
+    %2:i32 = loop [b: $B2, c: $B3] {  # loop_1
+      $B2: {  # body
+        if true [t: $B4, f: $B5] {  # if_1
+          $B4: {  # true
+            exit_loop 0i  # loop_1
+          }
+          $B5: {  # false
+            if true [t: $B6, f: $B7] {  # if_2
+              $B6: {  # true
+                ret
+              }
+              $B7: {  # false
+                ret
+              }
+            }
+            unreachable
+          }
+        }
+        unreachable
+      }
+      $B3: {  # continuing
+        next_iteration  # -> $B2
+      }
+    }
+    %3:i32 = spirv.add<i32> %2, 1i
+    ret
+  }
+}
+)");
+}
+
+// An OpPhi in a selection merge ignores an unreachable edge while keeping both reachable edges.
+TEST_F(SpirvParserTest, Phi_IfMerge_TwoReachable_UnreachablePredecessor) {
+    EXPECT_IR(R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+        %int = OpTypeInt 32 1
+       %bool = OpTypeBool
+       %true = OpConstantTrue %bool
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+    %ep_type = OpTypeFunction %void
+       %main = OpFunction %void None %ep_type
+         %10 = OpLabel
+               OpSelectionMerge %99 None
+               OpBranchConditional %true %20 %30
+         %20 = OpLabel
+               OpBranch %99
+         %30 = OpLabel
+               OpBranch %99
+         %40 = OpLabel
+         %41 = OpIAdd %int %int_0 %int_1
+               OpBranch %99
+         %99 = OpLabel
+         %90 = OpPhi %int %int_0 %20 %int_1 %30 %41 %40
+         %91 = OpIAdd %int %90 %int_1
+               OpReturn
+               OpFunctionEnd
+)",
+              R"(
+%main = @compute @workgroup_size(1u, 1u, 1u) func():void {
+  $B1: {
+    %2:i32 = if true [t: $B2, f: $B3] {  # if_1
+      $B2: {  # true
+        exit_if 0i  # if_1
+      }
+      $B3: {  # false
+        exit_if 1i  # if_1
+      }
+    }
+    %3:i32 = spirv.add<i32> %2, 1i
+    ret
+  }
+}
+)");
+}
+
+// An OpPhi in a switch merge ignores an unreachable edge while keeping both reachable case edges.
+TEST_F(SpirvParserTest, Phi_SwitchMerge_TwoReachable_UnreachablePredecessor) {
+    EXPECT_IR(R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+        %int = OpTypeInt 32 1
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+    %ep_type = OpTypeFunction %void
+       %main = OpFunction %void None %ep_type
+         %10 = OpLabel
+               OpSelectionMerge %99 None
+               OpSwitch %int_0 %30 0 %20
+         %20 = OpLabel
+               OpBranch %99
+         %30 = OpLabel
+               OpBranch %99
+         %40 = OpLabel
+         %41 = OpIAdd %int %int_0 %int_1
+               OpBranch %99
+         %99 = OpLabel
+         %90 = OpPhi %int %int_0 %20 %int_1 %30 %41 %40
+         %91 = OpIAdd %int %90 %int_1
+               OpReturn
+               OpFunctionEnd
+)",
+              R"(
+%main = @compute @workgroup_size(1u, 1u, 1u) func():void {
+  $B1: {
+    %2:i32 = switch 0i [c: (default, $B2), c: (0i, $B3)] {  # switch_1
+      $B2: {  # case
+        exit_switch 1i  # switch_1
+      }
+      $B3: {  # case
+        exit_switch 0i  # switch_1
+      }
+    }
+    %3:i32 = spirv.add<i32> %2, 1i
+    ret
+  }
+}
+)");
+}
+
+// An OpPhi in a loop merge ignores an unreachable edge while keeping both reachable exit edges.
+TEST_F(SpirvParserTest, Phi_LoopMerge_TwoReachable_UnreachablePredecessor) {
+    EXPECT_IR(R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+        %int = OpTypeInt 32 1
+       %bool = OpTypeBool
+       %true = OpConstantTrue %bool
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+    %ep_type = OpTypeFunction %void
+       %main = OpFunction %void None %ep_type
+         %10 = OpLabel
+               OpBranch %20
+         %20 = OpLabel
+               OpLoopMerge %99 %80 None
+               OpBranch %25
+         %25 = OpLabel
+               OpSelectionMerge %60 None
+               OpBranchConditional %true %30 %40
+         %30 = OpLabel
+               OpBranch %99
+         %40 = OpLabel
+               OpBranch %99
+         %50 = OpLabel
+         %51 = OpIAdd %int %int_0 %int_1
+               OpBranch %99
+         %60 = OpLabel
+               OpBranch %80
+         %80 = OpLabel
+               OpBranch %20
+         %99 = OpLabel
+         %90 = OpPhi %int %int_0 %30 %int_1 %40 %51 %50
+         %91 = OpIAdd %int %90 %int_1
+               OpReturn
+               OpFunctionEnd
+)",
+              R"(
+%main = @compute @workgroup_size(1u, 1u, 1u) func():void {
+  $B1: {
+    %2:i32 = loop [b: $B2, c: $B3] {  # loop_1
+      $B2: {  # body
+        if true [t: $B4, f: $B5] {  # if_1
+          $B4: {  # true
+            exit_loop 0i  # loop_1
+          }
+          $B5: {  # false
+            exit_loop 1i  # loop_1
+          }
+        }
+        unreachable
+      }
+      $B3: {  # continuing
+        next_iteration  # -> $B2
+      }
+    }
+    %3:i32 = spirv.add<i32> %2, 1i
+    ret
+  }
+}
+)");
+}
+
+// An OpPhi in a loop header ignores an unreachable edge while keeping pre-header and back-edge.
+TEST_F(SpirvParserTest, Phi_LoopHeader_TwoReachable_UnreachablePredecessor) {
+    EXPECT_IR(R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+        %int = OpTypeInt 32 1
+       %bool = OpTypeBool
+       %true = OpConstantTrue %bool
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+    %ep_type = OpTypeFunction %void
+       %main = OpFunction %void None %ep_type
+         %10 = OpLabel
+               OpBranch %20
+         %13 = OpLabel
+         %14 = OpIAdd %int %int_0 %int_1
+               OpBranch %20
+         %20 = OpLabel
+         %21 = OpPhi %int %int_0 %10 %81 %80 %14 %13
+               OpLoopMerge %99 %80 None
+               OpBranchConditional %true %99 %80
+         %80 = OpLabel
+         %81 = OpIAdd %int %21 %int_1
+               OpBranch %20
+         %99 = OpLabel
+               OpReturn
+               OpFunctionEnd
+)",
+              R"(
+%main = @compute @workgroup_size(1u, 1u, 1u) func():void {
+  $B1: {
+    loop [i: $B2, b: $B3, c: $B4] {  # loop_1
+      $B2: {  # initializer
+        next_iteration 0i  # -> $B3
+      }
+      $B3 (%2:i32): {  # body
+        if true [t: $B5, f: $B6] {  # if_1
+          $B5: {  # true
+            exit_loop  # loop_1
+          }
+          $B6: {  # false
+            continue  # -> $B4
+          }
+        }
+        unreachable
+      }
+      $B4: {  # continuing
+        %3:i32 = spirv.add<i32> %2, 1i
+        next_iteration %3  # -> $B3
+      }
+    }
+    ret
+  }
+}
+)");
+}
+
+// An OpPhi in a loop continue ignores an unreachable edge while keeping both reachable continues.
+TEST_F(SpirvParserTest, Phi_LoopContinue_TwoReachable_UnreachablePredecessor) {
+    EXPECT_IR(R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+        %int = OpTypeInt 32 1
+       %bool = OpTypeBool
+       %true = OpConstantTrue %bool
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+    %ep_type = OpTypeFunction %void
+       %main = OpFunction %void None %ep_type
+         %10 = OpLabel
+               OpBranch %20
+         %20 = OpLabel
+               OpLoopMerge %99 %80 None
+               OpBranch %25
+         %25 = OpLabel
+               OpSelectionMerge %60 None
+               OpBranchConditional %true %30 %40
+         %30 = OpLabel
+               OpBranch %80
+         %40 = OpLabel
+               OpBranch %80
+         %50 = OpLabel
+         %51 = OpIAdd %int %int_0 %int_1
+               OpBranch %80
+         %60 = OpLabel
+               OpBranch %80
+         %80 = OpLabel
+         %81 = OpPhi %int %int_0 %30 %int_1 %40 %51 %50 %51 %60
+         %82 = OpIAdd %int %81 %int_1
+               OpBranchConditional %true %99 %20
+         %99 = OpLabel
+               OpReturn
+               OpFunctionEnd
+)",
+              R"(
+%main = @compute @workgroup_size(1u, 1u, 1u) func():void {
+  $B1: {
+    loop [b: $B2, c: $B3] {  # loop_1
+      $B2: {  # body
+        if true [t: $B4, f: $B5] {  # if_1
+          $B4: {  # true
+            continue 0i  # -> $B3
+          }
+          $B5: {  # false
+            continue 1i  # -> $B3
+          }
+        }
+        unreachable
+      }
+      $B3 (%2:i32): {  # continuing
+        %3:i32 = spirv.add<i32> %2, 1i
+        break_if true  # -> [t: exit_loop loop_1, f: $B2]
+      }
+    }
+    ret
+  }
+}
+)");
+}
+
+// An OpPhi in a loop merge with one reachable edge from an inner selection propagates through the
+// loop result.
+TEST_F(SpirvParserTest, Phi_LoopMerge_OneReachable_InnerSelection) {
+    EXPECT_IR(R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+        %int = OpTypeInt 32 1
+       %bool = OpTypeBool
+       %true = OpConstantTrue %bool
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+    %ep_type = OpTypeFunction %void
+       %main = OpFunction %void None %ep_type
+         %10 = OpLabel
+               OpBranch %20
+         %20 = OpLabel
+               OpLoopMerge %99 %80 None
+               OpBranch %25
+         %25 = OpLabel
+               OpSelectionMerge %60 None
+               OpBranchConditional %true %30 %60
+         %30 = OpLabel
+         %31 = OpIAdd %int %int_0 %int_1
+               OpBranchConditional %true %99 %80
+         %50 = OpLabel
+         %51 = OpIAdd %int %int_0 %int_1
+               OpBranch %99
+         %60 = OpLabel
+               OpBranch %80
+         %80 = OpLabel
+               OpBranch %20
+         %99 = OpLabel
+         %90 = OpPhi %int %31 %30 %51 %50
+         %91 = OpIAdd %int %90 %int_1
+               OpReturn
+               OpFunctionEnd
+)",
+              R"(
+%main = @compute @workgroup_size(1u, 1u, 1u) func():void {
+  $B1: {
+    %2:i32 = loop [b: $B2, c: $B3] {  # loop_1
+      $B2: {  # body
+        if true [t: $B4, f: $B5] {  # if_1
+          $B4: {  # true
+            %3:i32 = spirv.add<i32> 0i, 1i
+            if true [t: $B6, f: $B7] {  # if_2
+              $B6: {  # true
+                exit_loop %3  # loop_1
+              }
+              $B7: {  # false
+                continue  # -> $B3
+              }
+            }
+            exit_if  # if_1
+          }
+          $B5: {  # false
+            exit_if  # if_1
+          }
+        }
+        continue  # -> $B3
+      }
+      $B3: {  # continuing
+        next_iteration  # -> $B2
+      }
+    }
+    %4:i32 = spirv.add<i32> %2, 1i
+    ret
+  }
+}
+)");
+}
+
+// An OpPhi in a switch merge with one reachable edge from an inner selection propagates through
+// the switch result.
+TEST_F(SpirvParserTest, Phi_SwitchMerge_OneReachable_InnerSelection) {
+    EXPECT_IR(R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+        %int = OpTypeInt 32 1
+       %bool = OpTypeBool
+       %true = OpConstantTrue %bool
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+    %ep_type = OpTypeFunction %void
+       %main = OpFunction %void None %ep_type
+         %10 = OpLabel
+               OpBranch %15
+         %15 = OpLabel
+               OpLoopMerge %99 %80 None
+               OpBranch %20
+         %20 = OpLabel
+               OpSelectionMerge %70 None
+               OpSwitch %int_0 %25
+         %25 = OpLabel
+               OpSelectionMerge %60 None
+               OpBranchConditional %true %30 %60
+         %30 = OpLabel
+         %31 = OpIAdd %int %int_0 %int_1
+               OpBranchConditional %true %70 %80
+         %50 = OpLabel
+         %51 = OpIAdd %int %int_0 %int_1
+               OpBranch %70
+         %60 = OpLabel
+               OpBranch %80
+         %70 = OpLabel
+         %71 = OpPhi %int %31 %30 %51 %50
+         %72 = OpIAdd %int %71 %int_1
+               OpBranch %99
+         %80 = OpLabel
+               OpBranch %15
+         %99 = OpLabel
+               OpReturn
+               OpFunctionEnd
+)",
+              R"(
+%main = @compute @workgroup_size(1u, 1u, 1u) func():void {
+  $B1: {
+    loop [b: $B2, c: $B3] {  # loop_1
+      $B2: {  # body
+        %2:i32 = switch 0i [c: (default, $B4)] {  # switch_1
+          $B4: {  # case
+            if true [t: $B5, f: $B6] {  # if_1
+              $B5: {  # true
+                %3:i32 = spirv.add<i32> 0i, 1i
+                if true [t: $B7, f: $B8] {  # if_2
+                  $B7: {  # true
+                    exit_switch %3  # switch_1
+                  }
+                  $B8: {  # false
+                    continue  # -> $B3
+                  }
+                }
+                exit_if  # if_1
+              }
+              $B6: {  # false
+                exit_if  # if_1
+              }
+            }
+            continue  # -> $B3
+          }
+        }
+        %4:i32 = spirv.add<i32> %2, 1i
+        exit_loop  # loop_1
+      }
+      $B3: {  # continuing
+        next_iteration  # -> $B2
+      }
+    }
+    ret
+  }
+}
+)");
+}
+
+// An OpPhi in a loop continue with one reachable edge from an inner selection propagates through
+// the continuing block parameter.
+TEST_F(SpirvParserTest, Phi_LoopContinue_OneReachable_InnerSelection) {
+    EXPECT_IR(R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+        %int = OpTypeInt 32 1
+       %bool = OpTypeBool
+       %true = OpConstantTrue %bool
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+    %ep_type = OpTypeFunction %void
+       %main = OpFunction %void None %ep_type
+         %10 = OpLabel
+               OpBranch %20
+         %20 = OpLabel
+               OpLoopMerge %99 %80 None
+               OpBranch %25
+         %25 = OpLabel
+               OpSelectionMerge %60 None
+               OpBranchConditional %true %30 %60
+         %30 = OpLabel
+         %31 = OpIAdd %int %int_0 %int_1
+               OpBranchConditional %true %80 %99
+         %50 = OpLabel
+         %51 = OpIAdd %int %int_0 %int_1
+               OpBranch %80
+         %60 = OpLabel
+               OpBranch %99
+         %80 = OpLabel
+         %81 = OpPhi %int %31 %30 %51 %50
+         %82 = OpIAdd %int %81 %int_1
+               OpBranch %20
+         %99 = OpLabel
+               OpReturn
+               OpFunctionEnd
+)",
+              R"(
+%main = @compute @workgroup_size(1u, 1u, 1u) func():void {
+  $B1: {
+    loop [b: $B2, c: $B3] {  # loop_1
+      $B2: {  # body
+        if true [t: $B4, f: $B5] {  # if_1
+          $B4: {  # true
+            %2:i32 = spirv.add<i32> 0i, 1i
+            if true [t: $B6, f: $B7] {  # if_2
+              $B6: {  # true
+                continue %2  # -> $B3
+              }
+              $B7: {  # false
+                exit_loop  # loop_1
+              }
+            }
+            exit_if  # if_1
+          }
+          $B5: {  # false
+            exit_if  # if_1
+          }
+        }
+        exit_loop  # loop_1
+      }
+      $B3 (%3:i32): {  # continuing
+        %4:i32 = spirv.add<i32> %3, 1i
+        next_iteration  # -> $B2
+      }
+    }
+    ret
+  }
+}
+)");
+}
+
+// An OpPhi in a loop merge with a single predecessor from an inner selection propagates through
+// the loop result.
+TEST_F(SpirvParserTest, Phi_LoopMerge_SinglePredecessor_InnerSelection) {
+    EXPECT_IR(R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+        %int = OpTypeInt 32 1
+       %bool = OpTypeBool
+       %true = OpConstantTrue %bool
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+    %ep_type = OpTypeFunction %void
+       %main = OpFunction %void None %ep_type
+         %10 = OpLabel
+               OpBranch %20
+         %20 = OpLabel
+               OpLoopMerge %99 %80 None
+               OpBranch %25
+         %25 = OpLabel
+               OpSelectionMerge %60 None
+               OpBranchConditional %true %30 %60
+         %30 = OpLabel
+         %31 = OpIAdd %int %int_0 %int_1
+               OpBranchConditional %true %99 %80
+         %60 = OpLabel
+               OpBranch %80
+         %80 = OpLabel
+               OpBranch %20
+         %99 = OpLabel
+         %90 = OpPhi %int %31 %30
+         %91 = OpIAdd %int %90 %int_1
+               OpReturn
+               OpFunctionEnd
+)",
+              R"(
+%main = @compute @workgroup_size(1u, 1u, 1u) func():void {
+  $B1: {
+    %2:i32 = loop [b: $B2, c: $B3] {  # loop_1
+      $B2: {  # body
+        if true [t: $B4, f: $B5] {  # if_1
+          $B4: {  # true
+            %3:i32 = spirv.add<i32> 0i, 1i
+            if true [t: $B6, f: $B7] {  # if_2
+              $B6: {  # true
+                exit_loop %3  # loop_1
+              }
+              $B7: {  # false
+                continue  # -> $B3
+              }
+            }
+            exit_if  # if_1
+          }
+          $B5: {  # false
+            exit_if  # if_1
+          }
+        }
+        continue  # -> $B3
+      }
+      $B3: {  # continuing
+        next_iteration  # -> $B2
+      }
+    }
+    %4:i32 = spirv.add<i32> %2, 1i
     ret
   }
 }
