@@ -522,7 +522,6 @@ mesa_nir_static_sources = [
   "src/src/compiler/nir/nir_opt_frag_coord_to_pixel_coord.c",
   "src/src/compiler/nir/nir_opt_fragdepth.c",
   "src/src/compiler/nir/nir_opt_gcm.c",
-  "src/src/compiler/nir/nir_opt_generate_bfi.c",
   "src/src/compiler/nir/nir_opt_group_loads.c",
   "src/src/compiler/nir/nir_opt_idiv_const.c",
   "src/src/compiler/nir/nir_opt_if.c",
