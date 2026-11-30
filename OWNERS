@@ -43,6 +43,7 @@ per-file third_party/fadec/src=*
 per-file third_party/fast_float/src=*
 per-file third_party/fp16/src=*
 per-file third_party/fuzztest/src=*
+per-file third_party/fuzztest/BUILD.gn=*
 per-file third_party/glfw3/src=*
 per-file third_party/glslang/src=*
 per-file third_party/google_benchmark/src=*
