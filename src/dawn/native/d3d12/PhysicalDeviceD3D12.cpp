@@ -189,7 +189,10 @@ void PhysicalDevice::InitializeSupportedFeaturesImpl() {
 #if defined(DAWN_USE_BUILT_DXC)
     // ShaderF16 features require DXC version being 1.4 or higher, shader model supporting 6.2 or
     // higher, and native supporting F16 shader ops.
-    if (mDeviceInfo.highestSupportedShaderModel >= 62 && mDeviceInfo.supportsNative16BitShaderOps) {
+    // TODO(crbug.com/577702448): Temporarily disable shader-f16 on AMD D3D12 until a fixed driver
+    // is available.
+    if (mDeviceInfo.highestSupportedShaderModel >= 62 && mDeviceInfo.supportsNative16BitShaderOps &&
+        !gpu_info::IsAMD(GetVendorId())) {
         EnableFeature(Feature::ShaderF16);
     }
 
