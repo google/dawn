@@ -186,7 +186,104 @@ UncaughtDispatchResult TryDispatchUncaughtException(JNIEnv* env,
     return {UncaughtDispatchStatus::kHandled, {}};
 }
 
+void DispatchUncaughtException(JNIEnv* env,
+                               const JNIClasses& classes,
+                               ScopedLocalRef<jthrowable> pending) {
+    if (!pending) {
+        return;
+    }
+
+    UncaughtDispatchResult dispatch = TryDispatchUncaughtException(env, classes, pending.Get());
+    if (dispatch.status == UncaughtDispatchStatus::kHandled) {
+        return;
+    }
+
+    // If no UncaughtExceptionHandler is configured or dispatching to the handler failed, log the
+    // exception and abort natively rather than continuing on a faulted callback worker thread.
+    LogThrowable(env, pending.Get());
+
+    std::string abortMessage = "Uncaught exception in WebGPU callback: " +
+                               DescribeThrowable(env, classes.objectToString, pending.Get());
+    if (dispatch.status == UncaughtDispatchStatus::kHandlerThrew && dispatch.handlerFailure) {
+        LogThrowable(env, dispatch.handlerFailure.Get());
+        abortMessage +=
+            " (UncaughtExceptionHandler threw: " +
+            DescribeThrowable(env, classes.objectToString, dispatch.handlerFailure.Get()) + ")";
+    }
+    dispatch.handlerFailure.Reset();
+    pending.Reset();
+
+    dawn::ErrorLog() << abortMessage;
+#if defined(__ANDROID__)
+    // Write the exact abort line to stderr for the dalvikvm subprocess tests in AsyncHelperTest,
+    // which capture stdout/stderr and assert on this string (dawn::ErrorLog writes only to logcat
+    // on Android).
+    std::fprintf(stderr, "%s\n", abortMessage.c_str());
+    std::fflush(stderr);
+    android_set_abort_message(abortMessage.c_str());
+#endif
+    std::abort();
+}
+
 }  // namespace
+
+ScopedCallbackException::ScopedCallbackException(JNIEnv* env,
+                                                 bool needsDetach,
+                                                 jint localFrameCapacity)
+    : mEnv(env), mNeedsDetach(needsDetach) {
+    if (!mEnv) {
+        return;
+    }
+    if (!mNeedsDetach && mEnv->ExceptionCheck()) {
+        mSavedException = mEnv->ExceptionOccurred();
+        mEnv->ExceptionClear();
+    }
+    mHasLocalFrame = (mEnv->PushLocalFrame(localFrameCapacity) == JNI_OK);
+}
+
+ScopedCallbackException::~ScopedCallbackException() {
+    if (!mEnv) {
+        return;
+    }
+
+    jthrowable rawCurrent = nullptr;
+    if (mEnv->ExceptionCheck()) {
+        rawCurrent = mEnv->ExceptionOccurred();
+        mEnv->ExceptionClear();
+    }
+
+    if (mHasLocalFrame) {
+        rawCurrent = static_cast<jthrowable>(mEnv->PopLocalFrame(rawCurrent));
+    }
+
+    ScopedLocalRef<jthrowable> currentException(mEnv, rawCurrent);
+    ScopedLocalRef<jthrowable> savedException(mEnv, mSavedException);
+
+    if (mNeedsDetach) {
+        if (currentException) {
+            DispatchUncaughtException(mEnv, *JNIClasses::getInstance(mEnv),
+                                      std::move(currentException));
+        }
+        return;
+    }
+
+    if (!savedException) {
+        if (currentException) {
+            mEnv->Throw(currentException.Get());
+        }
+        return;
+    }
+
+    if (currentException &&
+        mEnv->IsSameObject(savedException.Get(), currentException.Get()) != JNI_TRUE) {
+        JNIClasses* classes = JNIClasses::getInstance(mEnv);
+        mEnv->CallVoidMethod(savedException.Get(), classes->throwableAddSuppressed,
+                             currentException.Get());
+        LogAndClearPendingException(mEnv);
+    }
+    currentException.Reset();
+    mEnv->Throw(savedException.Get());
+}
 
 JNIClasses* JNIClasses::getInstance(JNIEnv* env) {
   static JNIClasses instance(env);
@@ -227,6 +324,10 @@ JNIClasses::JNIClasses(JNIEnv* env) {
             {{ entity.name.camelCase() }} = findGlobalClass("{{ jni_name(entity, entity.category) }}");
             {% if entity.category == 'callback function' %}
                 {{ entity.name.camelCase() }}Runnable = findGlobalClass("{{ jni_name(entity) }}Runnable");
+                {{ entity.name.camelCase() }}RunnableCtor = getMethodID({{ entity.name.camelCase() }}Runnable, "<init>", "(L{{ jni_name(entity) }};
+                {%- for arg in kotlin_record_members(entity.arguments) -%}
+                    {{- jni_signature(arg) -}}
+                {%- endfor %})V");
             {% elif entity.category == 'object' %}
                 {{ entity.name.camelCase() }}Handle = getFieldID({{ entity.name.camelCase() }}, "handle", "J");
                 {{ entity.name.camelCase() }}Ctor = getMethodID({{ entity.name.camelCase() }}, "<init>", "(J)V");
@@ -273,9 +374,14 @@ JNIClasses::JNIClasses(JNIEnv* env) {
         {% endif %}
     {% endfor %}
     gpuCallbackRunnable = findGlobalClass("androidx/webgpu/GPURequestCallbackRunnable");
+    gpuCallbackRunnableCtor = getMethodID(gpuCallbackRunnable, "<init>", "(Landroidx/webgpu/GPURequestCallback;ILjava/lang/String;Ljava/lang/Object;)V");
     gpuCallbackErrorTypeRunnable = findGlobalClass("androidx/webgpu/GPURequestCallbackErrorTypeRunnable");
+    gpuCallbackErrorTypeRunnableCtor = getMethodID(gpuCallbackErrorTypeRunnable, "<init>", "(Landroidx/webgpu/GPURequestCallback;IILjava/lang/String;)V");
     gpuCallbackVoidRunnable = findGlobalClass("androidx/webgpu/GPURequestCallbackVoidRunnable");
+    gpuCallbackVoidRunnableCtor = getMethodID(gpuCallbackVoidRunnable, "<init>", "(Landroidx/webgpu/GPURequestCallback;ILjava/lang/String;)V");
     dawnException = findGlobalClass("androidx/webgpu/DawnException");
+    webGpuException = findGlobalClass("androidx/webgpu/WebGpuException");
+    webGpuExceptionCtor = getMethodID(webGpuException, "<init>", "(Ljava/lang/String;I)V");
     stringClass = findGlobalClass("java/lang/String");
     gpuHardwareBufferExternalTexture = findGlobalClass("androidx/webgpu/GPUHardwareBufferExternalTexture");
     gpuHardwareBufferExternalTextureCtor = getMethodID(gpuHardwareBufferExternalTexture, "<init>", "(JLandroidx/webgpu/GPUExternalTexture;)V");
@@ -284,9 +390,15 @@ JNIClasses::JNIClasses(JNIEnv* env) {
     javaIllegalArgumentException = findGlobalClass("java/lang/IllegalArgumentException");
     javaIllegalStateException = findGlobalClass("java/lang/IllegalStateException");
     javaUnsupportedOperationException = findGlobalClass("java/lang/UnsupportedOperationException");
+    jclass executorClz = findLocalClass("java/util/concurrent/Executor");
+    executorExecute = getMethodID(executorClz, "execute", "(Ljava/lang/Runnable;)V");
+    env->DeleteLocalRef(executorClz);
     jclass objectClz = findLocalClass("java/lang/Object");
     objectToString = getMethodID(objectClz, "toString", "()Ljava/lang/String;");
     env->DeleteLocalRef(objectClz);
+    jclass throwableClz = findLocalClass("java/lang/Throwable");
+    throwableAddSuppressed = getMethodID(throwableClz, "addSuppressed", "(Ljava/lang/Throwable;)V");
+    env->DeleteLocalRef(throwableClz);
     javaThread = findGlobalClass("java/lang/Thread");
     threadCurrentThread = getStaticMethodID(javaThread, "currentThread", "()Ljava/lang/Thread;");
     threadGetUncaughtExceptionHandler = getMethodID(javaThread, "getUncaughtExceptionHandler", "()Ljava/lang/Thread$UncaughtExceptionHandler;");
@@ -300,45 +412,6 @@ JNIClasses::JNIClasses(JNIEnv* env) {
     jclass parcelFileDescriptorClz = findLocalClass("android/os/ParcelFileDescriptor");
     pfdGetFd = getMethodID(parcelFileDescriptorClz, "getFd", "()I");
     env->DeleteLocalRef(parcelFileDescriptorClz);
-}
-
-void JNIClasses::DispatchPendingException(JNIEnv* env) const {
-    ScopedLocalRef<jthrowable> pending(env, env->ExceptionOccurred());
-    if (!pending) {
-        return;
-    }
-    env->ExceptionClear();
-
-    UncaughtDispatchResult dispatch = TryDispatchUncaughtException(env, *this, pending.Get());
-    if (dispatch.status == UncaughtDispatchStatus::kHandled) {
-        return;
-    }
-
-    // If no UncaughtExceptionHandler is configured or dispatching to the handler failed, log the
-    // exception and abort natively rather than continuing on a faulted callback worker thread.
-    LogThrowable(env, pending.Get());
-
-    std::string abortMessage = "Uncaught exception in WebGPU callback: " +
-                               DescribeThrowable(env, objectToString, pending.Get());
-    if (dispatch.status == UncaughtDispatchStatus::kHandlerThrew && dispatch.handlerFailure) {
-        LogThrowable(env, dispatch.handlerFailure.Get());
-        abortMessage +=
-            " (UncaughtExceptionHandler threw: " +
-            DescribeThrowable(env, objectToString, dispatch.handlerFailure.Get()) + ")";
-    }
-    dispatch.handlerFailure.Reset();
-    pending.Reset();
-
-    dawn::ErrorLog() << abortMessage;
-#if defined(__ANDROID__)
-    // Write the exact abort line to stderr for the dalvikvm subprocess tests in AsyncHelperTest,
-    // which capture stdout/stderr and assert on this string (dawn::ErrorLog writes only to logcat
-    // on Android).
-    std::fprintf(stderr, "%s\n", abortMessage.c_str());
-    std::fflush(stderr);
-    android_set_abort_message(abortMessage.c_str());
-#endif
-    std::abort();
 }
 
 }  // namespace dawn::kotlin_api

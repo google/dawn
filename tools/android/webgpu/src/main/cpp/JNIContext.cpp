@@ -53,9 +53,18 @@ JNIContext::~JNIContext() {
     }
 }
 
+void JNIContext::ReleasePendingCallbacks() {
+    for (auto& callback : pendingCallbacks) {
+        callback.release();
+    }
+    pendingCallbacks.clear();
+}
+
 const char* JNIContext::GetStringUTFChars(jstring s) {
     const char* utf = env->GetStringUTFChars(s, nullptr);
-    mStringsToRelease.emplace_back(s, utf);
+    if (utf != nullptr) {
+        mStringsToRelease.emplace_back(s, utf);
+    }
     return utf;
 }
 

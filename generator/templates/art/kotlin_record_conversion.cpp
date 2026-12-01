@@ -93,15 +93,16 @@
                             {% else %}
                             std::unique_ptr<UserData> userData1{static_cast<UserData *>({{ userdata }})};
                             {% endif %}
-                            {% if member.type.name.get() == 'request device callback' %}
-                            // This implicitly relies on the descriptor (which contains the error/device loss callbacks)
-                            // being processed before the callback parameter in wgpuAdapterRequestDevice's arguments list.
-                            // Since ConvertInternal processes arguments in order, c->recurringCallbacks will be correctly populated before we reach here.
-                            if (status == WGPURequestDeviceStatus_Success && device != nullptr) {
-                                RegisterDeviceCallbacks(device, userData1->recurringCallbacks);
-                                userData1->recurringCallbacks.clear();
-                            }
-                            {% endif %}
+                            {% for arg in kotlin_record_members(member.type.arguments) if arg.type.category == 'object' and arg.annotation == 'value' %}
+                            struct {{ arg.name.CamelCase() }}ReleaseGuard {
+                                {{ as_cType(arg.type.name) }} handle;
+                                ~{{ arg.name.CamelCase() }}ReleaseGuard() {
+                                    if (handle != nullptr) {
+                                        wgpu{{ arg.type.name.CamelCase() }}Release(handle);
+                                    }
+                                }
+                            } owned_{{ arg.name.camelCase() }}{ {{ arg.name.camelCase() }} };
+                            {% endfor %}
                             {% if member.type.name.get() == 'device lost callback' %}
                             if (device != nullptr) {
                                 // `device` is `WGPUDevice const *`, so we must dereference it to get the handle.
@@ -109,14 +110,19 @@
                             }
                             {% endif %}
                             JNIEnv* env = jvmAttachment.GetEnv();
-                            if (!env || env->ExceptionCheck()) {
+                            if (!env) {
+                                return;
+                            }
+                            ScopedCallbackException callbackException(
+                                env, jvmAttachment.NeedsDetach(), 16);
+                            if (!callbackException.HasLocalFrame()) {
                                 return;
                             }
                             JNIClasses* classes = JNIClasses::getInstance(env);
 
                             {# Determine the type of Runnable we are building (Structure vs Generic)     #}
 
-                            {%- set info = namespace(mode='standard', class='gpuCallbackRunnable', sig='', has_err=false) -%}
+                            {%- set info = namespace(mode='standard', class='gpuCallbackRunnable', has_err=false) -%}
                             {%- set vars = namespace(status='0', msg=none, load=none, type=none) -%}
 
                             {# Detect ErrorType #}
@@ -126,27 +132,23 @@
                                 {% endif -%}
                             {%- endfor -%}
 
-                            {# Determine Initial Mode/Signature #}
+                            {# Determine Initial Mode/Class #}
                             {%- if is_structure_converter -%}
                                 {%- set info.mode = 'structure' -%}
                                 {%- set info.class = member.type.name.camelCase() + 'Runnable' -%}
-                                {%- set sb = namespace(v='(L' + jni_name(member.type) + ';') -%}
-                                {%- for arg in kotlin_record_members(member.type.arguments) %}
-                                    {% set sb.v = sb.v + jni_signature(arg) %}
-                                {% endfor -%}
-                                {%- set info.sig = sb.v + ')V' -%}
                             {%- elif info.has_err -%}
                                 {%- set info.mode = 'error' -%}
                                 {%- set info.class = 'gpuCallbackErrorTypeRunnable' -%}
-                                {%- set info.sig = '(Landroidx/webgpu/GPURequestCallback;IILjava/lang/String;)V' -%}
-                            {%- else -%}
-                                {# Default to Standard, might verify to Void later #}
-                                {%- set info.sig = '(Landroidx/webgpu/GPURequestCallback;ILjava/lang/String;Ljava/lang/Object;)V' -%}
                             {%- endif -%}
 
                             {# Generate the C++ variable conversions (e.g. _status, _message) #}
                             {%- for arg in kotlin_record_members(member.type.arguments) -%}
                                 {{ convert_to_kotlin(arg.name.camelCase(), '_' + arg.name.camelCase(), 'input->' + arg.length.name.camelCase() if arg.length and arg.length != 'constant' else (arg.constant_length | string if arg.length == 'constant' and arg.constant_length != 1 else None), arg) }}
+                                {%- if arg.type.category in ['object', 'structure'] or arg.type.name.get() == 'string view' or arg.length -%}
+                                    if (env->ExceptionCheck()) {
+                                        return;
+                                    }
+                                {% endif -%}
                                 {%- set vName = '_' + arg.name.camelCase() -%}
                                 {%- set aName = arg.name.get() -%}
                                 {%- if aName == 'status' %}
@@ -165,22 +167,19 @@
                             {%- if info.mode != 'structure' -%}
                                 {%- if vars.msg is none -%}
                                     jstring _empty_msg = env->NewStringUTF("");
+                                    if (env->ExceptionCheck()) {
+                                        return;
+                                    }
                                     {%- set vars.msg = '_empty_msg' -%}
                                 {%- endif -%}
                                 {# If Standard mode but no payload found -> Switch to Void #}
                                 {%- if info.mode == 'standard' and vars.load is none -%}
                                     {%- set info.mode = 'void' -%}
                                     {%- set info.class = 'gpuCallbackVoidRunnable' -%}
-                                    {%- set info.sig = '(Landroidx/webgpu/GPURequestCallback;ILjava/lang/String;)V' -%}
                                 {%- endif -%}
                             {%- endif -%}
 
-
-                            jclass executorClass = env->FindClass("java/util/concurrent/Executor");
-                            jmethodID executeMethodID = env->GetMethodID(executorClass, "execute", "(Ljava/lang/Runnable;)V");
-                            jmethodID runCtor = env->GetMethodID(classes->{{ info.class }}, "<init>", "{{ info.sig }}");
-
-                            jobject runnable = env->NewObject(classes->{{ info.class }}, runCtor, userData1->callback
+                            jobject runnable = env->NewObject(classes->{{ info.class }}, classes->{{ info.class }}Ctor, userData1->callback
                             {%- if info.mode == 'structure' -%}
                                 {%- for arg in kotlin_record_members(member.type.arguments) -%}
                                     {%- if member.type.category != 'kotlin type' %}
@@ -195,32 +194,51 @@
                                 , {{ vars.status }}, {{ vars.msg }}, {{ vars.load }}
                             {%- endif -%}
                             );
-
-                            env->CallVoidMethod(userData1->executor, executeMethodID, runnable);
-                            //* An exception thrown by a direct executor on a newly attached native
-                            //* worker thread has no outer Java frame; forward it to the thread's
-                            //* uncaught-exception handler before detaching. On an already-attached
-                            //* caller thread, leave it pending so it propagates to the Kotlin caller.
-                            if (jvmAttachment.NeedsDetach() && env->ExceptionCheck()) {
-                                classes->DispatchPendingException(env);
+                            if (env->ExceptionCheck()) {
+                                return;
                             }
+
+                            {% if member.type.name.get() == 'request device callback' %}
+                            // Register recurring callbacks only once the device is ready to be
+                            // handed off to Kotlin; on earlier failures, owned_device releases the
+                            // device and ~UserData() cleans up recurringCallbacks.
+                            if (status == WGPURequestDeviceStatus_Success && device != nullptr) {
+                                RegisterDeviceCallbacks(device, userData1->recurringCallbacks);
+                                userData1->recurringCallbacks.clear();
+                            }
+                            {% endif %}
+                            {% set owned_args = [] %}
+                            {% for arg in kotlin_record_members(member.type.arguments) if arg.type.category == 'object' and arg.annotation == 'value' %}
+                                {% do owned_args.append(arg) %}
+                            {% endfor %}
+                            {% if owned_args %}
+                            // Disarm before executorExecute: an inline executor can close the
+                            // handle in onResult() and then throw, so releasing afterward would
+                            // double-release (accepting a leak if a custom executor throws before
+                            // running the runnable).
+                            {% for arg in owned_args %}
+                            owned_{{ arg.name.camelCase() }}.handle = nullptr;
+                            {% endfor %}
+                            {% endif %}
+                            env->CallVoidMethod(userData1->executor, classes->executorExecute, runnable);
                         };
                         {% if member.type.name.get() in ['uncaptured error callback', 'dawn load cache data callback', 'dawn store cache data callback'] %}
                         auto newUserDataShared = std::make_shared<UserData>();
+                        newUserDataShared->jvm = JNIContext::GetJavaVM(env);
                         newUserDataShared->callback = env->NewGlobalRef(inStruct.{{member.name.camelCase()}});
                         newUserDataShared->executor = env->NewGlobalRef(inStruct.{{as_varName(member.name)}}Executor);
-                        newUserDataShared->jvm = JNIContext::GetJavaVM(env);
                         c->recurringCallbacks.push_back(newUserDataShared);
                         callbackInfo.{{ userdata }} = newUserDataShared.get();
                         {% else %}
-                        UserData* newUserData = new UserData();
+                        auto newUserData = std::make_unique<UserData>();
+                        newUserData->jvm = JNIContext::GetJavaVM(env);
                         newUserData->callback = env->NewGlobalRef(inStruct.{{member.name.camelCase()}});
                         newUserData->executor = env->NewGlobalRef(inStruct.{{as_varName(member.name)}}Executor);
-                        newUserData->jvm = JNIContext::GetJavaVM(env);
                         {% if member.type.name.get() == 'request device callback' %}
                         newUserData->recurringCallbacks = std::move(c->recurringCallbacks);
                         {% endif %}
-                        callbackInfo.{{ userdata }} = newUserData;
+                        callbackInfo.{{ userdata }} = newUserData.get();
+                        c->pendingCallbacks.push_back(std::move(newUserData));
                         {% endif %}
                     }
                     {% if member.type.name.get() == 'device lost callback' %}
@@ -250,6 +268,9 @@
                     {% if member.type.category == 'structure' %}
                         if (in != nullptr) {
                             auto converted = c->Alloc<{{as_cType(member.type.name)}}>();
+                            if (!converted) {
+                                return;
+                            }
                             ToNative(c, env, in, converted);
                             if (env->ExceptionCheck()) {
                                 return;
@@ -318,7 +339,10 @@
                                 }
                                 for (int idx = 0; idx != length; idx++) {
                                     jstring element = static_cast<jstring>(env->GetObjectArrayElement(in, idx));
-                                    array[idx] = c->GetStringUTFChars(element);
+                                    array[idx] = element ? c->GetStringUTFChars(element) : nullptr;
+                                    if (env->ExceptionCheck()) {
+                                        return;
+                                    }
                                 }
                                 out = array;
                                 outLength = length;
@@ -361,7 +385,7 @@
                             jsize arrayLength = env->GetArrayLength(static_cast<jarray>(in));
                             if (arrayLength == {{ member.constant_length }}) {
                                 auto array = c->AllocArray<float>({{ member.constant_length }}, /*zeroInit=*/false);
-                                if (!array) {
+                                if (env->ExceptionCheck() || !array) {
                                     return;
                                 }
                                 env->GetFloatArrayRegion(static_cast<jfloatArray>(in), 0, {{ member.constant_length }}, array);

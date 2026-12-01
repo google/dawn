@@ -132,6 +132,9 @@ jobject toByteBuffer(JNIEnv *env, const void* address, jlong size) {
                 return{{ ' 0' if _kotlin_return }};
             }
         {% endif %}
+        {% if ns.needs_context %}
+            c.ReleasePendingCallbacks();
+        {% endif %}
     {% elif method.arguments %}
         {{ArgsStruct}} args = {};
     {% endif %}
@@ -150,9 +153,12 @@ jobject toByteBuffer(JNIEnv *env, const void* address, jlong size) {
                 {{ 'nullptr' if arg.annotation == '*' else "args." + as_varName(arg.name) -}}
             {% endfor %}
         );
+        if (env->ExceptionCheck()) {  //* Early out if client (Kotlin) callback threw an exception.
+            return nullptr;
+        }
         //* Allocate the native container
         args.{{ as_varName(_kotlin_return.name) }} = c.AllocArray<{{ as_cType(_kotlin_return.type.name) }}>(size);
-        if (env->ExceptionCheck()) {  //* Early out if client (Kotlin) callback threw an exception.
+        if (env->ExceptionCheck()) {  //* Early out if container allocation threw an exception.
             return nullptr;
         }
         //* Second call completes the native container
@@ -181,17 +187,32 @@ jobject toByteBuffer(JNIEnv *env, const void* address, jlong size) {
             {% endfor %}
         );
         if (env->ExceptionCheck()) {  //* Early out if client (Kotlin) callback threw an exception.
+            {% if _kotlin_return and _kotlin_return.annotation != '*' and _kotlin_return.type.category == 'object' %}
+                if (result != nullptr) {
+                    wgpu{{ _kotlin_return.type.name.CamelCase() }}Release(result);
+                }
+            {% elif _kotlin_return and _kotlin_return.annotation == '*' and _kotlin_return.type.name.get() == 'surface texture' %}
+                if (out.texture != nullptr) {
+                    wgpuTextureRelease(out.texture);
+                }
+            {% endif %}
             return{{ ' 0' if _kotlin_return }};
         }
         {% if method.returns and method.returns.type.name.canonical_case() == 'status' %}
             if (result != WGPUStatus_Success) {
-                jclass exClass = env->FindClass("androidx/webgpu/WebGpuException");
-                jmethodID exConstructor =
-                    env->GetMethodID(exClass, "<init>", "(Ljava/lang/String;I)V");
-                std::string message = "Method {{ ObjectName }}.{{ MethodName }} failed.";
-                jstring jmessage = env->NewStringUTF(message.c_str());
-                jobject exception = env->NewObject(exClass, exConstructor, jmessage, result);
-                env->Throw(static_cast<jthrowable>(exception));
+                JNIClasses* exClasses = JNIClasses::getInstance(env);
+                jstring jmessage = env->NewStringUTF("Method {{ ObjectName }}.{{ MethodName }} failed.");
+                if (jmessage != nullptr) {
+                    jobject exception = env->NewObject(exClasses->webGpuException,
+                                                       exClasses->webGpuExceptionCtor,
+                                                       jmessage,
+                                                       static_cast<jint>(result));
+                    env->DeleteLocalRef(jmessage);
+                    if (exception != nullptr) {
+                        env->Throw(static_cast<jthrowable>(exception));
+                        env->DeleteLocalRef(exception);
+                    }
+                }
                 return{{ ' 0' if _kotlin_return }};
             }
         {% endif %}
@@ -224,6 +245,21 @@ jobject toByteBuffer(JNIEnv *env, const void* address, jlong size) {
                              'result_kt',
                              'size' if _kotlin_return.type.name.get() in ['void const *', 'void *'] or _kotlin_return.length == 'size_t',
                              _kotlin_return) }}
+        {% if _kotlin_return.annotation != '*' and _kotlin_return.type.category == 'object' %}
+            if (env->ExceptionCheck() || !result_kt) {
+                if (result != nullptr) {
+                    wgpu{{ _kotlin_return.type.name.CamelCase() }}Release(result);
+                }
+                return nullptr;
+            }
+        {% elif _kotlin_return.annotation == '*' and _kotlin_return.type.name.get() == 'surface texture' %}
+            if (env->ExceptionCheck() || !result_kt) {
+                if (out.texture != nullptr) {
+                    wgpuTextureRelease(out.texture);
+                }
+                return nullptr;
+            }
+        {% endif %}
         return result_kt;
     {% endif %}
 } {% endmacro %}

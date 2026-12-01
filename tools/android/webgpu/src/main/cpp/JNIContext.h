@@ -65,7 +65,11 @@ class JNIContext : dawn::NonMovable {
     T* Alloc() {
         static_assert(std::is_trivially_destructible_v<T>);
         static_assert(std::is_trivially_constructible_v<T>);
-        return new (AllocateRaw(sizeof(T), alignof(T))) T();
+        void* ptr = AllocateRaw(sizeof(T), alignof(T));
+        if (ptr == nullptr) {
+            return nullptr;
+        }
+        return new (ptr) T();
     }
 
     template <typename T>
@@ -85,7 +89,10 @@ class JNIContext : dawn::NonMovable {
         return ptr;
     }
 
+    void ReleasePendingCallbacks();
+
     std::vector<std::shared_ptr<struct UserData>> recurringCallbacks;
+    std::vector<std::unique_ptr<struct UserData>> pendingCallbacks;
 
   private:
     void* AllocateRaw(size_t size, size_t alignment);

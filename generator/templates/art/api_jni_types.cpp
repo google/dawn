@@ -101,23 +101,44 @@
             //* Native container converted to a Kotlin container.
             jobjectArray {{ output }} = env->NewObjectArray(
                     {{ size }}, classes->{{ member.type.name.camelCase() }}, 0);
-            for (int idx = 0; idx != {{ size }}; idx++) {
-                {{ convert_to_kotlin(input + '[idx]', 'element', None, {'type': member.type})  | indent(4) }}
-                env->SetObjectArrayElement({{ output }}, idx, element);
-                env->DeleteLocalRef(element);
+            if ({{ output }} != nullptr) {
+                for (int idx = 0; idx != {{ size }}; idx++) {
+                    {{ convert_to_kotlin(input + '[idx]', 'element', None, {'type': member.type}) | indent(8) }}
+                    if (env->ExceptionCheck()) {
+                        env->DeleteLocalRef(element);
+                        break;
+                    }
+                    env->SetObjectArrayElement({{ output }}, idx, element);
+                    env->DeleteLocalRef(element);
+                    if (env->ExceptionCheck()) {
+                        break;
+                    }
+                }
             }
         {% elif member.type.category == 'enum' or member.type.name.get() in ['int', 'int32_t', 'uint32_t'] %}
             jintArray {{ output }} = env->NewIntArray({{ size }});
-            {{'    '}}env->SetIntArrayRegion({{ output }}, 0, {{ size }}, reinterpret_cast<const jint *>({{ input }}));
+            if ({{ output }} != nullptr) {
+                env->SetIntArrayRegion({{ output }}, 0, {{ size }}, reinterpret_cast<const jint *>({{ input }}));
+            }
         {% elif member.type.name.get() == 'float' %}
             jfloatArray {{ output }} = env->NewFloatArray({{ size }});
-            {{'    '}}env->SetFloatArrayRegion({{ output }}, 0, {{ size }}, reinterpret_cast<const jfloat *>({{ input }}));
+            if ({{ output }} != nullptr) {
+                env->SetFloatArrayRegion({{ output }}, 0, {{ size }}, reinterpret_cast<const jfloat *>({{ input }}));
+            }
         {% elif member.type.name.get() == 'char' and member.annotation == 'const*const*' %}
             jobjectArray {{ output }} = env->NewObjectArray({{ size }}, classes->stringClass, nullptr);
-            for (int idx = 0; idx != {{ size }}; idx++) {
-                jstring element = env->NewStringUTF({{ input }}[idx]);
-                env->SetObjectArrayElement({{ output }}, idx, element);
-                env->DeleteLocalRef(element);
+            if ({{ output }} != nullptr) {
+                for (int idx = 0; idx != {{ size }}; idx++) {
+                    jstring element = {{ input }}[idx] ? env->NewStringUTF({{ input }}[idx]) : nullptr;
+                    if (env->ExceptionCheck()) {
+                        break;
+                    }
+                    env->SetObjectArrayElement({{ output }}, idx, element);
+                    env->DeleteLocalRef(element);
+                    if (env->ExceptionCheck()) {
+                        break;
+                    }
+                }
             }
         {% else %}
             {{ unreachable_code('Unsupported array type in convert_to_kotlin: ' ~ member.type.name.get()) }}
@@ -136,4 +157,3 @@
         {{ unreachable_code('Unsupported type: ' + member.type.name.get()) }}
     {% endif %}
 {% endmacro %}
-

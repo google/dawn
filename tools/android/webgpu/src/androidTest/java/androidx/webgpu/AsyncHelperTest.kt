@@ -48,7 +48,10 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -168,7 +171,7 @@ internal object CallbackAbortProbe {
 
         // Enqueue a sequential follow-up task after callbackEnteredLatch unblocks (when tasks is
         // empty and numJobs == 1 in AsyncWorkerThreadPool) so the same DawnWorker thread runs this
-        // callback immediately if DispatchPendingException returns without aborting.
+        // callback immediately if ScopedCallbackException returns without aborting.
         val followUpLatch = CountDownLatch(1)
         val followUpError = AtomicReference<Exception>()
         childWebGpu.execute {
@@ -934,6 +937,652 @@ class AsyncHelperTest {
       assertSyncRequestAdapterPropagatesCallbackException("Synchronous callback failure (unset)")
     } finally {
       Thread.setDefaultUncaughtExceptionHandler(previousHandler)
+    }
+  }
+
+  private class PendingCallbackHandle(
+    private val buffers: List<GPUBuffer>,
+    private val tearingDown: AtomicBoolean,
+  ) : AutoCloseable {
+    override fun close() {
+      tearingDown.set(true)
+      buffers.forEach { buffer -> runCatching { buffer.close() } }
+    }
+  }
+
+  private fun queuePendingCallbacks(
+    backendType: Int,
+    targetDevice: GPUDevice,
+    queue: GPUQueue,
+    onErrorCallback: ((Exception) -> Unit)? = null,
+    vararg onResultCallbacks: () -> Unit,
+  ): PendingCallbackHandle {
+    val tearingDown = AtomicBoolean(false)
+    val effectiveOnError: (Exception) -> Unit =
+      onErrorCallback ?: { exception ->
+        if (!tearingDown.get()) {
+          throw AssertionError("Unexpected pending callback error", exception)
+        }
+      }
+    if (backendType == BackendType.Null) {
+      // On the Null backend, Buffer::MapAsyncImpl increments mLastSubmittedSerial without ticking
+      // the device, so subsequent queue.onSubmittedWorkDone() callbacks stay pending until
+      // processEvents() or device.destroy().
+      val triggerBuffer =
+        targetDevice.createBuffer(GPUBufferDescriptor(size = 16, usage = BufferUsage.MapRead))
+      triggerBuffer.mapAsync(
+        mode = MapMode.Read,
+        offset = 0,
+        size = 16,
+        callbackExecutor = Executor(Runnable::run),
+        callback = object : GPURequestCallback<Unit> {
+          override fun onResult(result: Unit) {}
+
+          override fun onError(exception: Exception) {
+            throw AssertionError("Unexpected Null-backend mapAsync error", exception)
+          }
+        },
+      )
+      for (onResultBlock in onResultCallbacks) {
+        queue.onSubmittedWorkDone(
+          callbackExecutor = Executor(Runnable::run),
+          callback = object : GPURequestCallback<Unit> {
+            override fun onResult(result: Unit) = onResultBlock()
+
+            override fun onError(exception: Exception) = effectiveOnError(exception)
+          },
+        )
+      }
+      return PendingCallbackHandle(listOf(triggerBuffer), tearingDown)
+    }
+
+    val buffers =
+      onResultCallbacks.map {
+        targetDevice.createBuffer(
+          GPUBufferDescriptor(size = 16, usage = BufferUsage.MapRead or BufferUsage.CopyDst)
+        )
+      }
+    // Issue an initial GPU write to each buffer so GPU backends keep the subsequent
+    // queue.writeBuffer() calls pending (Vulkan takes the staged CopyFromStagingToBuffer path
+    // instead of host-visible CPU memory, and OpenGLES marks the buffer used in pending commands
+    // with a deferred fence sync).
+    targetDevice.createCommandEncoder().use { encoder ->
+      for (buffer in buffers) {
+        encoder.clearBuffer(buffer, 0, 16)
+      }
+      encoder.finish().use { cmd ->
+        queue.submit(arrayOf(cmd))
+      }
+    }
+
+    // Record unsubmitted pending writes (below DynamicUploader's auto-submit threshold), pinning
+    // each buffer's last-usage serial to the pending command serial (> completed serial). Calling
+    // mapAsync() before processEvents() therefore keeps every callback pending regardless of GPU
+    // speed until processEvents() flushes and completes that serial (or device.destroy() aborts
+    // the pending map).
+    val data = ByteBuffer.allocateDirect(16)
+    for (buffer in buffers) {
+      data.rewind()
+      queue.writeBuffer(buffer, 0, data)
+    }
+    for (i in onResultCallbacks.indices) {
+      val onResultBlock = onResultCallbacks[i]
+      buffers[i].mapAsync(
+        mode = MapMode.Read,
+        offset = 0,
+        size = 16,
+        callbackExecutor = Executor(Runnable::run),
+        callback = object : GPURequestCallback<Unit> {
+          override fun onResult(result: Unit) = onResultBlock()
+
+          override fun onError(exception: Exception) = effectiveOnError(exception)
+        },
+      )
+    }
+    return PendingCallbackHandle(buffers, tearingDown)
+  }
+
+  private suspend fun pollProcessEventsUntilException(
+    instance: GPUInstance,
+    firstCallbackRan: AtomicBoolean,
+  ): Throwable? =
+    withTimeoutOrNull(10_000L) {
+      while (!firstCallbackRan.get()) {
+        try {
+          instance.processEvents()
+        } catch (t: Throwable) {
+          return@withTimeoutOrNull t
+        }
+        if (!firstCallbackRan.get()) {
+          delay(1)
+        }
+      }
+      null
+    }
+
+  @Test
+  fun processEventsDeliversSubsequentCallbackWhenEarlierCallbackThrows() {
+    runBlocking {
+      ensureInProcessWebGpu(startPollingLoop = false)
+      webGpu.execute {
+        val backendType = webGpu.adapter.getInfo().backendType
+        val firstCallbackRan = AtomicBoolean(false)
+        val secondCallbackRan = AtomicBoolean(false)
+        val secondCallbackJniCallSucceeded = AtomicBoolean(false)
+
+        device.getQueue().use { queue ->
+          queuePendingCallbacks(
+            backendType,
+            device,
+            queue,
+            onResultCallbacks = arrayOf(
+              {
+                firstCallbackRan.set(true)
+                throw IllegalStateException("First processEvents callback failure")
+              },
+              {
+                secondCallbackRan.set(true)
+                // Execute a nested JNI WebGPU call inside the second callback to prove JNIEnv
+                // has no pending exception while the second callback is running.
+                device.createBuffer(
+                  GPUBufferDescriptor(size = 16, usage = BufferUsage.CopyDst)
+                ).close()
+                secondCallbackJniCallSucceeded.set(true)
+              },
+            ),
+          ).use {
+            assertFalse(
+              "First callback should remain pending until processEvents()",
+              firstCallbackRan.get(),
+            )
+            assertFalse(
+              "Second callback should remain pending until processEvents()",
+              secondCallbackRan.get(),
+            )
+
+            val thrown = pollProcessEventsUntilException(webGpu.instance, firstCallbackRan)
+            assertTrue("First callback should have run", firstCallbackRan.get())
+            assertNotNull("processEvents() should propagate the first callback exception", thrown)
+            assertEquals(IllegalStateException::class.java, thrown!!::class.java)
+            assertEquals("First processEvents callback failure", thrown.message)
+            assertEquals(0, thrown.suppressed.size)
+            assertTrue(
+              "Second callback in the same processEvents() batch should still run",
+              secondCallbackRan.get(),
+            )
+            assertTrue(
+              "Nested WebGPU JNI call in second callback should succeed cleanly",
+              secondCallbackJniCallSucceeded.get(),
+            )
+          }
+        }
+      }
+    }
+  }
+
+  @Test
+  fun processEventsPreservesSuppressedExceptionWhenMultipleCallbacksThrow() {
+    runBlocking {
+      ensureInProcessWebGpu(startPollingLoop = false)
+      webGpu.execute {
+        val backendType = webGpu.adapter.getInfo().backendType
+        val firstCallbackRan = AtomicBoolean(false)
+        val secondCallbackRan = AtomicBoolean(false)
+        val thirdCallbackRan = AtomicBoolean(false)
+
+        device.getQueue().use { queue ->
+          queuePendingCallbacks(
+            backendType,
+            device,
+            queue,
+            onResultCallbacks = arrayOf(
+              {
+                firstCallbackRan.set(true)
+                throw IllegalStateException("First batch failure")
+              },
+              {
+                secondCallbackRan.set(true)
+                throw IllegalArgumentException("Second batch failure")
+              },
+              {
+                thirdCallbackRan.set(true)
+                throw UnsupportedOperationException("Third batch failure")
+              },
+            ),
+          ).use {
+            assertFalse(
+              "Callbacks should remain pending until processEvents()",
+              firstCallbackRan.get() || secondCallbackRan.get() || thirdCallbackRan.get(),
+            )
+
+            val thrown = pollProcessEventsUntilException(webGpu.instance, firstCallbackRan)
+            assertTrue("First callback should have run", firstCallbackRan.get())
+            assertTrue("Second callback should have run", secondCallbackRan.get())
+            assertTrue("Third callback should have run", thirdCallbackRan.get())
+            assertNotNull("processEvents() should propagate the primary exception", thrown)
+            assertEquals(IllegalStateException::class.java, thrown!!::class.java)
+            assertEquals("First batch failure", thrown.message)
+            assertEquals(2, thrown.suppressed.size)
+            assertEquals(IllegalArgumentException::class.java, thrown.suppressed[0]::class.java)
+            assertEquals("Second batch failure", thrown.suppressed[0].message)
+            assertEquals(UnsupportedOperationException::class.java, thrown.suppressed[1]::class.java)
+            assertEquals("Third batch failure", thrown.suppressed[1].message)
+          }
+        }
+      }
+    }
+  }
+
+  @Test
+  fun processEventsHandlesSameExceptionInstanceThrownByMultipleCallbacks() {
+    runBlocking {
+      ensureInProcessWebGpu(startPollingLoop = false)
+      webGpu.execute {
+        val backendType = webGpu.adapter.getInfo().backendType
+        val sharedException = IllegalStateException("Shared callback failure")
+        val firstCallbackRan = AtomicBoolean(false)
+        val secondCallbackRan = AtomicBoolean(false)
+
+        device.getQueue().use { queue ->
+          queuePendingCallbacks(
+            backendType,
+            device,
+            queue,
+            onResultCallbacks = arrayOf(
+              {
+                firstCallbackRan.set(true)
+                throw sharedException
+              },
+              {
+                secondCallbackRan.set(true)
+                throw sharedException
+              },
+            ),
+          ).use {
+            assertFalse(
+              "Callbacks should remain pending until processEvents()",
+              firstCallbackRan.get() || secondCallbackRan.get(),
+            )
+
+            val thrown = pollProcessEventsUntilException(webGpu.instance, firstCallbackRan)
+            assertTrue("First callback should have run", firstCallbackRan.get())
+            assertTrue("Second callback should have run", secondCallbackRan.get())
+            assertSame(sharedException, thrown)
+            assertEquals(0, sharedException.suppressed.size)
+          }
+        }
+      }
+    }
+  }
+
+  @Test
+  fun processEventsRestoresOuterExceptionWhenNestedCallbackExceptionIsCaught() {
+    runBlocking {
+      ensureInProcessWebGpu(startPollingLoop = false)
+      webGpu.execute {
+        val backendType = webGpu.adapter.getInfo().backendType
+        val firstCallbackRan = AtomicBoolean(false)
+        val secondCallbackRan = AtomicBoolean(false)
+        val thirdCallbackRan = AtomicBoolean(false)
+        val nestedCaught = AtomicReference<Throwable>()
+
+        device.getQueue().use { queue ->
+          queuePendingCallbacks(
+            backendType,
+            device,
+            queue,
+            onResultCallbacks = arrayOf(
+              {
+                firstCallbackRan.set(true)
+                throw IllegalStateException("First batch failure")
+              },
+              {
+                secondCallbackRan.set(true)
+                try {
+                  webGpu.instance.requestAdapter(
+                    callbackExecutor = Executor(Runnable::run),
+                    callback = object : GPURequestCallback<GPUAdapter> {
+                      override fun onResult(result: GPUAdapter) {
+                        result.close()
+                        throw IllegalArgumentException("Nested caught failure")
+                      }
+
+                      override fun onError(exception: Exception) {
+                        throw IllegalArgumentException("Nested caught failure", exception)
+                      }
+                    },
+                  )
+                } catch (e: IllegalArgumentException) {
+                  nestedCaught.set(e)
+                }
+              },
+              { thirdCallbackRan.set(true) },
+            ),
+          ).use {
+            assertFalse(
+              "Callbacks should remain pending until processEvents()",
+              firstCallbackRan.get() || secondCallbackRan.get() || thirdCallbackRan.get(),
+            )
+
+            val thrown = pollProcessEventsUntilException(webGpu.instance, firstCallbackRan)
+            assertTrue("First callback should have run", firstCallbackRan.get())
+            assertTrue("Second callback should have run", secondCallbackRan.get())
+            assertTrue("Third callback should have run", thirdCallbackRan.get())
+            assertNotNull("Nested throwing callback should have been caught", nestedCaught.get())
+            assertEquals("Nested caught failure", nestedCaught.get()!!.message)
+            assertNotNull("processEvents() should restore the outer exception", thrown)
+            assertEquals(IllegalStateException::class.java, thrown!!::class.java)
+            assertEquals("First batch failure", thrown.message)
+            assertEquals(0, thrown.suppressed.size)
+          }
+        }
+      }
+    }
+  }
+
+  @Test
+  fun processEventsAttachesUncaughtNestedCallbackExceptionAsSuppressed() {
+    runBlocking {
+      ensureInProcessWebGpu(startPollingLoop = false)
+      webGpu.execute {
+        val backendType = webGpu.adapter.getInfo().backendType
+        val firstCallbackRan = AtomicBoolean(false)
+        val secondCallbackRan = AtomicBoolean(false)
+        val thirdCallbackRan = AtomicBoolean(false)
+
+        device.getQueue().use { queue ->
+          queuePendingCallbacks(
+            backendType,
+            device,
+            queue,
+            onResultCallbacks = arrayOf(
+              {
+                firstCallbackRan.set(true)
+                throw IllegalStateException("First batch failure")
+              },
+              {
+                secondCallbackRan.set(true)
+                webGpu.instance.requestAdapter(
+                  callbackExecutor = Executor(Runnable::run),
+                  callback = object : GPURequestCallback<GPUAdapter> {
+                    override fun onResult(result: GPUAdapter) {
+                      result.close()
+                      throw IllegalArgumentException("Nested uncaught failure")
+                    }
+
+                    override fun onError(exception: Exception) {
+                      throw IllegalArgumentException("Nested uncaught failure", exception)
+                    }
+                  },
+                )
+              },
+              { thirdCallbackRan.set(true) },
+            ),
+          ).use {
+            assertFalse(
+              "Callbacks should remain pending until processEvents()",
+              firstCallbackRan.get() || secondCallbackRan.get() || thirdCallbackRan.get(),
+            )
+
+            val thrown = pollProcessEventsUntilException(webGpu.instance, firstCallbackRan)
+            assertTrue("First callback should have run", firstCallbackRan.get())
+            assertTrue("Second callback should have run", secondCallbackRan.get())
+            assertTrue("Third callback should have run", thirdCallbackRan.get())
+            assertNotNull("processEvents() should propagate the outer exception", thrown)
+            assertEquals(IllegalStateException::class.java, thrown!!::class.java)
+            assertEquals("First batch failure", thrown.message)
+            assertEquals(1, thrown.suppressed.size)
+            assertEquals(IllegalArgumentException::class.java, thrown.suppressed[0]::class.java)
+            assertEquals("Nested uncaught failure", thrown.suppressed[0].message)
+          }
+        }
+      }
+    }
+  }
+
+  private fun withCustomDevice(
+    deviceLostCallback: DeviceLostCallback? = null,
+    uncapturedErrorCallback: UncapturedErrorCallback? = null,
+    block: (Int, GPUDevice) -> Unit,
+  ) {
+    initLibrary()
+    createGPUInstance().use { instance ->
+      val adapterRef = AtomicReference<GPUAdapter>()
+      instance.requestAdapter(
+        callbackExecutor = Executor(Runnable::run),
+        callback = object : GPURequestCallback<GPUAdapter> {
+          override fun onResult(result: GPUAdapter) {
+            adapterRef.set(result)
+          }
+
+          override fun onError(exception: Exception) {
+            throw AssertionError("Failed to request adapter", exception)
+          }
+        },
+      )
+      checkNotNull(adapterRef.get()).use { adapter ->
+        val backendType = adapter.getInfo().backendType
+        val deviceRef = AtomicReference<GPUDevice>()
+        val descriptor =
+          GPUDeviceDescriptor(
+            deviceLostCallbackExecutor = Executor(Runnable::run),
+            uncapturedErrorCallbackExecutor = Executor(Runnable::run),
+            deviceLostCallback = deviceLostCallback,
+            uncapturedErrorCallback = uncapturedErrorCallback,
+          )
+        adapter.requestDevice(
+          callbackExecutor = Executor(Runnable::run),
+          descriptor = descriptor,
+          callback = object : GPURequestCallback<GPUDevice> {
+            override fun onResult(result: GPUDevice) {
+              deviceRef.set(result)
+            }
+
+            override fun onError(exception: Exception) {
+              throw AssertionError("Failed to request device", exception)
+            }
+          },
+        )
+        checkNotNull(deviceRef.get()).use { customDevice -> block(backendType, customDevice) }
+      }
+    }
+  }
+
+  @Test
+  fun syncErrorCallbackDoesNotDropMapAsyncCallbackOrCrashJni() {
+    val uncapturedErrorRan = AtomicBoolean(false)
+    withCustomDevice(
+      uncapturedErrorCallback = UncapturedErrorCallback { _, _, _ ->
+        uncapturedErrorRan.set(true)
+        throw IllegalStateException("Uncaptured error failure")
+      }
+    ) { _, customDevice ->
+      // 1. Trigger a validation error on mapAsync(): Dawn fires uncapturedErrorCallback first
+      // and then synchronously delivers mapAsync's onError callback in the same native call.
+      customDevice.createBuffer(
+        GPUBufferDescriptor(size = 16, usage = BufferUsage.CopyDst)
+      ).use { nonMappableBuffer ->
+        val mapAsyncError = AtomicReference<Exception>()
+        val thrown =
+          assertThrows(IllegalStateException::class.java) {
+            nonMappableBuffer.mapAsync(
+              mode = MapMode.Write,
+              offset = 0,
+              size = 16,
+              callbackExecutor = Executor(Runnable::run),
+              callback = object : GPURequestCallback<Unit> {
+                override fun onResult(result: Unit) {
+                  throw AssertionError("Non-mappable buffer should not map successfully")
+                }
+
+                override fun onError(exception: Exception) {
+                  mapAsyncError.set(exception)
+                }
+              },
+            )
+          }
+        assertTrue("uncapturedErrorCallback should have run", uncapturedErrorRan.get())
+        assertEquals("Uncaptured error failure", thrown.message)
+        assertNotNull(
+          "mapAsync onError callback should still be delivered when uncapturedErrorCallback throws",
+          mapAsyncError.get(),
+        )
+        assertEquals(WebGpuException::class.java, mapAsyncError.get()!!::class.java)
+      }
+
+      // 2. Trigger a synchronous uncapturedErrorCallback during an object-returning JNI call
+      // (createBuffer returns an error WGPUBuffer handle while the callback throws).
+      uncapturedErrorRan.set(false)
+      val createBufferThrown =
+        assertThrows(IllegalStateException::class.java) {
+          customDevice.createBuffer(
+            GPUBufferDescriptor(size = 16, usage = BufferUsage.None)
+          ).close()
+        }
+      assertTrue("uncapturedErrorCallback should have run", uncapturedErrorRan.get())
+      assertEquals("Uncaptured error failure", createBufferThrown.message)
+    }
+  }
+
+  @Test
+  fun deviceDestroyDeliversPendingCallbacksWhenDeviceLostCallbackThrows() {
+    val deviceLostRan = AtomicBoolean(false)
+    withCustomDevice(
+      deviceLostCallback = DeviceLostCallback { _, _, _ ->
+        deviceLostRan.set(true)
+        throw IllegalStateException("Device lost failure")
+      }
+    ) { backendType, customDevice ->
+      val pendingCallbackRan = AtomicBoolean(false)
+      customDevice.getQueue().use { queue ->
+        queuePendingCallbacks(
+          backendType,
+          customDevice,
+          queue,
+          onErrorCallback = { pendingCallbackRan.set(true) },
+          onResultCallbacks = arrayOf({ pendingCallbackRan.set(true) }),
+        ).use {
+          assertFalse(
+            "Pending callback should not run before device.destroy()",
+            pendingCallbackRan.get(),
+          )
+          val thrown =
+            assertThrows(IllegalStateException::class.java) {
+              customDevice.destroy()
+            }
+          assertTrue("deviceLostCallback should have run", deviceLostRan.get())
+          assertEquals("Device lost failure", thrown.message)
+          assertEquals(0, thrown.suppressed.size)
+          assertTrue(
+            "Pending callback should still be delivered during device.destroy()",
+            pendingCallbackRan.get(),
+          )
+        }
+      }
+    }
+  }
+
+  @Test
+  fun deviceDestroyPreservesSuppressedExceptionWhenDeviceLostAndPendingCallbacksThrow() {
+    val deviceLostRan = AtomicBoolean(false)
+    withCustomDevice(
+      deviceLostCallback = DeviceLostCallback { _, _, _ ->
+        deviceLostRan.set(true)
+        throw IllegalStateException("Device lost failure")
+      }
+    ) { backendType, customDevice ->
+      val pendingCallbackRan = AtomicBoolean(false)
+      val throwPendingFailure: () -> Unit = {
+        pendingCallbackRan.set(true)
+        throw IllegalArgumentException("Pending callback failure")
+      }
+      customDevice.getQueue().use { queue ->
+        queuePendingCallbacks(
+          backendType,
+          customDevice,
+          queue,
+          onErrorCallback = { throwPendingFailure() },
+          onResultCallbacks = arrayOf(throwPendingFailure),
+        ).use {
+          assertFalse(
+            "Pending callback should not run before device.destroy()",
+            pendingCallbackRan.get(),
+          )
+          val thrown =
+            assertThrows(IllegalStateException::class.java) {
+              customDevice.destroy()
+            }
+          assertTrue("deviceLostCallback should have run", deviceLostRan.get())
+          assertTrue(
+            "Pending callback should still be delivered during device.destroy()",
+            pendingCallbackRan.get(),
+          )
+          assertEquals("Device lost failure", thrown.message)
+          assertEquals(1, thrown.suppressed.size)
+          assertEquals(IllegalArgumentException::class.java, thrown.suppressed[0]::class.java)
+          assertEquals("Pending callback failure", thrown.suppressed[0].message)
+        }
+      }
+    }
+  }
+
+  @Test
+  fun requestDeviceDeliversDeviceLostCallbackWhenRequestDeviceErrorCallbackThrows() {
+    initLibrary()
+    createGPUInstance().use { instance ->
+      val adapterRef = AtomicReference<GPUAdapter>()
+      instance.requestAdapter(
+        callbackExecutor = Executor(Runnable::run),
+        callback = object : GPURequestCallback<GPUAdapter> {
+          override fun onResult(result: GPUAdapter) {
+            adapterRef.set(result)
+          }
+
+          override fun onError(exception: Exception) {
+            throw AssertionError("Failed to request adapter", exception)
+          }
+        },
+      )
+      checkNotNull(adapterRef.get()).use { adapter ->
+        val requestDeviceErrorRan = AtomicBoolean(false)
+        val deviceLostReason = AtomicReference<Int>()
+        val descriptor =
+          GPUDeviceDescriptor(
+            requiredLimits = GPULimits(minUniformBufferOffsetAlignment = 255),
+            deviceLostCallbackExecutor = Executor(Runnable::run),
+            uncapturedErrorCallbackExecutor = Executor(Runnable::run),
+            deviceLostCallback = DeviceLostCallback { _, reason, _ ->
+              deviceLostReason.set(reason)
+            },
+            uncapturedErrorCallback = null,
+          )
+        val thrown =
+          assertThrows(IllegalStateException::class.java) {
+            adapter.requestDevice(
+              callbackExecutor = Executor(Runnable::run),
+              descriptor = descriptor,
+              callback = object : GPURequestCallback<GPUDevice> {
+                override fun onResult(result: GPUDevice) {
+                  result.close()
+                  throw AssertionError("Invalid alignment limit should fail requestDevice")
+                }
+
+                override fun onError(exception: Exception) {
+                  requestDeviceErrorRan.set(true)
+                  throw IllegalStateException("Request device failure")
+                }
+              },
+            )
+          }
+        assertTrue("requestDevice onError callback should have run", requestDeviceErrorRan.get())
+        assertEquals("Request device failure", thrown.message)
+        assertEquals(0, thrown.suppressed.size)
+        assertEquals(
+          "deviceLostCallback should still run with FailedCreation when requestDevice onError throws",
+          DeviceLostReason.FailedCreation,
+          deviceLostReason.get(),
+        )
+      }
     }
   }
 }

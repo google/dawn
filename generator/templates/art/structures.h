@@ -35,9 +35,9 @@ namespace dawn::kotlin_api {
 class JNIContext;
 
 struct UserData : public std::enable_shared_from_this<UserData> {
-    jobject callback;
-    jobject executor;
-    JavaVM *jvm;
+    jobject callback = nullptr;
+    jobject executor = nullptr;
+    JavaVM* jvm = nullptr;
     std::vector<std::shared_ptr<UserData>> recurringCallbacks;
 
     ~UserData();
