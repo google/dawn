@@ -100,7 +100,6 @@
                OpDecorate %outImage DescriptorSet 0
                OpDecorate %outImage Binding 1
                OpDecorate %outImage NonReadable
-               OpDecorate %outImage RelaxedPrecision
        %uint = OpTypeInt 32 0
      %v4uint = OpTypeVector %uint 4
     %uint_18 = OpConstant %uint 18

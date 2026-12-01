@@ -1226,93 +1226,6 @@ crbug.com/487613491 [ nvidia-0x2184 nvidia_ge_31.0.15.4601 webgpu-dxc-disabled w
 
 crbug.com/487545426 [ nvidia webgpu-dxc-disabled win ] webgpu:shader,execution,statement,discard:derivatives:useStorageBuffers=true [ Failure ]
 
-# Pixel-4 minor accuracy issues on 16 textureload
-crbug.com/487444794 [ android-pixel-4 ] webgpu:api,operation,storage_texture,read_only:basic:format="r16snorm";* [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:api,operation,storage_texture,read_only:basic:format="r16unorm";* [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:api,operation,storage_texture,read_only:basic:format="r8snorm";* [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:api,operation,storage_texture,read_only:basic:format="r8unorm";* [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:api,operation,storage_texture,read_only:basic:format="rg16snorm";* [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:api,operation,storage_texture,read_only:basic:format="rg16unorm";* [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:api,operation,storage_texture,read_only:basic:format="rg8snorm";* [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:api,operation,storage_texture,read_only:basic:format="rg8unorm";* [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:api,operation,storage_texture,read_only:basic:format="rgb10a2unorm";* [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:api,operation,storage_texture,read_only:basic:format="rgba16snorm";* [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:api,operation,storage_texture,read_only:basic:format="rgba16unorm";* [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:api,operation,storage_texture,read_only:basic:format="rgba8snorm";* [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:api,operation,storage_texture,read_only:basic:format="rgba8unorm";* [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_1d:stage="c";format="r16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_1d:stage="c";format="r16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_1d:stage="c";format="rg16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_1d:stage="c";format="rg16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_1d:stage="c";format="rgba16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_1d:stage="c";format="rgba16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_1d:stage="f";format="r16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_1d:stage="f";format="r16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_1d:stage="f";format="rg16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_1d:stage="f";format="rg16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_1d:stage="f";format="rgba16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_1d:stage="f";format="rgba16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_1d:stage="v";format="r16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_1d:stage="v";format="r16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_1d:stage="v";format="rg16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_1d:stage="v";format="rg16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_1d:stage="v";format="rgba16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_1d:stage="v";format="rgba16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d:stage="c";format="r16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d:stage="c";format="r16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d:stage="c";format="rg16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d:stage="c";format="rg16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d:stage="c";format="rgba16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d:stage="c";format="rgba16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d:stage="f";format="r16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d:stage="f";format="r16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d:stage="f";format="rg16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d:stage="f";format="rg16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d:stage="f";format="rgba16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d:stage="f";format="rgba16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d:stage="v";format="r16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d:stage="v";format="r16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d:stage="v";format="rg16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d:stage="v";format="rg16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d:stage="v";format="rgba16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d:stage="v";format="rgba16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d_array:stage="c";format="r16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d_array:stage="c";format="r16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d_array:stage="c";format="rg16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d_array:stage="c";format="rg16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d_array:stage="c";format="rgba16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d_array:stage="c";format="rgba16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d_array:stage="f";format="r16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d_array:stage="f";format="r16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d_array:stage="f";format="rg16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d_array:stage="f";format="rg16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d_array:stage="f";format="rgba16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d_array:stage="f";format="rgba16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d_array:stage="v";format="r16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d_array:stage="v";format="r16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d_array:stage="v";format="rg16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d_array:stage="v";format="rg16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d_array:stage="v";format="rgba16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d_array:stage="v";format="rgba16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_3d:stage="c";format="r16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_3d:stage="c";format="r16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_3d:stage="c";format="rg16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_3d:stage="c";format="rg16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_3d:stage="c";format="rgba16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_3d:stage="c";format="rgba16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_3d:stage="f";format="r16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_3d:stage="f";format="r16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_3d:stage="f";format="rg16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_3d:stage="f";format="rg16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_3d:stage="f";format="rgba16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_3d:stage="f";format="rgba16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_3d:stage="v";format="r16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_3d:stage="v";format="r16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_3d:stage="v";format="rg16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_3d:stage="v";format="rg16unorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_3d:stage="v";format="rgba16snorm" [ Failure ] # CAT:Accuracy
-crbug.com/487444794 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_3d:stage="v";format="rgba16unorm" [ Failure ] # CAT:Accuracy
-
 # OOM errors on some devices
 crbug.com/487752270 [ android-14 android-pixel-6 ] webgpu:api,validation,createBindGroup:buffer,resource_binding_size:type="read-only-storage" [ Failure ]
 crbug.com/487752270 [ android-pixel-4 ] webgpu:api,validation,createBindGroup:buffer,resource_binding_size:type="read-only-storage" [ Failure ]
@@ -1545,15 +1458,6 @@ crbug.com/0000 [ android-pixel-4 ] webgpu:api,operation,command_buffer,copyTextu
 crbug.com/0000 [ android-pixel-6 ] webgpu:api,operation,command_buffer,copyTextureToTexture:color_textures,non_compressed,array:srcFormat="rgb10a2unorm";dstFormat="rgb10a2unorm";dimension="3d" [ Failure ]
 crbug.com/0000 [ android-pixel-6 dawn-no-backend-validation webgpu-service-worker ] webgpu:api,operation,render_pass,storeop2:storeOp_controls_whether_1x1_drawn_quad_is_stored:storeOp="store" [ Failure ]
 crbug.com/0000 [ android-pixel-4 ] webgpu:api,operation,render_pipeline,overrides:shared_shader_module:isAsync=true [ Failure ]
-crbug.com/0000 [ android qualcomm ] webgpu:api,operation,storage_texture,read_only:basic:format="r16snorm";shaderStage="vertex";dimension="2d";depthOrArrayLayers=2 [ Failure ]
-crbug.com/0000 [ android qualcomm ] webgpu:api,operation,storage_texture,read_only:basic:format="rg16unorm";shaderStage="compute";dimension="3d";depthOrArrayLayers=1 [ Failure ]
-crbug.com/0000 [ android qualcomm ] webgpu:api,operation,storage_texture,read_only:basic:format="rg8snorm";shaderStage="compute";dimension="1d";depthOrArrayLayers=1 [ Failure ]
-crbug.com/0000 [ android qualcomm ] webgpu:api,operation,storage_texture,read_only:basic:format="rg8unorm";shaderStage="fragment";dimension="2d";depthOrArrayLayers=1 [ Failure ]
-crbug.com/0000 [ android qualcomm ] webgpu:api,operation,storage_texture,read_only:basic:format="rgb10a2unorm";shaderStage="vertex";dimension="2d";depthOrArrayLayers=2 [ Failure ]
-crbug.com/0000 [ android qualcomm ] webgpu:api,operation,storage_texture,read_only:basic:format="rgba16snorm";shaderStage="compute";dimension="3d";depthOrArrayLayers=1 [ Failure ]
-crbug.com/0000 [ android qualcomm ] webgpu:api,operation,storage_texture,read_only:basic:format="rgba16unorm";shaderStage="fragment";dimension="3d";depthOrArrayLayers=2 [ Failure ]
-crbug.com/0000 [ android qualcomm ] webgpu:api,operation,storage_texture,read_only:basic:format="rgba8snorm";shaderStage="fragment";dimension="2d";depthOrArrayLayers=1 [ Failure ]
-crbug.com/0000 [ android qualcomm ] webgpu:api,operation,storage_texture,read_only:basic:format="rgba8unorm";shaderStage="vertex";dimension="2d";depthOrArrayLayers=2 [ Failure ]
 crbug.com/0000 [ android qualcomm ] webgpu:api,operation,texture_view,texture_component_swizzle:read_swizzle:format="depth24plus-stencil8";func="textureSampleCompare" [ Failure ]
 crbug.com/0000 [ android-pixel-10 dawn-no-backend-validation webgpu-service-worker ] webgpu:api,validation,buffer,mapping:gc_behavior,mapAsync: [ Failure ]
 crbug.com/0000 [ android-pixel-6 dawn-no-backend-validation webgpu-service-worker ] webgpu:api,validation,buffer,mapping:gc_behavior,mapAsync: [ Failure ]
@@ -1613,7 +1517,6 @@ crbug.com/0000 [ android qualcomm ] webgpu:shader,execution,expression,call,buil
 crbug.com/0000 [ intel win ] webgpu:shader,execution,expression,call,builtin,bufferView:read_layout:case="struct_inner_align" [ Failure ]
 crbug.com/0000 [ dawn-no-backend-validation intel-0x4680 release-x64 target-cpu-64 webgpu-dxc-disabled win ] webgpu:shader,execution,expression,call,builtin,bufferView:write_layout:case="struct_inner_align" [ Failure ]
 crbug.com/0000 [ android-pixel-6 ] webgpu:shader,execution,expression,call,builtin,textureLoad:sampled_3d:stage="v";format="bgra8unorm" [ Failure ]
-crbug.com/0000 [ android qualcomm ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d:stage="v";format="r16snorm" [ Failure ]
 crbug.com/0000 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d_array:stage="f";format="rg11b10ufloat" [ Failure ]
 crbug.com/0000 [ android-pixel-4 dawn-no-backend-validation ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d_array:stage="v";format="rg11b10ufloat" [ Failure ]
 crbug.com/0000 [ android qualcomm ] webgpu:shader,execution,expression,call,builtin,textureSampleCompare:2d_coords:format="depth16unorm";filt="linear";modeU="r";modeV="c";offset=false [ Failure ]

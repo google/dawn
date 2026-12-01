@@ -1178,5 +1178,115 @@ $B1: {  # root
     EXPECT_THAT(decorations, testing::UnorderedElementsAre(texel, image->Result(), converted_f));
 }
 
+// Normalized formats should behave like 32-bit float formats: the image is only decorated when all
+// accesses convert to or from f16. Reads that are used as f32 must not be relaxed, since f16 can't
+// represent most normalized values as accurately as f32.
+using SpirvWriter_RelaxedPrecisionDecorationsNormalizedTest =
+    core::ir::IRTestParamHelper<core::TexelFormat>;
+
+TEST_P(SpirvWriter_RelaxedPrecisionDecorationsNormalizedTest, Read_NotConvertedToF16) {
+    mod.properties.Add(core::ir::Property::kAllow16BitFloats,
+                       core::ir::Property::kAllowNonCoreTypes);
+    auto* image_type = ty.Get<type::Image>(
+        ty.f32(), type::Dim::kD2, type::Depth::kNotDepth, type::Arrayed::kNonArrayed,
+        type::Multisampled::kSingleSampled, type::Sampled::kReadWriteOpCompatible, GetParam(),
+        core::Access::kReadWrite);
+    auto* image = b.Var("img", ty.ptr<handle>(image_type));
+    image->SetBindingPoint(0, 0);
+    mod.root_block->Append(image);
+
+    auto* ep = b.ComputeFunction("main");
+    b.Append(ep->Block(), [&] {
+        auto* coords = b.Zero<vec2u>();
+        auto* image_operands = b.Constant(
+            mod.constant_values.Get<core::constant::Scalar<u32>>(ty.Get<type::Literal>(), u32(0u)));
+        auto* texel = b.Call<ir::BuiltinCall>(ty.vec4f(), BuiltinFn::kImageRead, b.Load(image),
+                                              coords, image_operands)
+                          ->Result();
+        b.Let("result", b.Multiply(texel, 2_f));
+        b.Return(ep);
+    });
+    EXPECT_EQ(Validate(mod), Success);
+
+    // The texel is used as an f32, so neither the image nor the texel can be relaxed.
+    auto decorations = GetRelaxedPrecisionDecorations(mod);
+    EXPECT_THAT(decorations, testing::UnorderedElementsAre());
+}
+
+TEST_P(SpirvWriter_RelaxedPrecisionDecorationsNormalizedTest, Read_ConvertedToF16) {
+    mod.properties.Add(core::ir::Property::kAllow16BitFloats,
+                       core::ir::Property::kAllowNonCoreTypes);
+    auto* image_type = ty.Get<type::Image>(
+        ty.f32(), type::Dim::kD2, type::Depth::kNotDepth, type::Arrayed::kNonArrayed,
+        type::Multisampled::kSingleSampled, type::Sampled::kReadWriteOpCompatible, GetParam(),
+        core::Access::kReadWrite);
+    auto* image = b.Var("img", ty.ptr<handle>(image_type));
+    image->SetBindingPoint(0, 0);
+    mod.root_block->Append(image);
+
+    core::ir::Value* texel = nullptr;
+    auto* ep = b.ComputeFunction("main");
+    b.Append(ep->Block(), [&] {
+        auto* coords = b.Zero<vec2u>();
+        auto* image_operands = b.Constant(
+            mod.constant_values.Get<core::constant::Scalar<u32>>(ty.Get<type::Literal>(), u32(0u)));
+        texel = b.Call<ir::BuiltinCall>(ty.vec4f(), BuiltinFn::kImageRead, b.Load(image), coords,
+                                        image_operands)
+                    ->Result();
+        b.Let("result", b.Multiply(b.Convert<vec4h>(texel), 2_h));
+        b.Return(ep);
+    });
+    EXPECT_EQ(Validate(mod), Success);
+
+    // The texel is immediately converted to f16, so both the image and the texel can be relaxed.
+    auto decorations = GetRelaxedPrecisionDecorations(mod);
+    EXPECT_THAT(decorations, testing::UnorderedElementsAre(image->Result(), texel));
+}
+
+TEST_P(SpirvWriter_RelaxedPrecisionDecorationsNormalizedTest, Write_NotConvertedFromF16) {
+    mod.properties.Add(core::ir::Property::kAllow16BitFloats,
+                       core::ir::Property::kAllowNonCoreTypes);
+    auto* image_type = ty.Get<type::Image>(
+        ty.f32(), type::Dim::kD2, type::Depth::kNotDepth, type::Arrayed::kNonArrayed,
+        type::Multisampled::kSingleSampled, type::Sampled::kReadWriteOpCompatible, GetParam(),
+        core::Access::kReadWrite);
+    auto* image = b.Var("img", ty.ptr<handle>(image_type));
+    image->SetBindingPoint(0, 0);
+    mod.root_block->Append(image);
+
+    auto* ep = b.ComputeFunction("main");
+    b.Append(ep->Block(), [&] {
+        auto* coords = b.Zero<vec2u>();
+        auto* image_operands = b.Constant(
+            mod.constant_values.Get<core::constant::Scalar<u32>>(ty.Get<type::Literal>(), u32(0u)));
+        auto* texel = b.Let("value", b.Splat<vec4f>(1_f))->Result();
+        b.Call<ir::BuiltinCall>(ty.void_(), BuiltinFn::kImageWrite, b.Load(image), coords, texel,
+                                image_operands);
+        b.Return(ep);
+    });
+    EXPECT_EQ(Validate(mod), Success);
+
+    // The texel is an f32 value, so neither the image nor the texel can be relaxed.
+    auto decorations = GetRelaxedPrecisionDecorations(mod);
+    EXPECT_THAT(decorations, testing::UnorderedElementsAre());
+}
+
+INSTANTIATE_TEST_SUITE_P(,
+                         SpirvWriter_RelaxedPrecisionDecorationsNormalizedTest,
+                         testing::Values(core::TexelFormat::kBgra8Unorm,
+                                         core::TexelFormat::kR8Snorm,
+                                         core::TexelFormat::kR8Unorm,
+                                         core::TexelFormat::kR16Snorm,
+                                         core::TexelFormat::kR16Unorm,
+                                         core::TexelFormat::kRg8Snorm,
+                                         core::TexelFormat::kRg8Unorm,
+                                         core::TexelFormat::kRg16Snorm,
+                                         core::TexelFormat::kRg16Unorm,
+                                         core::TexelFormat::kRgb10A2Unorm,
+                                         core::TexelFormat::kRgba8Snorm,
+                                         core::TexelFormat::kRgba8Unorm,
+                                         core::TexelFormat::kRgba16Snorm,
+                                         core::TexelFormat::kRgba16Unorm));
+
 }  // namespace
 }  // namespace tint::spirv::writer::analysis

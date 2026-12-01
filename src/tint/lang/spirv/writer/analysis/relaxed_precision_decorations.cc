@@ -85,24 +85,10 @@ struct State {
         // Check the texel format to see if the image itself can be RelaxedPrecision.
         // For some formats this may depend on the usages.
         switch (image->GetTexelFormat()) {
-            // 16-bit float formats and normalized formats can always use relaxed precision.
-            case core::TexelFormat::kBgra8Unorm:
+            // 16-bit float formats can always use relaxed precision.
             case core::TexelFormat::kR16Float:
-            case core::TexelFormat::kR16Snorm:
-            case core::TexelFormat::kR16Unorm:
-            case core::TexelFormat::kR8Snorm:
-            case core::TexelFormat::kR8Unorm:
             case core::TexelFormat::kRg16Float:
-            case core::TexelFormat::kRg16Snorm:
-            case core::TexelFormat::kRg16Unorm:
-            case core::TexelFormat::kRg8Snorm:
-            case core::TexelFormat::kRg8Unorm:
-            case core::TexelFormat::kRgb10A2Unorm:
             case core::TexelFormat::kRgba16Float:
-            case core::TexelFormat::kRgba16Snorm:
-            case core::TexelFormat::kRgba16Unorm:
-            case core::TexelFormat::kRgba8Snorm:
-            case core::TexelFormat::kRgba8Unorm:
                 decorations.Add(value);
                 break;
 
@@ -128,12 +114,29 @@ struct State {
             case core::TexelFormat::kRgba8Uint:
                 break;
 
-            // 32-bit float formats may still be able to use relaxed precision depending on their
-            // usages.
+            // Other float formats and normalized formats can only use relaxed precision if all of
+            // their usages allow it. f16 can't represent most normalized values as accurately as
+            // f32 (e.g. 9/255), and when an image variable is decorated, reads from it may run at
+            // relaxed precision even if the read itself isn't decorated. See:
+            // https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html#RelaxedPrecisionSection
             case core::TexelFormat::kR32Float:
             case core::TexelFormat::kRg32Float:
             case core::TexelFormat::kRgba32Float:
             case core::TexelFormat::kRg11B10Ufloat:
+            case core::TexelFormat::kBgra8Unorm:
+            case core::TexelFormat::kR8Snorm:
+            case core::TexelFormat::kR8Unorm:
+            case core::TexelFormat::kR16Snorm:
+            case core::TexelFormat::kR16Unorm:
+            case core::TexelFormat::kRg8Snorm:
+            case core::TexelFormat::kRg8Unorm:
+            case core::TexelFormat::kRg16Snorm:
+            case core::TexelFormat::kRg16Unorm:
+            case core::TexelFormat::kRgb10A2Unorm:
+            case core::TexelFormat::kRgba8Snorm:
+            case core::TexelFormat::kRgba8Unorm:
+            case core::TexelFormat::kRgba16Snorm:
+            case core::TexelFormat::kRgba16Unorm:
                 if (all_usages_support_relaxed_precision) {
                     decorations.Add(value);
                 }
