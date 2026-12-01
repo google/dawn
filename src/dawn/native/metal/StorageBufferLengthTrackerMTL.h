@@ -57,8 +57,6 @@ struct StorageBufferLengthTracker {
     // Tint expects one uint32_t length per possible buffer binding.
     PerStage<ityp::array<PerStageBufferIndex, BufferBindingSize32, size_t{kBufferLengthArraySize}>>
         data;
-    // Number of bytes to upload for each shader stage.
-    PerStage<uint32_t> dataSize{0u};
 
     // TODO(crbug.com/366291600): Remove this logic when merging
     // StorageBufferLengthTracker in ImmediateTracker.
@@ -78,38 +76,7 @@ struct StorageBufferLengthTracker {
         }
     }
 
-    // TODO(crbug.com/366291600): Remove unused storage buffer size in immediate block
-    // to avoid uploading unused data.
-    void Apply(RenderPipeline* pipeline) {
-        if (dirtyStages & wgpu::ShaderStage::Vertex) {
-            PerStageBufferIndex bufferCount =
-                ToBackend(pipeline->GetLayout())->GetBufferBindingCount(SingleShaderStage::Vertex);
-            DAWN_ASSERT(bufferCount <= data[SingleShaderStage::Vertex].size());
-            dataSize[SingleShaderStage::Vertex] = sizeof(uint32_t) * uint32_t{bufferCount};
-        }
-
-        if (dirtyStages & wgpu::ShaderStage::Fragment) {
-            PerStageBufferIndex bufferCount =
-                ToBackend(pipeline->GetLayout())
-                    ->GetBufferBindingCount(SingleShaderStage::Fragment);
-            DAWN_ASSERT(bufferCount <= data[SingleShaderStage::Fragment].size());
-            dataSize[SingleShaderStage::Fragment] = sizeof(uint32_t) * uint32_t{bufferCount};
-        }
-    }
-
-    // TODO(crbug.com/366291600): Remove unused storage buffer size in immediate block
-    // to avoid uploading unused data.
-    void Apply(ComputePipeline* pipeline) {
-        if (!(dirtyStages & wgpu::ShaderStage::Compute)) {
-            return;
-        }
-
-        PerStageBufferIndex bufferCount =
-            ToBackend(pipeline->GetLayout())->GetBufferBindingCount(SingleShaderStage::Compute);
-        DAWN_ASSERT(bufferCount <= data[SingleShaderStage::Compute].size());
-        dataSize[SingleShaderStage::Compute] = sizeof(uint32_t) * uint32_t{bufferCount};
-    }
-
+  private:
     size_t mLastImmediateCounts = 0;
 };
 
