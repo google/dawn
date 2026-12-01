@@ -3073,6 +3073,8 @@ fn main() {
 // buggy Intel drivers.
 TEST_P(ShaderTests, SkiaGraphiteVertexShaderBugOnIntelGen9) {
     DAWN_TEST_UNSUPPORTED_IF(IsCompatibilityMode());
+    // TODO(591897436): Crashes on Xclipse GPUs with Vulkan.
+    DAWN_SUPPRESS_TEST_IF(IsSamsung() && IsVulkan());
 
     // This test uses a shader derived from Skia's analytic rrect rendering.
     // It is complex and uses a large number of vertex attributes.
