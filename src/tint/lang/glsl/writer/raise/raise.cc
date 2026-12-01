@@ -271,6 +271,10 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
     TINT_CHECK_RESULT(core::ir::transform::DecomposeAccess(
         module, {.immediate = true, .minimum_array_size = options.minimum_immediate_size}));
 
+    // DecomposeAccess can introduce `select` builtins when extracting 16-bit scalars from a
+    // larger base type; lower them to GLSL `mix`.
+    TINT_CHECK_RESULT(raise::BuiltinPolyfill(module));
+
     // Must come after DecomposeImmediateAccess and BuiltinPolyfill as those can add bitcasts.
     TINT_CHECK_RESULT(raise::BitcastPolyfill(module));
 

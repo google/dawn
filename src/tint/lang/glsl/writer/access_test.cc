@@ -1062,6 +1062,37 @@ void main() {
 )");
 }
 
+TEST_F(GlslWriterTest, AccessImmediateVec2F16_DynamicIndex) {
+    auto* var = b.Var<immediate, vec2<f16>, core::Access::kRead>("v");
+
+    b.ir.root_block->Append(var);
+    auto* func = b.Function("main", ty.void_(), core::ir::Function::PipelineStage::kFragment);
+    b.Append(func->Block(), [&] {
+        auto* idx = b.Var("idx", 1_u);
+        b.Let("a", b.LoadVectorElement(var, b.Load(idx)));
+        b.Return(func);
+    });
+
+    Options options;
+    options.minimum_immediate_size = 4u;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure().reason << output_.glsl;
+    EXPECT_EQ(output_.glsl, GlslHeader() + R"(#extension GL_AMD_gpu_shader_half_float: require
+precision highp float;
+precision highp int;
+
+layout(location = 0) uniform uint tint_immediates[1];
+f16vec2 tint_bitcast_to_16bit(uint src) {
+  return unpackFloat2x16(src);
+}
+void main() {
+  uint idx = 1u;
+  uint v_1 = (min(idx, 1u) * 2u);
+  float16_t a = tint_bitcast_to_16bit(tint_immediates[(v_1 / 4u)])[mix(1u, 0u, ((v_1 % 4u) == 0u))];
+}
+)");
+}
+
 TEST_F(GlslWriterTest, AccessUniformVector) {
     auto* var = b.Var<uniform, vec4<f32>, core::Access::kRead>("v");
     var->SetBindingPoint(0, 0);
