@@ -819,12 +819,10 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         deviceToggles->Default(Toggle::D3D12DecomposeWorkgroupAccess, true);
     }
 
-    // This workaround is needed on Intel Gen12 and Xe2 GPUs using DXC.
+    // This workaround is needed on Intel GPUs other than Gen9 and Gen11 when using DXC.
     // See https://issues.chromium.org/issues/42251226 for more information.
-    if (deviceToggles->IsEnabled(Toggle::UseDXC) && (gpu_info::IsIntelGen12LP(vendorId, deviceId) ||
-                                                     gpu_info::IsIntelGen12HP(vendorId, deviceId) ||
-                                                     gpu_info::IsIntelXe2LPG(vendorId, deviceId) ||
-                                                     gpu_info::IsIntelXe2HPG(vendorId, deviceId))) {
+    if (deviceToggles->IsEnabled(Toggle::UseDXC) && gpu_info::IsIntel(vendorId) &&
+        !gpu_info::IsIntelGen9(vendorId, deviceId) && !gpu_info::IsIntelGen11(vendorId, deviceId)) {
         deviceToggles->Default(Toggle::D3D12PolyfillF16CeilFloor, true);
     }
 
