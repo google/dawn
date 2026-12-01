@@ -29,6 +29,7 @@ package glob
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -132,20 +133,32 @@ func TestGlob(t *testing.T) {
 	for _, testCase := range tests {
 		t.Run(testCase.name, func(t *testing.T) {
 			wrapper := oswrapper.CreateFSTestOSWrapper()
+			root, err := filepath.Abs("/")
+			require.NoError(t, err)
 			parentDirs := []string{"a", "b", "c"}
 			childDirs := []string{"1", "2", "3"}
 			fileNames := []string{"file_1.txt", "file_2.txt"}
 			for _, pd := range parentDirs {
 				for _, cd := range childDirs {
-					wrapper.MkdirAll(fmt.Sprintf("/%s/%s", pd, cd), 0o700)
+					dir := filepath.Join(root, pd, cd)
+					require.NoError(t, wrapper.MkdirAll(dir, 0o700))
 					for _, fn := range fileNames {
-						wrapper.Create(fmt.Sprintf("/%s/%s/%s", pd, cd, fn))
+						f, err := wrapper.Create(filepath.Join(dir, fn))
+						require.NoError(t, err)
+						require.NoError(t, f.Close())
 					}
 				}
 			}
 
-			matches, err := Glob(testCase.input, wrapper)
-			require.Equal(t, testCase.want, matches)
+			input, err := filepath.Abs(testCase.input)
+			require.NoError(t, err)
+			want := make([]string, len(testCase.want))
+			for i, file := range testCase.want {
+				want[i], err = filepath.Abs(file)
+				require.NoError(t, err)
+			}
+			matches, err := Glob(input, wrapper)
+			require.Equal(t, want, matches)
 			if testCase.wantErr {
 				require.ErrorContains(t, err, testCase.wantErrMsg)
 			} else {
@@ -263,6 +276,9 @@ func TestScan(t *testing.T) {
 			}
 
 			matches, err := Scan(testCase.root, Config{Paths: searchRules{testCase.condition}}, wrapper)
+			for i, path := range matches {
+				matches[i] = filepath.ToSlash(path)
+			}
 			require.Equal(t, testCase.want, matches)
 			if testCase.wantErr {
 				require.ErrorContains(t, err, testCase.wantErrMsg)

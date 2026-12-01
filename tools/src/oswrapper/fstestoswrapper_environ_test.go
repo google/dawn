@@ -73,6 +73,29 @@ func TestCreateFSTestOSWrapperWithRealEnv_MatchesReal(t *testing.T) {
 	}
 }
 
+func TestCreateFSTestOSWrapperWithRealEnv_Entries(t *testing.T) {
+	tests := []struct {
+		key   string
+		value string
+	}{
+		{"FSTEST_ENV_VALUE", "first=second"},
+	}
+	if runtime.GOOS == "windows" {
+		tests = append(tests, struct {
+			key   string
+			value string
+		}{"=Z:", `Z:\test=directory`})
+	}
+	for _, tc := range tests {
+		t.Run(tc.key, func(t *testing.T) {
+			t.Setenv(tc.key, tc.value)
+			wrapper := oswrapper.CreateFSTestOSWrapperWithRealEnv()
+			require.Equal(t, tc.value, wrapper.EnvMap()[tc.key])
+			require.Contains(t, wrapper.Environ(), tc.key+"="+tc.value)
+		})
+	}
+}
+
 func TestFSTestEnvironProvider_Environ(t *testing.T) {
 	t.Run("Empty environment", func(t *testing.T) {
 		wrapper := oswrapper.CreateFSTestOSWrapper()
@@ -108,6 +131,19 @@ func TestFSTestEnvironProvider_Getenv(t *testing.T) {
 		val := wrapper.Getenv("NON_EXISTENT_VAR")
 		require.Empty(t, val)
 	})
+}
+
+func TestFSTestEnvironProvider_VariableNameCase(t *testing.T) {
+	wrapper := oswrapper.CreateFSTestOSWrapper()
+	wrapper.Setenv("MixedCase", "first")
+	wrapper.Setenv("MIXEDCASE", "second")
+	if runtime.GOOS == "windows" {
+		require.Equal(t, "second", wrapper.Getenv("MixedCase"))
+		require.Equal(t, []string{"MixedCase=second"}, wrapper.Environ())
+	} else {
+		require.Equal(t, "first", wrapper.Getenv("MixedCase"))
+		require.ElementsMatch(t, []string{"MixedCase=first", "MIXEDCASE=second"}, wrapper.Environ())
+	}
 }
 
 func TestFSTestEnvironProvider_Getenv_MatchesReal(t *testing.T) {

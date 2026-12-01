@@ -882,7 +882,7 @@ func (r *roller) genResourceFilesList(
 		if err != nil {
 			return "", err
 		}
-		files[i] = file
+		files[i] = filepath.ToSlash(file)
 	}
 	return strings.Join(files, "\n") + "\n", nil
 }

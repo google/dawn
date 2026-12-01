@@ -300,7 +300,7 @@ func TestLoadExperimentSettings(t *testing.T) {
 				_ = fs.MkdirAll("/root", 0755)
 			},
 			wantErr:     true,
-			errContains: "experiment configuration file '/root/experiment.json' not found",
+			errContains: "experiment configuration file '" + filepath.Join("/root", "experiment.json") + "' not found",
 		},
 		{
 			name: "No fuzzers specified",
@@ -450,15 +450,15 @@ func TestPrepareBinariesWithRuntimeDeps(t *testing.T) {
 
 	// Create a test build directory and the fuzzer binary
 	_ = fs.MkdirAll("/build", 0755)
-	_ = fs.WriteFile("/build/tint_wgsl_fuzzer", []byte("fuzzer-binary"), 0755)
+	_ = fs.WriteFile("/build/tint_wgsl_fuzzer"+fileutils.ExeExt, []byte("fuzzer-binary"), 0755)
 
 	// Create mock LLVM tools
 	_ = fs.MkdirAll("third_party/llvm-build/Release+Asserts/bin", 0755)
-	_ = fs.WriteFile("third_party/llvm-build/Release+Asserts/bin/llvm-profdata", []byte("mock-profdata"), 0755)
-	_ = fs.WriteFile("third_party/llvm-build/Release+Asserts/bin/llvm-cov", []byte("mock-cov"), 0755)
+	_ = fs.WriteFile("third_party/llvm-build/Release+Asserts/bin/llvm-profdata"+fileutils.ExeExt, []byte("mock-profdata"), 0755)
+	_ = fs.WriteFile("third_party/llvm-build/Release+Asserts/bin/llvm-cov"+fileutils.ExeExt, []byte("mock-cov"), 0755)
 
 	// Create runtime_deps file
-	depsContent := "tint_wgsl_fuzzer\nlib/libswiftshader.so\nlibvulkan.so.1\nsrc/some_other_dep.dat\nlvp_icd.json\n"
+	depsContent := "tint_wgsl_fuzzer" + fileutils.ExeExt + "\nlib/libswiftshader.so\nlibvulkan.so.1\nsrc/some_other_dep.dat\nlvp_icd.json\n"
 	_ = fs.WriteFile("/build/tint_wgsl_fuzzer.runtime_deps", []byte(depsContent), 0644)
 
 	// Create test runtime dependencies to copy
@@ -488,8 +488,8 @@ func TestPrepareBinariesWithRuntimeDeps(t *testing.T) {
 	require.NoError(t, err)
 
 	// Verify binary was copied
-	require.True(t, fileutils.IsFile("/experiment/bin/tint_wgsl_fuzzer", fs))
-	contentBin, _ := fs.ReadFile("/experiment/bin/tint_wgsl_fuzzer")
+	require.True(t, fileutils.IsFile("/experiment/bin/tint_wgsl_fuzzer"+fileutils.ExeExt, fs))
+	contentBin, _ := fs.ReadFile("/experiment/bin/tint_wgsl_fuzzer" + fileutils.ExeExt)
 	require.Equal(t, "fuzzer-binary", string(contentBin))
 
 	// Verify runtime dependencies were copied
@@ -511,12 +511,12 @@ func TestPrepareBinariesWithRuntimeDeps(t *testing.T) {
 	require.False(t, fileutils.IsFile("/experiment/bin/src/some_other_dep.dat", fs))
 
 	// Verify LLVM tools were copied
-	require.True(t, fileutils.IsFile("/experiment/bin/llvm-profdata", fs))
-	contentProfdata, _ := fs.ReadFile("/experiment/bin/llvm-profdata")
+	require.True(t, fileutils.IsFile("/experiment/bin/llvm-profdata"+fileutils.ExeExt, fs))
+	contentProfdata, _ := fs.ReadFile("/experiment/bin/llvm-profdata" + fileutils.ExeExt)
 	require.Equal(t, "mock-profdata", string(contentProfdata))
 
-	require.True(t, fileutils.IsFile("/experiment/bin/llvm-cov", fs))
-	contentCov, _ := fs.ReadFile("/experiment/bin/llvm-cov")
+	require.True(t, fileutils.IsFile("/experiment/bin/llvm-cov"+fileutils.ExeExt, fs))
+	contentCov, _ := fs.ReadFile("/experiment/bin/llvm-cov" + fileutils.ExeExt)
 	require.Equal(t, "mock-cov", string(contentCov))
 }
 
@@ -525,12 +525,12 @@ func TestPrepareBinariesNoRuntimeDeps(t *testing.T) {
 
 	// Create a test build directory and the fuzzer binary
 	_ = fs.MkdirAll("/build", 0755)
-	_ = fs.WriteFile("/build/tint_wgsl_fuzzer", []byte("fuzzer-binary"), 0755)
+	_ = fs.WriteFile("/build/tint_wgsl_fuzzer"+fileutils.ExeExt, []byte("fuzzer-binary"), 0755)
 
 	// Create mock LLVM tools
 	_ = fs.MkdirAll("third_party/llvm-build/Release+Asserts/bin", 0755)
-	_ = fs.WriteFile("third_party/llvm-build/Release+Asserts/bin/llvm-profdata", []byte("mock-profdata"), 0755)
-	_ = fs.WriteFile("third_party/llvm-build/Release+Asserts/bin/llvm-cov", []byte("mock-cov"), 0755)
+	_ = fs.WriteFile("third_party/llvm-build/Release+Asserts/bin/llvm-profdata"+fileutils.ExeExt, []byte("mock-profdata"), 0755)
+	_ = fs.WriteFile("third_party/llvm-build/Release+Asserts/bin/llvm-cov"+fileutils.ExeExt, []byte("mock-cov"), 0755)
 
 	ew := execwrapper.NewTestExecWrapperForSuccess([]byte("main\n"), nil)
 
@@ -551,51 +551,53 @@ func TestPrepareBinariesNoRuntimeDeps(t *testing.T) {
 	require.NoError(t, err)
 
 	// Verify fuzzer binary was copied
-	require.True(t, fileutils.IsFile("/experiment/bin/tint_wgsl_fuzzer", fs))
-	contentBin, _ := fs.ReadFile("/experiment/bin/tint_wgsl_fuzzer")
+	require.True(t, fileutils.IsFile("/experiment/bin/tint_wgsl_fuzzer"+fileutils.ExeExt, fs))
+	contentBin, _ := fs.ReadFile("/experiment/bin/tint_wgsl_fuzzer" + fileutils.ExeExt)
 	require.Equal(t, "fuzzer-binary", string(contentBin))
 
 	// Verify LLVM tools were copied
-	require.True(t, fileutils.IsFile("/experiment/bin/llvm-profdata", fs))
-	contentProfdata, _ := fs.ReadFile("/experiment/bin/llvm-profdata")
+	require.True(t, fileutils.IsFile("/experiment/bin/llvm-profdata"+fileutils.ExeExt, fs))
+	contentProfdata, _ := fs.ReadFile("/experiment/bin/llvm-profdata" + fileutils.ExeExt)
 	require.Equal(t, "mock-profdata", string(contentProfdata))
 
-	require.True(t, fileutils.IsFile("/experiment/bin/llvm-cov", fs))
-	contentCov, _ := fs.ReadFile("/experiment/bin/llvm-cov")
+	require.True(t, fileutils.IsFile("/experiment/bin/llvm-cov"+fileutils.ExeExt, fs))
+	contentCov, _ := fs.ReadFile("/experiment/bin/llvm-cov" + fileutils.ExeExt)
 	require.Equal(t, "mock-cov", string(contentCov))
 }
 
 func TestAppendLibraryArgs(t *testing.T) {
 	fs := oswrapper.CreateFSTestOSWrapper()
+	binDir, err := filepath.Abs("/experiment/bin")
+	require.NoError(t, err)
 
 	// 1. Empty bin directory
-	_ = fs.MkdirAll("/experiment/bin", 0755)
+	require.NoError(t, fs.MkdirAll(binDir, 0755))
 	args := []string{"arg1", "arg2"}
-	args = appendLibraryArgs(args, "/experiment/bin", fs)
+	args = appendLibraryArgs(args, binDir, fs)
 	require.Equal(t, []string{"arg1", "arg2"}, args)
 
 	// 2. With DXC and ICD files in bin root
-	_ = fs.WriteFile("/experiment/bin/libdxcompiler.so", []byte("dxc"), 0755)
-	_ = fs.WriteFile("/experiment/bin/lvp_icd.json", []byte("icd"), 0644)
-	_ = fs.WriteFile("/experiment/bin/vk_swiftshader_icd.json", []byte("swiftshader-icd"), 0644)
+	require.NoError(t, fs.WriteFile(filepath.Join(binDir, "libdxcompiler.so"), []byte("dxc"), 0755))
+	require.NoError(t, fs.WriteFile(filepath.Join(binDir, "lvp_icd.json"), []byte("icd"), 0644))
+	require.NoError(t, fs.WriteFile(filepath.Join(binDir, "vk_swiftshader_icd.json"), []byte("swiftshader-icd"), 0644))
 
 	args = []string{"arg1", "arg2"}
-	args = appendLibraryArgs(args, "/experiment/bin", fs)
-	require.Contains(t, args, "--dxc=/experiment/bin/libdxcompiler.so")
-	require.Contains(t, args, "--vk_icd=/experiment/bin/lvp_icd.json")
-	require.NotContains(t, args, "--vk_icd=/experiment/bin/vk_swiftshader_icd.json")
+	args = appendLibraryArgs(args, binDir, fs)
+	require.Contains(t, args, "--dxc="+filepath.Join(binDir, "libdxcompiler.so"))
+	require.Contains(t, args, "--vk_icd="+filepath.Join(binDir, "lvp_icd.json"))
+	require.NotContains(t, args, "--vk_icd="+filepath.Join(binDir, "vk_swiftshader_icd.json"))
 
 	// 3. With DXC and ICD files in subdirectories (nested)
 	fs2 := oswrapper.CreateFSTestOSWrapper()
-	_ = fs2.MkdirAll("/experiment/bin/lib", 0755)
-	_ = fs2.MkdirAll("/experiment/bin/config", 0755)
-	_ = fs2.WriteFile("/experiment/bin/lib/libdxcompiler.so", []byte("dxc"), 0755)
-	_ = fs2.WriteFile("/experiment/bin/config/lvp_icd.json", []byte("icd"), 0644)
-	_ = fs2.WriteFile("/experiment/bin/config/vk_swiftshader_icd.json", []byte("swiftshader-icd"), 0644)
+	require.NoError(t, fs2.MkdirAll(filepath.Join(binDir, "lib"), 0755))
+	require.NoError(t, fs2.MkdirAll(filepath.Join(binDir, "config"), 0755))
+	require.NoError(t, fs2.WriteFile(filepath.Join(binDir, "lib", "libdxcompiler.so"), []byte("dxc"), 0755))
+	require.NoError(t, fs2.WriteFile(filepath.Join(binDir, "config", "lvp_icd.json"), []byte("icd"), 0644))
+	require.NoError(t, fs2.WriteFile(filepath.Join(binDir, "config", "vk_swiftshader_icd.json"), []byte("swiftshader-icd"), 0644))
 
 	args2 := []string{"arg1", "arg2"}
-	args2 = appendLibraryArgs(args2, "/experiment/bin", fs2)
-	require.Contains(t, args2, "--dxc=/experiment/bin/lib/libdxcompiler.so")
-	require.Contains(t, args2, "--vk_icd=/experiment/bin/config/lvp_icd.json")
-	require.NotContains(t, args2, "--vk_icd=/experiment/bin/config/vk_swiftshader_icd.json")
+	args2 = appendLibraryArgs(args2, binDir, fs2)
+	require.Contains(t, args2, "--dxc="+filepath.Join(binDir, "lib", "libdxcompiler.so"))
+	require.Contains(t, args2, "--vk_icd="+filepath.Join(binDir, "config", "lvp_icd.json"))
+	require.NotContains(t, args2, "--vk_icd="+filepath.Join(binDir, "config", "vk_swiftshader_icd.json"))
 }

@@ -27,6 +27,7 @@
 package oswrapper_test
 
 import (
+	"os"
 	"testing"
 
 	"dawn.googlesource.com/dawn/tools/src/oswrapper"
@@ -58,4 +59,18 @@ func TestFSTestOSWrapper_CleanPath(t *testing.T) {
 			require.Equal(t, tc.expected, cleaned)
 		})
 	}
+}
+
+func TestFSTestOSWrapper_EmptyRoot(t *testing.T) {
+	wrapper := oswrapper.CreateFSTestOSWrapper()
+	root := getTestRoot()
+	require.NoError(t, wrapper.MkdirAll(root, 0755))
+	info, err := wrapper.Stat(root)
+	require.NoError(t, err)
+	require.True(t, info.IsDir())
+	entries, err := wrapper.ReadDir(root)
+	require.NoError(t, err)
+	require.Empty(t, entries)
+	require.ErrorIs(t, wrapper.Mkdir(root, 0755), os.ErrExist)
+	require.Empty(t, wrapper.FS)
 }

@@ -29,6 +29,7 @@ package oswrapper_test
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -44,6 +45,10 @@ import (
 
 func TestFSTestOSWrapper_RemoveAll(t *testing.T) {
 	root := getTestRoot()
+	parentFileError := expectedError{wantErrMsg: "not a directory"}
+	if runtime.GOOS == "windows" {
+		parentFileError = expectedError{}
+	}
 	tests := []struct {
 		name          string
 		setup         unittestSetup
@@ -119,9 +124,7 @@ func TestFSTestOSWrapper_RemoveAll(t *testing.T) {
 			expectPresent: []string{
 				filepath.Join(root, "a"),
 			},
-			expectedError: expectedError{
-				wantErrMsg: "not a directory",
-			},
+			expectedError: parentFileError,
 		},
 		{
 			name: "Remove symlink to file",

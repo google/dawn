@@ -120,7 +120,7 @@ func TestFSTestOSWrapper_Symlink(t *testing.T) {
 			file, ok := wrapper.FS[cleanedPath]
 			require.True(t, ok, "symlink entry not found in FS map")
 			require.Equal(t, fs.ModeSymlink, file.Mode&fs.ModeSymlink)
-			require.Equal(t, tc.oldname, string(file.Data))
+			require.Equal(t, filepath.FromSlash(tc.oldname), string(file.Data))
 		})
 	}
 }

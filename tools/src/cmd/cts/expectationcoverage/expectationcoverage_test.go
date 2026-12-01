@@ -31,6 +31,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -132,7 +133,7 @@ crbug.com/0000 [ android ] foo
 	cfg := createConfig(wrapper, client)
 	c := cmd{}
 	err = c.Run(ctx, cfg)
-	require.ErrorContains(t, err, "/webgpu-cts/expectations.txt:6:31 error: expected status")
+	require.ErrorContains(t, err, filepath.FromSlash("/webgpu-cts/expectations.txt")+":6:31 error: expected status")
 }
 
 func TestRun_GetResultsFailure(t *testing.T) {

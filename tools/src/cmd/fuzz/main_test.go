@@ -32,6 +32,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"path/filepath"
 	"runtime"
 	"testing"
 
@@ -41,6 +42,12 @@ import (
 )
 
 func TestGatherWgslFiles(t *testing.T) {
+	inDir, err := filepath.Abs("/in")
+	require.NoError(t, err)
+	outDir, err := filepath.Abs("/out")
+	require.NoError(t, err)
+	missingDir, err := filepath.Abs("/nonexistent")
+	require.NoError(t, err)
 	tests := []struct {
 		name      string
 		inputsDir string
@@ -51,148 +58,148 @@ func TestGatherWgslFiles(t *testing.T) {
 	}{
 		{
 			name:      "Basic copy",
-			inputsDir: "/in",
-			outDir:    "/out",
+			inputsDir: inDir,
+			outDir:    outDir,
 			setupFS: func(t *testing.T, fs oswrapper.FSTestOSWrapper) {
-				require.NoError(t, fs.MkdirAll("/in/subdir", 0777))
-				require.NoError(t, fs.MkdirAll("/out", 0777))
-				require.NoError(t, fs.WriteFile("/in/a.wgsl", []byte("shader a"), 0666))
-				require.NoError(t, fs.WriteFile("/in/b.txt", []byte("not a shader"), 0666))
-				require.NoError(t, fs.WriteFile("/in/c.expected.wgsl", []byte("should be ignored"), 0666))
-				require.NoError(t, fs.WriteFile("/in/subdir/d.wgsl", []byte("shader d"), 0666))
+				require.NoError(t, fs.MkdirAll(filepath.Join(inDir, "subdir"), 0777))
+				require.NoError(t, fs.MkdirAll(outDir, 0777))
+				require.NoError(t, fs.WriteFile(filepath.Join(inDir, "a.wgsl"), []byte("shader a"), 0666))
+				require.NoError(t, fs.WriteFile(filepath.Join(inDir, "b.txt"), []byte("not a shader"), 0666))
+				require.NoError(t, fs.WriteFile(filepath.Join(inDir, "c.expected.wgsl"), []byte("should be ignored"), 0666))
+				require.NoError(t, fs.WriteFile(filepath.Join(inDir, "subdir", "d.wgsl"), []byte("shader d"), 0666))
 			},
 			wantErr: false,
 			verify: func(t *testing.T, fs oswrapper.FSTestOSWrapper) {
 				// Check that expected files were created with correct content
-				contentA, err := fs.ReadFile("/out/a.wgsl")
+				contentA, err := fs.ReadFile(filepath.Join(outDir, "a.wgsl"))
 				require.NoError(t, err)
 				require.Equal(t, "shader a", string(contentA))
 
-				contentD, err := fs.ReadFile("/out/subdir_d.wgsl")
+				contentD, err := fs.ReadFile(filepath.Join(outDir, "subdir_d.wgsl"))
 				require.NoError(t, err)
 				require.Equal(t, "shader d", string(contentD))
 
 				// Check that other files were not copied
-				_, err = fs.Stat("/out/b.txt")
+				_, err = fs.Stat(filepath.Join(outDir, "b.txt"))
 				require.Error(t, err, "b.txt should not have been copied")
 
-				_, err = fs.Stat("/out/c.expected.wgsl")
+				_, err = fs.Stat(filepath.Join(outDir, "c.expected.wgsl"))
 				require.Error(t, err, "c.expected.wgsl should not have been copied")
 			},
 		},
 		{
 			name:      "Complex subdirectories",
-			inputsDir: "/in",
-			outDir:    "/out",
+			inputsDir: inDir,
+			outDir:    outDir,
 			setupFS: func(t *testing.T, fs oswrapper.FSTestOSWrapper) {
-				require.NoError(t, fs.MkdirAll("/in/a/b", 0777))
-				require.NoError(t, fs.MkdirAll("/out", 0777))
-				require.NoError(t, fs.WriteFile("/in/a/b/c.wgsl", []byte("shader c"), 0666))
+				require.NoError(t, fs.MkdirAll(filepath.Join(inDir, "a", "b"), 0777))
+				require.NoError(t, fs.MkdirAll(outDir, 0777))
+				require.NoError(t, fs.WriteFile(filepath.Join(inDir, "a", "b", "c.wgsl"), []byte("shader c"), 0666))
 			},
 			wantErr: false,
 			verify: func(t *testing.T, fs oswrapper.FSTestOSWrapper) {
-				content, err := fs.ReadFile("/out/a_b_c.wgsl")
+				content, err := fs.ReadFile(filepath.Join(outDir, "a_b_c.wgsl"))
 				require.NoError(t, err)
 				require.Equal(t, "shader c", string(content))
 			},
 		},
 		{
 			name:      "Empty input directory",
-			inputsDir: "/in",
-			outDir:    "/out",
+			inputsDir: inDir,
+			outDir:    outDir,
 			setupFS: func(t *testing.T, fs oswrapper.FSTestOSWrapper) {
-				require.NoError(t, fs.MkdirAll("/in", 0777))
-				require.NoError(t, fs.MkdirAll("/out", 0777))
+				require.NoError(t, fs.MkdirAll(inDir, 0777))
+				require.NoError(t, fs.MkdirAll(outDir, 0777))
 			},
 			wantErr: false,
 			verify: func(t *testing.T, fs oswrapper.FSTestOSWrapper) {
-				isEmpty, err := fileutils.IsEmptyDir("/out", fs)
+				isEmpty, err := fileutils.IsEmptyDir(outDir, fs)
 				require.NoError(t, err)
 				require.True(t, isEmpty)
 			},
 		},
 		{
 			name:      "Output directory does not exist",
-			inputsDir: "/in",
-			outDir:    "/out",
+			inputsDir: inDir,
+			outDir:    outDir,
 			setupFS: func(t *testing.T, fs oswrapper.FSTestOSWrapper) {
-				require.NoError(t, fs.MkdirAll("/in", 0777))
-				require.NoError(t, fs.WriteFile("/in/a.wgsl", []byte("shader a"), 0666))
+				require.NoError(t, fs.MkdirAll(inDir, 0777))
+				require.NoError(t, fs.WriteFile(filepath.Join(inDir, "a.wgsl"), []byte("shader a"), 0666))
 			},
 			wantErr: false,
 			verify: func(t *testing.T, fs oswrapper.FSTestOSWrapper) {
 				// Check that output directory was created
-				info, err := fs.Stat("/out")
+				info, err := fs.Stat(outDir)
 				require.NoError(t, err)
 				require.True(t, info.IsDir())
 
 				// Check that file was copied
-				content, err := fs.ReadFile("/out/a.wgsl")
+				content, err := fs.ReadFile(filepath.Join(outDir, "a.wgsl"))
 				require.NoError(t, err)
 				require.Equal(t, "shader a", string(content))
 			},
 		},
 		{
 			name:      "Input directory does not exist",
-			inputsDir: "/nonexistent",
-			outDir:    "/out",
+			inputsDir: missingDir,
+			outDir:    outDir,
 			setupFS: func(t *testing.T, fs oswrapper.FSTestOSWrapper) {
-				require.NoError(t, fs.MkdirAll("/out", 0777))
+				require.NoError(t, fs.MkdirAll(outDir, 0777))
 			},
 			wantErr: true,
 		},
 		{
 			name:      "Copyright notice stripping",
-			inputsDir: "/in",
-			outDir:    "/out",
+			inputsDir: inDir,
+			outDir:    outDir,
 			setupFS: func(t *testing.T, fs oswrapper.FSTestOSWrapper) {
-				require.NoError(t, fs.MkdirAll("/in", 0777))
-				require.NoError(t, fs.MkdirAll("/out", 0777))
+				require.NoError(t, fs.MkdirAll(inDir, 0777))
+				require.NoError(t, fs.MkdirAll(outDir, 0777))
 
 				// Case 1: No comments and not copyright
-				require.NoError(t, fs.WriteFile("/in/case1.wgsl", []byte("fn main() {}"), 0666))
+				require.NoError(t, fs.WriteFile(filepath.Join(inDir, "case1.wgsl"), []byte("fn main() {}"), 0666))
 
 				// Case 2: Comments but no copyright
-				require.NoError(t, fs.WriteFile("/in/case2.wgsl", []byte("// This is a comment\nfn main() {}"), 0666))
+				require.NoError(t, fs.WriteFile(filepath.Join(inDir, "case2.wgsl"), []byte("// This is a comment\nfn main() {}"), 0666))
 
 				// Case 3: Copyright but no other comments
 				copyrightNoComments := []byte("// Copyright 2020 The Dawn & Tint Authors\n//\n// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n\nfn main() {}")
-				require.NoError(t, fs.WriteFile("/in/case3.wgsl", copyrightNoComments, 0666))
+				require.NoError(t, fs.WriteFile(filepath.Join(inDir, "case3.wgsl"), copyrightNoComments, 0666))
 
 				// Case 4: Copyright and other comments
 				copyrightAndComments := []byte("// Copyright 2020 The Dawn & Tint Authors\n//\n// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n\n// This is a comment\nfn main() {}")
-				require.NoError(t, fs.WriteFile("/in/case4.wgsl", copyrightAndComments, 0666))
+				require.NoError(t, fs.WriteFile(filepath.Join(inDir, "case4.wgsl"), copyrightAndComments, 0666))
 			},
 			wantErr: false,
 			verify: func(t *testing.T, fs oswrapper.FSTestOSWrapper) {
 				// For all confirm old _no _comments files are not produced
 
 				// Case 1 validation: Copied as-is
-				content1, err := fs.ReadFile("/out/case1.wgsl")
+				content1, err := fs.ReadFile(filepath.Join(outDir, "case1.wgsl"))
 				require.NoError(t, err)
 				require.Equal(t, "fn main() {}", string(content1))
-				_, err = fs.Stat("/out/case1_no_comments.wgsl")
+				_, err = fs.Stat(filepath.Join(outDir, "case1_no_comments.wgsl"))
 				require.Error(t, err)
 
 				// Case 2 validation: Copied as-is
-				content2, err := fs.ReadFile("/out/case2.wgsl")
+				content2, err := fs.ReadFile(filepath.Join(outDir, "case2.wgsl"))
 				require.NoError(t, err)
 				require.Equal(t, "// This is a comment\nfn main() {}", string(content2))
-				_, err = fs.Stat("/out/case2_no_comments.wgsl")
+				_, err = fs.Stat(filepath.Join(outDir, "case2_no_comments.wgsl"))
 				require.Error(t, err)
 
 				// Case 3 validation: Copied with copyright block removed
-				content3, err := fs.ReadFile("/out/case3.wgsl")
+				content3, err := fs.ReadFile(filepath.Join(outDir, "case3.wgsl"))
 				require.NoError(t, err)
 				require.Equal(t, "fn main() {}", string(content3))
-				_, err = fs.Stat("/out/case3_no_comments.wgsl")
+				_, err = fs.Stat(filepath.Join(outDir, "case3_no_comments.wgsl"))
 				require.Error(t, err)
 
 				// Case 4 validation: Copied with copyright block removed, but other comments retained
-				content4, err := fs.ReadFile("/out/case4.wgsl")
+				content4, err := fs.ReadFile(filepath.Join(outDir, "case4.wgsl"))
 				require.NoError(t, err)
 				require.Equal(t, "// This is a comment\nfn main() {}", string(content4))
-				_, err = fs.Stat("/out/case4_no_comments.wgsl")
+				_, err = fs.Stat(filepath.Join(outDir, "case4_no_comments.wgsl"))
 				require.Error(t, err)
 			},
 		},

@@ -597,7 +597,7 @@ func TestGeneratorInclude(t *testing.T) {
 		{
 			name:        "MissingFile",
 			includePath: "missing.tmpl",
-			expectError: "open templates/missing.tmpl",
+			expectError: "open " + filepath.Join("templates", "missing.tmpl"),
 		},
 		{
 			name:        "ParseError",

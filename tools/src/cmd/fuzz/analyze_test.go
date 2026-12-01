@@ -31,6 +31,7 @@ import (
 	"testing"
 
 	"dawn.googlesource.com/dawn/tools/src/execwrapper"
+	"dawn.googlesource.com/dawn/tools/src/fileutils"
 	"dawn.googlesource.com/dawn/tools/src/oswrapper"
 	"github.com/stretchr/testify/require"
 )
@@ -166,7 +167,7 @@ func TestMergeProfrawFiles_MissingTools(t *testing.T) {
 func TestMergeProfrawFiles_Success(t *testing.T) {
 	fs := oswrapper.CreateFSTestOSWrapper()
 	_ = fs.MkdirAll("/experiment/bin", 0755)
-	_ = fs.WriteFile("/experiment/bin/llvm-profdata", []byte("mock-profdata"), 0755)
+	_ = fs.WriteFile("/experiment/bin/llvm-profdata"+fileutils.ExeExt, []byte("mock-profdata"), 0755)
 
 	ew := execwrapper.NewTestExecWrapperForSuccess([]byte("merged output"), nil)
 
@@ -200,7 +201,7 @@ func TestGenerateLcovReport_MissingTools(t *testing.T) {
 func TestGenerateLcovReport_Success(t *testing.T) {
 	fs := oswrapper.CreateFSTestOSWrapper()
 	_ = fs.MkdirAll("/experiment/bin", 0755)
-	_ = fs.WriteFile("/experiment/bin/llvm-cov", []byte("mock-cov"), 0755)
+	_ = fs.WriteFile("/experiment/bin/llvm-cov"+fileutils.ExeExt, []byte("mock-cov"), 0755)
 
 	ew := execwrapper.NewTestExecWrapperForSuccess([]byte("report generated"), nil)
 

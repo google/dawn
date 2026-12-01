@@ -28,6 +28,7 @@
 package common
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -112,7 +113,7 @@ func TestDefaultPaths_PathExists(t *testing.T) {
 			expectationsPath := testCase.f(wrapper)
 			require.NotEqual(t, "", expectationsPath)
 			require.True(t, strings.HasPrefix(expectationsPath, fileutils.DawnRoot(wrapper)))
-			require.True(t, strings.HasSuffix(expectationsPath, testCase.expectedSuffix))
+			require.True(t, strings.HasSuffix(expectationsPath, filepath.FromSlash(testCase.expectedSuffix)))
 		})
 	}
 }
@@ -131,6 +132,6 @@ func TestDefaultExpectationsPaths_PathExists(t *testing.T) {
 	require.Len(t, expectationsPaths, 2)
 	require.True(t, strings.HasPrefix(expectationsPaths[0], fileutils.DawnRoot(wrapper)))
 	require.True(t, strings.HasPrefix(expectationsPaths[1], fileutils.DawnRoot(wrapper)))
-	require.True(t, strings.HasSuffix(expectationsPaths[0], RelativeExpectationsPath))
-	require.True(t, strings.HasSuffix(expectationsPaths[1], RelativeCompatExpectationsPath))
+	require.True(t, strings.HasSuffix(expectationsPaths[0], filepath.FromSlash(RelativeExpectationsPath)))
+	require.True(t, strings.HasSuffix(expectationsPaths[1], filepath.FromSlash(RelativeCompatExpectationsPath)))
 }

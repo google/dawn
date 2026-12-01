@@ -471,7 +471,7 @@ func TestFSTestOSWrapper_Walk_MatchesReal(t *testing.T) {
 				if err != nil {
 					return err
 				}
-				relPath := strings.TrimPrefix(path, "/")
+				relPath := strings.TrimPrefix(filepath.ToSlash(path), "/")
 				testPaths = append(testPaths, relPath)
 				if tc.walkBehavior != nil {
 					return tc.walkBehavior(relPath, info)

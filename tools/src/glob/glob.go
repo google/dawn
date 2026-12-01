@@ -54,7 +54,7 @@ func Glob(str string, fsReader oswrapper.FilesystemReader) ([]string, error) {
 		case filepath.Separator:
 			root, glob = abs[:i+1], abs[i+1:]
 		case '*', '?':
-			test, err := match.New(glob)
+			test, err := match.New(filepath.ToSlash(glob))
 			if err != nil {
 				return nil, err
 			}

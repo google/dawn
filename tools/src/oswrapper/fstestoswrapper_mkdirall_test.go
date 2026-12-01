@@ -29,6 +29,7 @@ package oswrapper_test
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"dawn.googlesource.com/dawn/tools/src/oswrapper"
@@ -45,6 +46,10 @@ import (
 
 func TestFSTestOSWrapper_MkdirAll(t *testing.T) {
 	root := getTestRoot()
+	existingFileError := os.ErrExist
+	if runtime.GOOS == "windows" {
+		existingFileError = os.ErrNotExist
+	}
 	tests := []struct {
 		name         string
 		setup        unittestSetup
@@ -134,7 +139,7 @@ func TestFSTestOSWrapper_MkdirAll(t *testing.T) {
 				initialDirs:  []string{filepath.Join(root, "a")},
 			},
 			expectedError: expectedError{
-				wantErrIs: os.ErrExist,
+				wantErrIs: existingFileError,
 			},
 		},
 		{

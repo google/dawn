@@ -29,6 +29,7 @@ package oswrapper_test
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -308,8 +309,12 @@ func TestFSTestOSWrapper_MkdirTemp_MatchesReal(t *testing.T) {
 				require.True(t, realInfo.IsDir(), "real entry should be a directory")
 				require.True(t, testInfo.IsDir(), "test entry should be a directory")
 
-				// Check permissions are correct. os.MkdirTemp creates directories with mode 0700.
-				require.Equal(t, os.FileMode(0700), realInfo.Mode().Perm(), "real directory permissions mismatch")
+				// Windows reports 0777 for directories; the mock retains the requested POSIX mode.
+				realMode := os.FileMode(0700)
+				if runtime.GOOS == "windows" {
+					realMode = 0777
+				}
+				require.Equal(t, realMode, realInfo.Mode().Perm(), "real directory permissions mismatch")
 				require.Equal(t, os.FileMode(0700), testInfo.Mode().Perm(), "test directory permissions mismatch")
 			}
 		})

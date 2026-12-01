@@ -143,10 +143,32 @@ func (s matchesRealSetup) setup(t *testing.T) (string, oswrapper.OSWrapper, oswr
 	for _, path := range s.initialDirs {
 		require.NoError(t, os.MkdirAll(filepath.Join(realRoot, path), 0755))
 	}
+	symlinks := make(map[string]string, len(s.initialSymlinks))
 	for linkPath, targetPath := range s.initialSymlinks {
+		symlinks[filepath.Clean(linkPath)] = targetPath
+	}
+	created := make(map[string]bool, len(symlinks))
+	var createSymlink func(string)
+	createSymlink = func(linkPath string) {
+		if created[linkPath] {
+			return
+		}
+		created[linkPath] = true
+		targetPath := symlinks[linkPath]
+		targetKey := filepath.Clean(targetPath)
+		if !filepath.IsAbs(targetPath) {
+			targetKey = filepath.Join(filepath.Dir(linkPath), targetPath)
+		}
+		// Windows infers the link type from its target, so create target links first.
+		if _, exists := symlinks[targetKey]; exists {
+			createSymlink(targetKey)
+		}
 		realPath := filepath.Join(realRoot, linkPath)
 		require.NoError(t, os.MkdirAll(filepath.Dir(realPath), 0755))
 		require.NoError(t, os.Symlink(targetPath, realPath))
+	}
+	for linkPath := range symlinks {
+		createSymlink(linkPath)
 	}
 
 	return realRoot, realFS, testFS

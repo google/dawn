@@ -29,7 +29,7 @@ package roll
 
 import (
 	"context"
-	"fmt"
+	"path/filepath"
 	"testing"
 
 	"dawn.googlesource.com/dawn/tools/src/buildbucket"
@@ -205,35 +205,39 @@ Change-Id: I4aa059c6c183e622975b74dbdfdfe0b12341ae15
 
 func TestRoller_GenResourceFilesList_NonExistentDirectory(t *testing.T) {
 	wrapper := oswrapper.CreateFSTestOSWrapper()
+	ctsDir, err := filepath.Abs("/non_existent")
+	require.NoError(t, err)
 	r := roller{
-		ctsDir: "/non_existent",
+		ctsDir: ctsDir,
 	}
 
-	_, err := r.genResourceFilesList(context.Background(), wrapper)
+	_, err = r.genResourceFilesList(context.Background(), wrapper)
 	// TODO(crbug.com/436025865): Add a leading / when FSTestOSWrapper properly
 	// reports absolute paths in errors.
-	require.ErrorContains(t, err, "open non_existent/src/resources: file does not exist")
+	require.ErrorContains(t, err, "open "+wrapper.CleanPath(filepath.Join(ctsDir, "src", "resources"))+": file does not exist")
 }
 
 func TestRoller_GenResourceFilesList_Success(t *testing.T) {
 	wrapper := oswrapper.CreateFSTestOSWrapper()
-	err := wrapper.MkdirAll("/root/src/resources/subdir_1", 0o700)
+	ctsDir, err := filepath.Abs("/root")
+	require.NoError(t, err)
+	err = wrapper.MkdirAll(filepath.Join(ctsDir, "src", "resources", "subdir_1"), 0o700)
 	require.NoErrorf(t, err, "Error creating directory: %v", err)
-	err = wrapper.MkdirAll("/root/src/resources/subdir_2", 0o700)
+	err = wrapper.MkdirAll(filepath.Join(ctsDir, "src", "resources", "subdir_2"), 0o700)
 	require.NoErrorf(t, err, "Error creating cirectory: %v", err)
 
-	f, err := wrapper.Create("/root/src/resources/subdir_1/file_1.txt")
+	f, err := wrapper.Create(filepath.Join(ctsDir, "src", "resources", "subdir_1", "file_1.txt"))
 	require.NoErrorf(t, err, "Error creating file: %v", err)
 	defer f.Close()
-	f, err = wrapper.Create("/root/src/resources/subdir_1/file_2.txt")
+	f, err = wrapper.Create(filepath.Join(ctsDir, "src", "resources", "subdir_1", "file_2.txt"))
 	require.NoErrorf(t, err, "Error creating file: %v", err)
 	defer f.Close()
-	f, err = wrapper.Create("/root/src/resources/subdir_2/file_1.txt")
+	f, err = wrapper.Create(filepath.Join(ctsDir, "src", "resources", "subdir_2", "file_1.txt"))
 	require.NoErrorf(t, err, "Error creating file: %v", err)
 	defer f.Close()
 
 	r := roller{
-		ctsDir: "/root",
+		ctsDir: ctsDir,
 	}
 	fileList, err := r.genResourceFilesList(context.Background(), wrapper)
 	require.NoErrorf(t, err, "Error generating resource file list: %v", err)
@@ -246,40 +250,45 @@ subdir_2/file_1.txt
 
 func TestRoller_GenWebTestSources_NonExistentDirectory(t *testing.T) {
 	wrapper := oswrapper.CreateFSTestOSWrapper()
+	ctsDir, err := filepath.Abs("/non_existent")
+	require.NoError(t, err)
 	r := roller{
-		ctsDir: "/non_existent",
+		ctsDir: ctsDir,
 	}
 
-	_, err := r.genWebTestSources(context.Background(), wrapper)
+	_, err = r.genWebTestSources(context.Background(), wrapper)
 	// TODO(crbug.com/436025865): Add a leading / when FSTestOSWrapper properly
 	// reports absolute paths in errors.
-	require.ErrorContains(t, err, "open non_existent/src/webgpu: file does not exist")
+	require.ErrorContains(t, err, "open "+wrapper.CleanPath(filepath.Join(ctsDir, "src", "webgpu"))+": file does not exist")
 }
 
-func _setupGenWebTestSourcesFilesystem(wrapper oswrapper.FSTestOSWrapper, htmlContent string, t *testing.T) {
+func _setupGenWebTestSourcesFilesystem(wrapper oswrapper.FSTestOSWrapper, htmlContent string, t *testing.T) string {
+	ctsDir, err := filepath.Abs("/root")
+	require.NoError(t, err)
 	directories := []string{"subdir_1", "subdir_2"}
 	files := []string{"file_1.html", "file_2.txt", "file_3.html"}
 	for _, directory := range directories {
-		directory_path := fmt.Sprintf("/root/src/webgpu/%s", directory)
+		directory_path := filepath.Join(ctsDir, "src", "webgpu", directory)
 		err := wrapper.MkdirAll(directory_path, 0o700)
 		require.NoErrorf(t, err, "Error creating directory: %v", err)
 		for _, filename := range files {
-			f, err := wrapper.Create(fmt.Sprintf("%s/%s", directory_path, filename))
+			f, err := wrapper.Create(filepath.Join(directory_path, filename))
 			require.NoErrorf(t, err, "Error creating file: %v", err)
 			defer f.Close()
 			_, err = f.Write([]byte(htmlContent))
 			require.NoErrorf(t, err, "Error writing to file: %v", err)
 		}
 	}
+	return ctsDir
 }
 
 func TestRoller_GenWebTestSources_MissingHtmlContent(t *testing.T) {
 	htmlContent := ""
 	wrapper := oswrapper.CreateFSTestOSWrapper()
-	_setupGenWebTestSourcesFilesystem(wrapper, htmlContent, t)
+	ctsDir := _setupGenWebTestSourcesFilesystem(wrapper, htmlContent, t)
 
 	r := roller{
-		ctsDir: "/root",
+		ctsDir: ctsDir,
 	}
 	_, err := r.genWebTestSources(context.Background(), wrapper)
 	require.ErrorContains(t, err, "Unable to find starting HTML tag")
@@ -291,10 +300,10 @@ func TestRoller_GenWebTestSources_Success(t *testing.T) {
 </html>`
 
 	wrapper := oswrapper.CreateFSTestOSWrapper()
-	_setupGenWebTestSourcesFilesystem(wrapper, htmlContent, t)
+	ctsDir := _setupGenWebTestSourcesFilesystem(wrapper, htmlContent, t)
 
 	r := roller{
-		ctsDir: "/root",
+		ctsDir: ctsDir,
 	}
 	fileMap, err := r.genWebTestSources(context.Background(), wrapper)
 	require.NoErrorf(t, err, "Error generating web test sources: %v", err)
@@ -304,10 +313,10 @@ func TestRoller_GenWebTestSources_Success(t *testing.T) {
   <base ref="/gen/third_party/dawn/webgpu-cts/src/webgpu" />
 </html>`
 	expectedMapContent := map[string]string{
-		"webgpu-cts/webtests/subdir_1/file_1.html": expectedHtmlContent,
-		"webgpu-cts/webtests/subdir_1/file_3.html": expectedHtmlContent,
-		"webgpu-cts/webtests/subdir_2/file_1.html": expectedHtmlContent,
-		"webgpu-cts/webtests/subdir_2/file_3.html": expectedHtmlContent,
+		filepath.FromSlash("webgpu-cts/webtests/subdir_1/file_1.html"): expectedHtmlContent,
+		filepath.FromSlash("webgpu-cts/webtests/subdir_1/file_3.html"): expectedHtmlContent,
+		filepath.FromSlash("webgpu-cts/webtests/subdir_2/file_1.html"): expectedHtmlContent,
+		filepath.FromSlash("webgpu-cts/webtests/subdir_2/file_3.html"): expectedHtmlContent,
 	}
 	require.Equal(t, expectedMapContent, fileMap)
 }

@@ -36,6 +36,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -89,9 +90,14 @@ func CreateFSTestOSWrapper() FSTestOSWrapper {
 func CreateFSTestOSWrapperWithRealEnv() FSTestOSWrapper {
 	envMap := make(map[string]string)
 	for _, e := range os.Environ() {
-		pair := strings.SplitN(e, "=", 2)
-		if len(pair) == 2 {
-			envMap[pair[0]] = pair[1]
+		start := 0
+		// Windows uses names such as "=C:" for per-drive working directories.
+		if runtime.GOOS == "windows" && strings.HasPrefix(e, "=") {
+			start = 1
+		}
+		if separator := strings.IndexByte(e[start:], '='); separator >= 0 {
+			separator += start
+			envMap[e[:separator]] = e[separator+1:]
 		}
 	}
 
@@ -131,6 +137,14 @@ func (p FSTestEnvironProvider) EnvMap() map[string]string {
 
 // Setenv sets an environment variable in the test provider.
 func (p FSTestEnvironProvider) Setenv(key, value string) {
+	if runtime.GOOS == "windows" {
+		for existing := range p.env {
+			if strings.EqualFold(existing, key) {
+				p.env[existing] = value
+				return
+			}
+		}
+	}
 	p.env[key] = value
 }
 
@@ -143,6 +157,13 @@ func (p FSTestEnvironProvider) Environ() []string {
 }
 
 func (p FSTestEnvironProvider) Getenv(key string) string {
+	if runtime.GOOS == "windows" {
+		for existing, value := range p.env {
+			if strings.EqualFold(existing, key) {
+				return value
+			}
+		}
+	}
 	// os.Getenv returns "" for a missing key, which is the same as a map lookup.
 	return p.env[key]
 }
@@ -171,6 +192,17 @@ func (p FSTestEnvironProvider) UserHomeDir() (string, error) {
 // It holds the map that represents the filesystem.
 type FSTestFilesystemReaderWriter struct {
 	FS map[string]*fstest.MapFile
+}
+
+func isTestFSRoot(p string) bool {
+	return p == "." || (runtime.GOOS == "windows" && len(p) == 2 && filepath.VolumeName(p) == p)
+}
+
+func notADirectoryError() error {
+	if runtime.GOOS == "windows" {
+		return fmt.Errorf("not a directory: %w", os.ErrNotExist)
+	}
+	return fmt.Errorf("not a directory")
 }
 
 // CleanPath converts an OS dependent path into a fs.FS compatible path that can be used as a key
@@ -210,6 +242,15 @@ type legacyBehaviorFS struct {
 
 // Open overrides MapFS.Open to prevent symlink resolution for entries in mapFS.
 func (f legacyBehaviorFS) Open(name string) (fs.File, error) {
+	if name != "." && isTestFSRoot(name) {
+		// Drive roots exist even when the virtual filesystem has no files on that drive.
+		view := make(fstest.MapFS, len(f.mapFS)+1)
+		for key, file := range f.mapFS {
+			view[key] = file
+		}
+		view[name] = &fstest.MapFile{Mode: fs.ModeDir | 0755}
+		return view.Open(name)
+	}
 	file := f.mapFS[name]
 	if file != nil && file.Mode&fs.ModeSymlink != 0 {
 		return noFollowFile{name: name, file: file}, nil
@@ -324,7 +365,7 @@ type mapFileInfo struct {
 
 // Name returns the base name of the file.
 func (i *mapFileInfo) Name() string {
-	return filepath.Base(i.path)
+	return path.Base(i.path)
 }
 
 // Size returns the length of the file's data in bytes.
@@ -371,11 +412,11 @@ func (w FSTestFilesystemReaderWriter) Open(name string) (File, error) {
 }
 
 func (w FSTestFilesystemReaderWriter) OpenFile(name string, flag int, perm os.FileMode) (File, error) {
-	path := w.CleanPath(name)
+	p := w.CleanPath(name)
 
 	// If O_EXCL is set and the path exists (even as a symlink), fail.
 	// Check the original path in the map directly.
-	if _, exists := w.FS[path]; exists {
+	if _, exists := w.FS[p]; exists {
 		if flag&os.O_CREATE != 0 && flag&os.O_EXCL != 0 {
 			return nil, &os.PathError{Op: "open", Path: name, Err: os.ErrExist}
 		}
@@ -384,7 +425,7 @@ func (w FSTestFilesystemReaderWriter) OpenFile(name string, flag int, perm os.Fi
 	// Resolve the path to handle symlinks.
 	// If the file doesn't exist, resolvePath will return the path where it *should* be
 	// (resolving parent symlinks).
-	resolvedPath, err := w.resolvePath(path)
+	resolvedPath, err := w.resolvePath(p)
 	if err != nil {
 		// If resolvePath fails, it might be because of a loop or other error.
 		// However, if creating a file, it might be okay if the final component doesn't exist.
@@ -397,24 +438,24 @@ func (w FSTestFilesystemReaderWriter) OpenFile(name string, flag int, perm os.Fi
 	mapFile, exists := w.FS[resolvedPath]
 
 	// Check if a parent component of the path is a file.
-	dir := filepath.Dir(resolvedPath)
-	if dir != "." && dir != "" {
+	dir := path.Dir(resolvedPath)
+	if !isTestFSRoot(dir) && dir != "" {
 		parentInfo, parentExists := w.FS[dir]
 		if parentExists && !parentInfo.Mode.IsDir() {
-			return nil, &os.PathError{Op: "open", Path: name, Err: fmt.Errorf("not a directory")}
+			return nil, &os.PathError{Op: "open", Path: name, Err: notADirectoryError()}
 		}
 	}
 
 	if flag&os.O_CREATE != 0 {
 		if !exists {
-			parent := filepath.Dir(resolvedPath)
-			if parent != "." && parent != "" {
+			parent := path.Dir(resolvedPath)
+			if !isTestFSRoot(parent) && parent != "" {
 				parentInfo, parentExists := w.FS[parent]
 				if !parentExists {
 					return nil, &os.PathError{Op: "open", Path: name, Err: os.ErrNotExist}
 				}
 				if !parentInfo.Mode.IsDir() {
-					return nil, &os.PathError{Op: "open", Path: name, Err: fmt.Errorf("not a directory")}
+					return nil, &os.PathError{Op: "open", Path: name, Err: notADirectoryError()}
 				}
 			}
 			newFile := &fstest.MapFile{Data: []byte{}, Mode: perm, ModTime: time.Now()}
@@ -474,7 +515,7 @@ func (w FSTestFilesystemReaderWriter) ReadFile(name string) ([]byte, error) {
 	}
 
 	// If the path is the root, it's always a directory.
-	if resolvedPath == "." {
+	if isTestFSRoot(resolvedPath) {
 		return nil, &os.PathError{Op: "read", Path: name, Err: fmt.Errorf("is a directory")}
 	}
 
@@ -502,7 +543,7 @@ func (w FSTestFilesystemReaderWriter) ReadDir(dir string) ([]os.DirEntry, error)
 	}
 
 	if mapFile, exists := w.FS[resolvedPath]; exists && !mapFile.Mode.IsDir() {
-		return nil, &os.PathError{Op: "readdir", Path: dir, Err: fmt.Errorf("not a directory")}
+		return nil, &os.PathError{Op: "readdir", Path: dir, Err: notADirectoryError()}
 	}
 	return fs.ReadDir(w.fs(), resolvedPath)
 }
@@ -540,6 +581,9 @@ func (w FSTestFilesystemReaderWriter) Walk(root string, fn filepath.WalkFunc) er
 
 	resolvedParent, err := w.resolvePath(parent)
 	if err != nil {
+		if runtime.GOOS == "windows" && errors.Is(err, syscall.ELOOP) {
+			err = fmt.Errorf("%w: %w", os.ErrNotExist, err)
+		}
 		return fn(root, nil, err)
 	}
 
@@ -553,13 +597,13 @@ func (w FSTestFilesystemReaderWriter) Walk(root string, fn filepath.WalkFunc) er
 		// fsRoot is where the walk started in the internal FS.
 		// pathStr is the current path in the internal FS.
 
-		rel, errRel := filepath.Rel(fsRoot, pathStr)
-		if errRel != nil {
-			return fn(pathStr, nil, fmt.Errorf("internal error creating relative path: %w", errRel))
+		rel := strings.TrimPrefix(pathStr, fsRoot+"/")
+		if fsRoot == "." {
+			rel = pathStr
 		}
 
 		var fullPath string
-		if rel == "." {
+		if pathStr == fsRoot {
 			fullPath = root
 		} else {
 			fullPath = filepath.Join(root, rel)
@@ -586,7 +630,7 @@ func (w FSTestFilesystemReaderWriter) Create(name string) (File, error) {
 func (w FSTestFilesystemReaderWriter) Mkdir(dir string, perm os.FileMode) error {
 	p := w.CleanPath(dir)
 
-	if p == "." {
+	if isTestFSRoot(p) {
 		// The root directory always exists in a fs.FS.
 		// os.Mkdir returns EEXIST in this case.
 		return &os.PathError{Op: "mkdir", Path: dir, Err: os.ErrExist}
@@ -605,14 +649,14 @@ func (w FSTestFilesystemReaderWriter) Mkdir(dir string, perm os.FileMode) error 
 		return &os.PathError{Op: "mkdir", Path: dir, Err: os.ErrExist}
 	}
 
-	parent := filepath.Dir(resolvedPath)
-	if parent != "." && parent != "" {
+	parent := path.Dir(resolvedPath)
+	if !isTestFSRoot(parent) && parent != "" {
 		parentInfo, parentExists := w.FS[parent]
 		if !parentExists {
 			return &os.PathError{Op: "mkdir", Path: dir, Err: os.ErrNotExist}
 		}
 		if !parentInfo.Mode.IsDir() {
-			return &os.PathError{Op: "mkdir", Path: dir, Err: fmt.Errorf("not a directory")}
+			return &os.PathError{Op: "mkdir", Path: dir, Err: notADirectoryError()}
 		}
 	}
 	w.FS[resolvedPath] = &fstest.MapFile{Mode: os.ModeDir | perm, ModTime: time.Now()}
@@ -631,6 +675,9 @@ func (w FSTestFilesystemReaderWriter) MkdirAll(dir string, perm os.FileMode) err
 			// p already exists and is a directory, so return success
 			return nil
 		}
+		if runtime.GOOS == "windows" && statErr == nil {
+			return &os.PathError{Op: "mkdir", Path: dir, Err: notADirectoryError()}
+		}
 		// p already exists and is not a directory, so propagate the error
 		return err
 	}
@@ -642,7 +689,7 @@ func (w FSTestFilesystemReaderWriter) MkdirAll(dir string, perm os.FileMode) err
 
 	// At this point, it is known the problem was the parent didn't exist, so need to recursively create it.
 	p := w.CleanPath(dir)
-	parent := filepath.Dir(p)
+	parent := path.Dir(p)
 	if parent == "." || parent == p {
 		// The parent is the root of the filesystem, so Mkdir should have succeeded, so propagating the error.
 		return err
@@ -682,8 +729,8 @@ func (w FSTestFilesystemReaderWriter) MkdirTemp(dir, pattern string) (string, er
 func (w FSTestFilesystemReaderWriter) Remove(name string) error {
 	p := w.CleanPath(name)
 
-	parent := filepath.Dir(p)
-	base := filepath.Base(p)
+	parent := path.Dir(p)
+	base := path.Base(p)
 
 	resolvedParent := parent
 	if parent != "." {
@@ -716,11 +763,11 @@ func (w FSTestFilesystemReaderWriter) Remove(name string) error {
 	return nil
 }
 
-func (w FSTestFilesystemReaderWriter) RemoveAll(path string) error {
-	p := w.CleanPath(path)
+func (w FSTestFilesystemReaderWriter) RemoveAll(name string) error {
+	p := w.CleanPath(name)
 
-	parent := filepath.Dir(p)
-	base := filepath.Base(p)
+	parent := path.Dir(p)
+	base := path.Base(p)
 
 	resolvedParent := parent
 	if parent != "." {
@@ -731,13 +778,16 @@ func (w FSTestFilesystemReaderWriter) RemoveAll(path string) error {
 			if os.IsNotExist(err) {
 				return nil
 			}
-			return &os.PathError{Op: "removeall", Path: path, Err: err}
+			return &os.PathError{Op: "removeall", Path: name, Err: err}
 		}
 		// If the resolved parent exists but is not a directory, this should return an error.
 		// However, resolvePath resolves symlinks, so if it returns successfully,
 		// the resolved path exists. Thus, a directory check is required.
 		if info, exists := w.FS[resolvedParent]; exists && !info.Mode.IsDir() {
-			return &os.PathError{Op: "removeall", Path: path, Err: fmt.Errorf("not a directory")}
+			if runtime.GOOS == "windows" {
+				return nil
+			}
+			return &os.PathError{Op: "removeall", Path: name, Err: fmt.Errorf("not a directory")}
 		}
 	}
 
@@ -772,7 +822,7 @@ func (w FSTestFilesystemReaderWriter) Symlink(oldname, newname string) error {
 	base := path.Base(p)
 
 	resolvedParent := parent
-	if parent != "." && parent != "" {
+	if !isTestFSRoot(parent) && parent != "" {
 		var err error
 		resolvedParent, err = w.resolvePath(parent)
 		if err != nil {
@@ -784,7 +834,7 @@ func (w FSTestFilesystemReaderWriter) Symlink(oldname, newname string) error {
 			return &os.PathError{Op: "symlink", Path: newname, Err: os.ErrNotExist}
 		}
 		if !parentInfo.Mode.IsDir() {
-			return &os.PathError{Op: "symlink", Path: newname, Err: fmt.Errorf("not a directory")}
+			return &os.PathError{Op: "symlink", Path: newname, Err: notADirectoryError()}
 		}
 	}
 
@@ -802,9 +852,9 @@ func (w FSTestFilesystemReaderWriter) Symlink(oldname, newname string) error {
 	// For symlinks, the Data field holds the target path.
 	// Do NOT clean oldname (the target), as it might be a relative path intended
 	// to be resolved relative to the link's location, or an absolute path.
-	// Store it exactly as provided.
+	// Windows normalizes separators in symlink targets without cleaning relative components.
 	w.FS[targetPath] = &fstest.MapFile{
-		Data:    []byte(oldname),
+		Data:    []byte(filepath.FromSlash(oldname)),
 		Mode:    fs.ModeSymlink | 0777,
 		ModTime: time.Now(),
 	}
@@ -826,14 +876,14 @@ func (w FSTestFilesystemReaderWriter) WriteFile(name string, data []byte, perm o
 		// If the file exists, preserve the mode.
 		perm = info.Mode
 	} else {
-		dir := filepath.Dir(resolvedPath)
-		if dir != "." && dir != "" {
+		dir := path.Dir(resolvedPath)
+		if !isTestFSRoot(dir) && dir != "" {
 			parentInfo, parentExists := w.FS[dir]
 			if !parentExists {
 				return &os.PathError{Op: "open", Path: name, Err: os.ErrNotExist}
 			}
 			if !parentInfo.Mode.IsDir() {
-				return &os.PathError{Op: "open", Path: name, Err: fmt.Errorf("not a directory")}
+				return &os.PathError{Op: "open", Path: name, Err: notADirectoryError()}
 			}
 		}
 	}
