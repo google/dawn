@@ -39,11 +39,12 @@ namespace dawn::native {
 
 namespace {
 
-// Intel GPUs store a buffer<->texture copy's bytes per row and texels per row in two separate
-// hardware register fields: bytes per row is 18 bits and texels per row is 14 bits. The two must
-// be checked independently: bytesPerRow == texelsPerRow * bytesPerBlock, so a format with a small
-// bytesPerBlock (e.g. R8Unorm, 1 byte/texel) can push texelsPerRow past 2^14 while bytesPerRow is
-// still nowhere near 2^18. See crbug.com/481934465.
+// Intel GPUs encode a buffer<->texture copy's bytes per row and texels per row as (value - 1) in
+// 18-bit and 14-bit hardware register fields, so up to 2^18 bytes (256 KiB) and 2^14 (16384)
+// texels inclusive fit without wrapping. The two must be checked independently:
+// bytesPerRow == texelsPerRow * bytesPerBlock, so a format with a small bytesPerBlock (e.g.
+// R8Unorm, 1 byte/texel) can push texelsPerRow past 2^14 while bytesPerRow is still nowhere near
+// 2^18. See crbug.com/481934465.
 // These thresholds also cover the larger row pitch overflow / wrap-around limits on ARM Mali
 // (2^28 bytes, crbug.com/569161611), ImgTec PowerVR (2^28 bytes, crbug.com/529867799),
 // Qualcomm Adreno (2^28 bytes, crbug.com/380487895), and NVIDIA (2^31 bytes, crbug.com/583083283).
@@ -88,9 +89,9 @@ bool NeedsBufferTextureCopySplitForOversizedRow(const BufferCopy& bufferCopy,
                                                 const BlockExtent3D& copySize,
                                                 const TypedTexelBlockInfo& blockInfo) {
     const uint64_t bytesPerRow = blockInfo.ToBytes(bufferCopy.blocksPerRow);
-    const bool exceedsMaxBytesPerRow = bytesPerRow >= kMaxBytesPerRow;
+    const bool exceedsMaxBytesPerRow = bytesPerRow > kMaxBytesPerRow;
     const bool exceedsMaxTexelsPerRow =
-        static_cast<uint64_t>(blockInfo.ToTexelWidth(bufferCopy.blocksPerRow)) >= kMaxTexelsPerRow;
+        static_cast<uint64_t>(blockInfo.ToTexelWidth(bufferCopy.blocksPerRow)) > kMaxTexelsPerRow;
     const bool exceedsMaxBytesPerImage =
         copySize.depthOrArrayLayers > BlockCount{1u} &&
         blockInfo.ToBytes(bufferCopy.blocksPerRow * bufferCopy.rowsPerImage) >= kMaxBytesPerImage;

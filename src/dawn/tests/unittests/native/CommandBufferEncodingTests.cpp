@@ -464,9 +464,9 @@ TEST_F(CommandBufferEncodingTests, DanglingDestroyedBufferPointerT2B) {
 }
 
 // Verify that multi-slice CopyBufferToTexture and CopyTextureToBuffer with oversized bytesPerRow
-// (>= 256 KiB) are split into per-slice, per-row copy commands with 64-bit buffer offsets.
+// (> 256 KiB) are split into per-slice, per-row copy commands with 64-bit buffer offsets.
 TEST_F(CommandBufferEncodingTests, OversizedBytesPerRowSplitsCopyCommands) {
-    constexpr uint32_t kBytesPerRow = 1u << 18;  // 256 KiB
+    constexpr uint32_t kBytesPerRow = (1u << 18) + 256;  // > 256 KiB
     constexpr uint32_t kRowsPerImage = 3;
     constexpr uint64_t kBytesPerImage = uint64_t{kBytesPerRow} * kRowsPerImage;
     constexpr wgpu::Extent3D kCopySize = {2, 2, 2};
@@ -542,20 +542,20 @@ TEST(BufferTextureCopyOversizedRowTests, NeedsSplit) {
         return copy;
     };
 
-    // bytesPerRow threshold (256 KiB == 16384 RGBA32 blocks, or 8192 32-byte blocks where
-    // texelsPerRow == 8192 < 16384).
+    // bytesPerRow threshold (> 256 KiB == 16384 RGBA32 blocks, or 8192 32-byte blocks where
+    // texelsPerRow == 8192 <= 16384).
     EXPECT_FALSE(
-        NeedsBufferTextureCopySplitForOversizedRow(MakeCopy(16383, 2), kSingleSlice, kRGBA32));
-    EXPECT_TRUE(
         NeedsBufferTextureCopySplitForOversizedRow(MakeCopy(16384, 2), kSingleSlice, kRGBA32));
-    EXPECT_FALSE(
-        NeedsBufferTextureCopySplitForOversizedRow(MakeCopy(8191, 2), kSingleSlice, kBlock32B));
     EXPECT_TRUE(
+        NeedsBufferTextureCopySplitForOversizedRow(MakeCopy(16385, 2), kSingleSlice, kRGBA32));
+    EXPECT_FALSE(
         NeedsBufferTextureCopySplitForOversizedRow(MakeCopy(8192, 2), kSingleSlice, kBlock32B));
+    EXPECT_TRUE(
+        NeedsBufferTextureCopySplitForOversizedRow(MakeCopy(8193, 2), kSingleSlice, kBlock32B));
 
-    // texelsPerRow threshold (16384 R8 blocks, even though bytesPerRow == 16 KiB < 256 KiB).
-    EXPECT_FALSE(NeedsBufferTextureCopySplitForOversizedRow(MakeCopy(16383, 2), kSingleSlice, kR8));
-    EXPECT_TRUE(NeedsBufferTextureCopySplitForOversizedRow(MakeCopy(16384, 2), kSingleSlice, kR8));
+    // texelsPerRow threshold (> 16384 R8 blocks, even though bytesPerRow == 16 KiB <= 256 KiB).
+    EXPECT_FALSE(NeedsBufferTextureCopySplitForOversizedRow(MakeCopy(16384, 2), kSingleSlice, kR8));
+    EXPECT_TRUE(NeedsBufferTextureCopySplitForOversizedRow(MakeCopy(16385, 2), kSingleSlice, kR8));
 
     // bytesPerImage threshold (256 MiB == 64 RGBA8 blocks/row * 2^20 rows/image) applies only to
     // multi-slice copies, and handles max `uint32_t` layout strides without `uint64_t` overflow.
@@ -586,23 +586,23 @@ TEST(BufferTextureCopyOversizedRowTests, NeedsSplitLayout) {
         return layout;
     };
 
-    // bytesPerRow (256 KiB == 1u << 18) and texelsPerRow (16384, including non-block-aligned
-    // `16383 * 4 + 1` which rounds up to 16384 RGBA8 blocks).
-    EXPECT_FALSE(NeedsBufferTextureCopySplitForOversizedRow(MakeLayout((1u << 18) - 32, 2),
-                                                            kSingleSlice, kBlock32B));
-    EXPECT_TRUE(NeedsBufferTextureCopySplitForOversizedRow(MakeLayout((1u << 18) - 31, 2),
+    // bytesPerRow (> 256 KiB == 1u << 18) and texelsPerRow (> 16384, including non-block-aligned
+    // `16384 * 4 + 1` which rounds up to 16385 RGBA8 blocks).
+    EXPECT_FALSE(NeedsBufferTextureCopySplitForOversizedRow(MakeLayout(1u << 18, 2), kSingleSlice,
+                                                            kBlock32B));
+    EXPECT_TRUE(NeedsBufferTextureCopySplitForOversizedRow(MakeLayout((1u << 18) + 1, 2),
                                                            kSingleSlice, kBlock32B));
-    EXPECT_FALSE(NeedsBufferTextureCopySplitForOversizedRow(MakeLayout((1u << 18) - 16, 2),
-                                                            kSingleSlice, kRGBA32));
-    EXPECT_TRUE(
+    EXPECT_FALSE(
         NeedsBufferTextureCopySplitForOversizedRow(MakeLayout(1u << 18, 2), kSingleSlice, kRGBA32));
+    EXPECT_TRUE(NeedsBufferTextureCopySplitForOversizedRow(MakeLayout((1u << 18) + 1, 2),
+                                                           kSingleSlice, kRGBA32));
     EXPECT_FALSE(
-        NeedsBufferTextureCopySplitForOversizedRow(MakeLayout(16383, 2), kSingleSlice, kR8));
-    EXPECT_TRUE(
         NeedsBufferTextureCopySplitForOversizedRow(MakeLayout(16384, 2), kSingleSlice, kR8));
+    EXPECT_TRUE(
+        NeedsBufferTextureCopySplitForOversizedRow(MakeLayout(16385, 2), kSingleSlice, kR8));
     EXPECT_FALSE(
-        NeedsBufferTextureCopySplitForOversizedRow(MakeLayout(16383 * 4, 2), kSingleSlice, kRGBA8));
-    EXPECT_TRUE(NeedsBufferTextureCopySplitForOversizedRow(MakeLayout(16383 * 4 + 1, 2),
+        NeedsBufferTextureCopySplitForOversizedRow(MakeLayout(16384 * 4, 2), kSingleSlice, kRGBA8));
+    EXPECT_TRUE(NeedsBufferTextureCopySplitForOversizedRow(MakeLayout(16384 * 4 + 1, 2),
                                                            kSingleSlice, kRGBA8));
 
     // Multi-slice bytesPerImage threshold (256 MiB == 256 * 2^20) and max `uint32_t` strides.

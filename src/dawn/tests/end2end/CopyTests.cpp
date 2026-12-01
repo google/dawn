@@ -1862,10 +1862,12 @@ TEST_P(CopyTests_T2B, ReallyLargeBytesPerRow) {
     textureSpec.textureSize = {2, 2, 2};
 
     // Check both limits the workaround enforces:
-    // - 18-bit row-pitch bytes boundary and near/above-boundary values to catch truncation
-    //   behavior (262144->0, 262400->256, 524288/1048576->0 without the workaround)
-    // - 14-bit row-width texels boundary with 1 byte/texel format(such as R8Unorm)
-    for (uint32_t bytesPerRow : {(1u << 18), (1u << 18) + 256u, (1u << 19), (1u << 20)}) {
+    // - 14-bit row-width texels inclusive boundary (16384) and just-above value with 1 byte/texel
+    //   formats (R8Unorm)
+    // - 18-bit row-pitch bytes inclusive boundary (262144) and above-boundary values to catch
+    //   truncation behavior (262400->256, 524288/1048576->0 without the workaround)
+    for (uint32_t bytesPerRow :
+         {(1u << 14), (1u << 14) + 256u, (1u << 18), (1u << 18) + 256u, (1u << 19), (1u << 20)}) {
         SCOPED_TRACE(Message() << "bytesPerRow=" << bytesPerRow);
         BufferSpec bufferSpec = MinimumBufferSpec({2, 2, 2}, /*overrideBytesPerRow=*/bytesPerRow);
         DoTest(textureSpec, bufferSpec, {2, 2, 2});
@@ -3251,12 +3253,13 @@ TEST_P(CopyTests_B2T, ReallyLargeBytesPerRow) {
     textureSpec.textureSize = {2, 2, 2};
 
     // Check both limits the workaround enforces:
-    // - 18-bit row-pitch bytes boundary and near/above-boundary values to catch truncation
-    //   behavior (262144->0, 262400->256, 524288/1048576->0 without the workaround)
-    // - 14-bit row-width texels boundary with 1 byte/texel format (such as R8Unorm)
+    // - 14-bit row-width texels inclusive boundary (16384) and just-above value with 1 byte/texel
+    //   formats (R8Unorm)
+    // - 18-bit row-pitch bytes inclusive boundary (262144) and above-boundary values to catch
+    //   truncation behavior (262400->256, 524288/1048576->0 without the workaround)
     // - 16 KiB for multi-layer MapWrite copies on Windows Intel Vulkan (crbug.com/590790716)
     for (uint32_t bytesPerRow :
-         {(1u << 14), (1u << 18), (1u << 18) + 256u, (1u << 19), (1u << 20)}) {
+         {(1u << 14), (1u << 14) + 256u, (1u << 18), (1u << 18) + 256u, (1u << 19), (1u << 20)}) {
         SCOPED_TRACE(Message() << "bytesPerRow=" << bytesPerRow);
         BufferSpec bufferSpec = MinimumBufferSpec({2, 2, 2}, /*overrideBytesPerRow=*/bytesPerRow);
         DoTest(textureSpec, bufferSpec, {2, 2, 2});
@@ -3640,6 +3643,59 @@ class CopyTests_B2T_No_Format_Param : public CopyTests, public DawnTest {
                            dawn::utils::ComboLimits& required) override {
         required.maxBufferSize = supported.maxBufferSize;
         required.maxStorageBufferBindingSize = supported.maxStorageBufferBindingSize;
+        required.maxTextureDimension2D = supported.maxTextureDimension2D;
+    }
+
+    // Verifies B2T+T2B copies right at the per-row limits:
+    // <= kMaxTexelsPerRow (16384), <= kMaxBytesPerRow (256 KiB). This should mean we don't need to
+    // split the copy smaller than a whole row (which as of this writing, we never do).
+    void TestAtMaxTexelsPerRow(wgpu::TextureFormat format,
+                               wgpu::TextureAspect aspect,
+                               bool assertAtMaxBytesPerRow) {
+        constexpr uint32_t kWidth = 16384;  // kMaxTexelsPerRow
+        constexpr uint32_t kHeight = 2;
+        DAWN_TEST_UNSUPPORTED_IF(GetSupportedLimits().maxTextureDimension2D < kWidth);
+
+        // Multi-aspect formats like Depth24PlusStencil8 have aspect-specific texel sizes.
+        const wgpu::TextureFormat aspectFormat =
+            aspect == wgpu::TextureAspect::StencilOnly ? wgpu::TextureFormat::Stencil8 : format;
+        const uint32_t bytesPerRow = kWidth * utils::GetTexelBlockSizeInBytes(aspectFormat);
+        if (assertAtMaxBytesPerRow) {
+            ASSERT_EQ(bytesPerRow, 1u << 18);  // kMaxBytesPerRow
+        }
+        const wgpu::Extent3D fullSize = {kWidth, kHeight, 1};
+
+        utils::TextureDataCopyLayout copyLayout = utils::GetTextureDataCopyLayoutForTextureAtLevel(
+            aspectFormat, fullSize, /*mipmapLevel=*/0, wgpu::TextureDimension::e2D, bytesPerRow,
+            kHeight);
+        std::vector<uint8_t> expected = GetExpectedTextureData(aspectFormat, copyLayout);
+
+        wgpu::TextureDescriptor texDesc;
+        texDesc.format = format;
+        texDesc.size = fullSize;
+        texDesc.usage = wgpu::TextureUsage::CopyDst | wgpu::TextureUsage::CopySrc;
+        wgpu::Texture texture = device.CreateTexture(&texDesc);
+
+        wgpu::Buffer srcBuf = utils::CreateBufferFromData(device, expected.data(), expected.size(),
+                                                          wgpu::BufferUsage::CopySrc);
+        wgpu::BufferDescriptor dstDesc;
+        dstDesc.size = expected.size();
+        dstDesc.usage = wgpu::BufferUsage::CopyDst | wgpu::BufferUsage::CopySrc;
+        wgpu::Buffer dstBuf = device.CreateBuffer(&dstDesc);
+
+        wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+        wgpu::TexelCopyBufferInfo srcView =
+            utils::CreateTexelCopyBufferInfo(srcBuf, 0, bytesPerRow, kHeight);
+        wgpu::TexelCopyTextureInfo texView =
+            utils::CreateTexelCopyTextureInfo(texture, 0, {0, 0, 0}, aspect);
+        wgpu::TexelCopyBufferInfo dstView =
+            utils::CreateTexelCopyBufferInfo(dstBuf, 0, bytesPerRow, kHeight);
+        encoder.CopyBufferToTexture(&srcView, &texView, &fullSize);
+        encoder.CopyTextureToBuffer(&texView, &dstView, &fullSize);
+        wgpu::CommandBuffer cmd = encoder.Finish();
+        queue.Submit(1, &cmd);
+
+        EXPECT_BUFFER_U8_RANGE_EQ(expected.data(), dstBuf, 0, expected.size());
     }
 
     void TestLargeBytesPerRow(uint32_t bytesPerRow) {
@@ -3813,6 +3869,39 @@ TEST_P(CopyTests_B2T_No_Format_Param, LargeBytesPerImage2GiB_2DArray) {
 
 TEST_P(CopyTests_B2T_No_Format_Param, LargeBytesPerImage2GiB_3D) {
     TestLargeBytesPerImage(0x80000000ull, wgpu::TextureDimension::e3D);
+}
+
+// Test compact color B2T+T2B copies at kMaxTexelsPerRow (16384) and up to kMaxBytesPerRow
+// (256 KiB).
+TEST_P(CopyTests_B2T_No_Format_Param, AtMaxTexelsPerRowColor) {
+    // TODO(crbug.com/585633190): Fails to copy past x = 8192 on Mac AMD Radeon Pro 555X / 560X.
+    DAWN_SUPPRESS_TEST_IF(IsMetal() && IsAMD());
+    // TODO(crbug.com/463661449): Fullscreen blit drops x = 16383 on D3D11 Qualcomm Adreno X1.
+    DAWN_SUPPRESS_TEST_IF(IsD3D11() && IsQualcomm() &&
+                          GetDriverVersion() < gpu_info::DriverVersion({31, 0, 170, 0}));
+    TestAtMaxTexelsPerRow(wgpu::TextureFormat::R8Unorm, wgpu::TextureAspect::All,
+                          /*assertAtMaxBytesPerRow=*/false);
+    TestAtMaxTexelsPerRow(wgpu::TextureFormat::RGBA8Unorm, wgpu::TextureAspect::All,
+                          /*assertAtMaxBytesPerRow=*/false);
+    TestAtMaxTexelsPerRow(wgpu::TextureFormat::RGBA32Float, wgpu::TextureAspect::All,
+                          /*assertAtMaxBytesPerRow=*/true);
+}
+
+// Test compact depth/stencil B2T+T2B copies at kMaxTexelsPerRow (16384).
+TEST_P(CopyTests_B2T_No_Format_Param, AtMaxTexelsPerRowDepthStencil) {
+    // TODO(crbug.com/585633190): Fails to copy past x = 8192 on Mac AMD Radeon Pro 555X / 560X.
+    DAWN_SUPPRESS_TEST_IF(IsMetal() && IsAMD());
+    // TODO(crbug.com/463661449): Fullscreen blit drops x = 16383 on D3D11 Qualcomm Adreno X1.
+    DAWN_SUPPRESS_TEST_IF(IsD3D11() && IsQualcomm() &&
+                          GetDriverVersion() < gpu_info::DriverVersion({31, 0, 170, 0}));
+    // TODO(crbug.com/473870505): [Capture] support depth/stencil and multi-planar textures.
+    DAWN_SUPPRESS_TEST_IF(IsCaptureReplayCheckingEnabled());
+    TestAtMaxTexelsPerRow(wgpu::TextureFormat::Depth16Unorm, wgpu::TextureAspect::DepthOnly,
+                          /*assertAtMaxBytesPerRow=*/false);
+    TestAtMaxTexelsPerRow(wgpu::TextureFormat::Stencil8, wgpu::TextureAspect::StencilOnly,
+                          /*assertAtMaxBytesPerRow=*/false);
+    TestAtMaxTexelsPerRow(wgpu::TextureFormat::Depth24PlusStencil8,
+                          wgpu::TextureAspect::StencilOnly, /*assertAtMaxBytesPerRow=*/false);
 }
 
 DAWN_INSTANTIATE_TEST(CopyTests_B2T_No_Format_Param,
