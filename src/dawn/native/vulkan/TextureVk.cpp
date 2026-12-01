@@ -1893,6 +1893,11 @@ void ExternalVkImageTexture::DestroyImpl(DestroyReason reason) {
     //   other threads using the texture since there are no other live refs.
     Device* device = ToBackend(GetDevice());
 
+    for (VkSemaphore semaphore : mWaitRequirements) {
+        device->GetFencedDeleter()->DeleteWhenUnused(semaphore);
+    }
+    mWaitRequirements.clear();
+
     device->GetFencedDeleter()->DeleteWhenUnused(mHandle);
     mHandle = VK_NULL_HANDLE;
 

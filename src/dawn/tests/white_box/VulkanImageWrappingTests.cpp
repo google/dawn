@@ -1089,6 +1089,30 @@ TEST_P(VulkanImageWrappingUsageTests, WriteTextureAfterDiscardedRenderPassThenEx
     IgnoreSignalSemaphore(nextWrappedTexture);
 }
 
+// Test that destroying a wrapped texture with imported wait semaphores without ever submitting
+// commands using it cleans up the wait semaphores instead of leaking them.
+TEST_P(VulkanImageWrappingUsageTests, DestroyUnusedTextureCleansUpWaitSemaphores) {
+    wgpu::Texture producerTexture =
+        WrapVulkanImage(secondDevice, &defaultDescriptor, defaultTexture, {},
+                        VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    ASSERT_NE(producerTexture.Get(), nullptr);
+
+    ExternalImageExportInfoVkForTesting producerExport = GetExternalImageExportInfo();
+    ASSERT_TRUE(mBackend->ExportImage(producerTexture, &producerExport));
+    ASSERT_EQ(producerExport.semaphores.size(), 1u);
+
+    wgpu::Device testDevice = CreateDevice();
+    wgpu::Texture wrappedTexture =
+        WrapVulkanImage(testDevice, &defaultDescriptor, defaultTexture,
+                        std::move(producerExport.semaphores), producerExport.releasedOldLayout,
+                        producerExport.releasedNewLayout, producerExport.isInitialized);
+    ASSERT_NE(wrappedTexture.Get(), nullptr);
+
+    wrappedTexture.Destroy();
+    wrappedTexture = nullptr;
+    testDevice.Destroy();
+}
+
 class VulkanImageWrappingMultithreadTests : public VulkanImageWrappingUsageTests {
   protected:
     std::vector<wgpu::FeatureName> GetRequiredFeatures() override {
