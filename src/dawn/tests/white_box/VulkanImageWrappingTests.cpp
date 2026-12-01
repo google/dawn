@@ -29,6 +29,7 @@
 
 #include <utility>
 
+#include "absl/functional/function_ref.h"
 #include "partition_alloc/pointers/raw_ptr.h"
 #include "src/dawn/common/Math.h"
 #include "src/dawn/native/Adapter.h"
@@ -1112,6 +1113,113 @@ TEST_P(VulkanImageWrappingUsageTests, DestroyUnusedTextureCleansUpWaitSemaphores
     wrappedTexture = nullptr;
     testDevice.Destroy();
 }
+
+// Regression test for crbug.com/575202654: exporting a wrapped texture after the device is lost
+// or destroyed must fail cleanly without submitting commands or freeing in-flight
+// semaphores/images, and must report isInitialized=false.
+TEST_P(VulkanImageWrappingUsageTests, ExportAfterDeviceLostOrDestroyed) {
+    enum class UsageMode { WriteTexture, SubmittedClear };
+
+    auto DoTest = [&](UsageMode usageMode,
+                      absl::FunctionRef<void(const wgpu::Device&)> LoseOrDestroyDevice) {
+        SCOPED_TRACE(usageMode == UsageMode::WriteTexture ? "WriteTexture" : "SubmittedClear");
+
+        wgpu::Texture producerTexture =
+            WrapVulkanImage(secondDevice, &defaultDescriptor, defaultTexture, {},
+                            VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        ASSERT_NE(producerTexture.Get(), nullptr);
+
+        ExternalImageExportInfoVkForTesting producerExport = GetExternalImageExportInfo();
+        ASSERT_TRUE(mBackend->ExportImage(producerTexture, &producerExport));
+
+        // Declare wrappedTexture before testDevice so testDevice is destroyed first, cleaning up
+        // the pending recording context before wrappedTexture drops.
+        wgpu::Texture wrappedTexture;
+        wgpu::Device testDevice = CreateDevice();
+        wrappedTexture = WrapVulkanImage(
+            testDevice, &defaultDescriptor, defaultTexture, std::move(producerExport.semaphores),
+            producerExport.releasedOldLayout, producerExport.releasedNewLayout,
+            /*isInitialized=*/true);
+        ASSERT_NE(wrappedTexture.Get(), nullptr);
+
+        switch (usageMode) {
+            case UsageMode::WriteTexture: {
+                // Records into the pending recording context without submitting, so at device
+                // loss/destruction:
+                // - mExternalSemaphoreHandle is still null (previously triggered
+                //   SubmitPendingCommands()).
+                // - mWaitRequirements still holds the unconsumed imported wait semaphore.
+                utils::RGBA8 pixel(1, 2, 3, 4);
+                wgpu::TexelCopyTextureInfo dst = {.texture = wrappedTexture};
+                wgpu::TexelCopyBufferLayout dataLayout = {};
+                wgpu::Extent3D writeSize = {1, 1, 1};
+                testDevice.GetQueue().WriteTexture(&dst, &pixel, sizeof(pixel), &dataLayout,
+                                                   &writeSize);
+                break;
+            }
+            case UsageMode::SubmittedClear:
+                // Submits before device loss/destruction, so at device loss/destruction:
+                // - mExternalSemaphoreHandle is already populated (must still be rejected rather
+                //   than exported, and closed when wrappedTexture is destroyed).
+                // - mWaitRequirements has already been consumed by the submit.
+                ClearImage(testDevice, wrappedTexture,
+                           {1 / 255.0f, 2 / 255.0f, 3 / 255.0f, 4 / 255.0f});
+                break;
+        }
+
+        LoseOrDestroyDevice(testDevice);
+
+        ExternalImageExportInfoVkForTesting exportInfo = GetExternalImageExportInfo();
+        exportInfo.isInitialized = true;  // Must be overwritten to false on failure.
+        EXPECT_FALSE(mBackend->ExportImage(wrappedTexture, &exportInfo));
+        EXPECT_FALSE(exportInfo.isInitialized);
+        EXPECT_TRUE(exportInfo.semaphores.empty());
+    };
+
+    auto LoseDevice = [this](const wgpu::Device& d) { LoseDeviceForTesting(d); };
+    auto DestroyDevice = [](const wgpu::Device& d) { d.Destroy(); };
+
+    for (UsageMode usageMode : {UsageMode::WriteTexture, UsageMode::SubmittedClear}) {
+        DoTest(usageMode, LoseDevice);
+        DoTest(usageMode, DestroyDevice);
+    }
+}
+
+#if defined(DAWN_ENABLE_ERROR_INJECTION)
+// Regression test for crbug.com/575202654: if the first submit using a wrapped Vulkan image fails
+// (losing the device without creating an export semaphore), ExportVulkanImage must fail cleanly
+// whether or not the device was also destroyed.
+TEST_P(VulkanImageWrappingUsageTests, ExportAfterFailedSubmit) {
+    for (bool destroyDevice : {false, true}) {
+        wgpu::Device testDevice = CreateDevice();
+        wgpu::Texture wrappedTexture = WrapVulkanImage(
+            testDevice, &defaultDescriptor, defaultTexture, {}, VK_IMAGE_LAYOUT_UNDEFINED,
+            VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, /*isInitialized=*/false);
+        ASSERT_NE(wrappedTexture.Get(), nullptr);
+
+        utils::ComboRenderPassDescriptor renderPass({wrappedTexture.CreateView()});
+        wgpu::CommandEncoder encoder = testDevice.CreateCommandEncoder();
+        encoder.BeginRenderPass(&renderPass).End();
+        wgpu::CommandBuffer commands = encoder.Finish();
+
+        native::EnableErrorInjector();
+        native::InjectErrorAt(0u);
+        EXPECT_DEVICE_LOSS_ON(testDevice, testDevice.GetQueue().Submit(1, &commands));
+        native::DisableErrorInjector();
+        native::ClearErrorInjector();
+
+        if (destroyDevice) {
+            testDevice.Destroy();
+        }
+
+        ExternalImageExportInfoVkForTesting exportInfo = GetExternalImageExportInfo();
+        exportInfo.isInitialized = true;
+        EXPECT_FALSE(mBackend->ExportImage(wrappedTexture, &exportInfo));
+        EXPECT_FALSE(exportInfo.isInitialized);
+        EXPECT_TRUE(exportInfo.semaphores.empty());
+    }
+}
+#endif  // defined(DAWN_ENABLE_ERROR_INJECTION)
 
 class VulkanImageWrappingMultithreadTests : public VulkanImageWrappingUsageTests {
   protected:

@@ -1053,9 +1053,12 @@ bool Device::SignalAndExportExternalTexture(
     VkImageLayout desiredLayout,
     ExternalImageExportInfoVk* info,
     std::vector<ExternalSemaphoreHandle>* semaphoreHandles) {
-    ExternalVkImageTexture* externalTexture = static_cast<ExternalVkImageTexture*>(texture);
+    info->isInitialized = false;
     return !ConsumedError([&]() -> MaybeUnknownError {
         DAWN_TRY(ValidateObject(texture));
+        DAWN_TRY(ValidateIsAlive());
+
+        ExternalVkImageTexture* externalTexture = static_cast<ExternalVkImageTexture*>(texture);
 
         ExternalSemaphoreHandle semaphoreHandle;
         VkImageLayout releasedOldLayout;

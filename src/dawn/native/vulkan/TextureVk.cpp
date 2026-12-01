@@ -1785,6 +1785,7 @@ MaybeError ImportedTextureBase::EndAccess(ExternalSemaphoreHandle* handle,
                                           VkImageLayout* releasedOldLayout,
                                           VkImageLayout* releasedNewLayout) {
     DAWN_ASSERT(GetNumMipLevels() == 1 && GetArrayLayers() == 1);
+    DAWN_ASSERT(!GetDevice()->IsLost());
 
     // Compute the layouts for the queue transition for export. desiredLayout == UNDEFINED is a tag
     // value used to export with whatever the current layout is. However queue transitioning to the
@@ -1799,8 +1800,8 @@ MaybeError ImportedTextureBase::EndAccess(ExternalSemaphoreHandle* handle,
     }
 
     Queue* queue = ToBackend(GetDevice()->GetQueue());
-    bool hasPendingCommands = !GetDevice()->IsLost() && mLastSharedTextureMemoryUsageSerial >
-                                                            queue->GetLastSubmittedCommandSerial();
+    bool hasPendingCommands =
+        mLastSharedTextureMemoryUsageSerial > queue->GetLastSubmittedCommandSerial();
 
     // We have to manually trigger a transition if the texture hasn't been actually used, if we
     // need a layout transition, or if there are pending unsubmitted commands using the texture
