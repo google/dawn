@@ -23,7 +23,7 @@
 			"name": "@chromium-luci",
 			"source": {
 				"repo": "https://chromium.googlesource.com/infra/chromium/+/refs/heads/main",
-				"revision": "1ac486c7d3604e72ef386ec198865877529c342b",
+				"revision": "0c94eca41017b13a587598dcf9db7d378477304d",
 				"path": "starlark-libs/chromium-luci"
 			},
 			"lucicfg": "1.46.1"
@@ -32,7 +32,7 @@
 			"name": "@chromium-targets",
 			"source": {
 				"repo": "https://chromium.googlesource.com/chromium/src/+/refs/heads/main",
-				"revision": "36d2b16b185cffd579d4efba7ab1dd9071aaf29e",
+				"revision": "46eb88f56d0b33056b0427d685c593b5bbe50bfc",
 				"path": "infra/config/targets"
 			},
 			"deps": [

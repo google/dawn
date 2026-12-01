@@ -204,9 +204,11 @@ if (is_wasm) {
   # Emscripten's built-in WebGPU bindings. This has not been well-tested.
   source_set("emdawnwebgpu") {
     public_configs = [ ":emdawnwebgpu_config" ]
-    deps = [
+    public_deps = [
       ":emdawnwebgpu_headers_copy",
       ":emdawnwebgpu_headers_gen",
+    ]
+    deps = [
       ":emdawnwebgpu_js_gen",
       ":library_webgpu_generated_struct_info",
     ]
