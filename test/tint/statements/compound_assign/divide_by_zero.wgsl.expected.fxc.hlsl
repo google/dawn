@@ -1,13 +1,14 @@
+static const int tint_fxc_i32_min = (-2147483647 - 1);
 
 static int a = int(0);
 static float b = 0.0f;
 int tint_mod_i32(int lhs, int rhs) {
-  int v = ((((rhs == int(0)) | ((lhs == int(-2147483648)) & (rhs == int(-1))))) ? (int(1)) : (rhs));
+  int v = ((((rhs == int(0)) | ((lhs == tint_fxc_i32_min) & (rhs == int(-1))))) ? (int(1)) : (rhs));
   return asint((asuint(lhs) - asuint(asint((asuint((lhs / v)) * asuint(v))))));
 }
 
 int tint_div_i32(int lhs, int rhs) {
-  return (lhs / ((((rhs == int(0)) | ((lhs == int(-2147483648)) & (rhs == int(-1))))) ? (int(1)) : (rhs)));
+  return (lhs / ((((rhs == int(0)) | ((lhs == tint_fxc_i32_min) & (rhs == int(-1))))) ? (int(1)) : (rhs)));
 }
 
 void foo(int maybe_zero) {

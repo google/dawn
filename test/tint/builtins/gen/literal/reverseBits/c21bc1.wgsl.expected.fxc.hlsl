@@ -1,10 +1,11 @@
 //
 // fragment_main
 //
+static const int tint_fxc_i32_min = (-2147483647 - 1);
 
 RWByteAddressBuffer prevent_dce : register(u0);
 int3 reverseBits_c21bc1() {
-  int3 res = (int(-2147483648)).xxx;
+  int3 res = (tint_fxc_i32_min).xxx;
   return res;
 }
 
@@ -15,10 +16,11 @@ void fragment_main() {
 //
 // compute_main
 //
+static const int tint_fxc_i32_min = (-2147483647 - 1);
 
 RWByteAddressBuffer prevent_dce : register(u0);
 int3 reverseBits_c21bc1() {
-  int3 res = (int(-2147483648)).xxx;
+  int3 res = (tint_fxc_i32_min).xxx;
   return res;
 }
 
@@ -30,6 +32,7 @@ void compute_main() {
 //
 // vertex_main
 //
+static const int tint_fxc_i32_min = (-2147483647 - 1);
 struct VertexOutput {
   float4 pos;
   int3 prevent_dce;
@@ -42,7 +45,7 @@ struct vertex_main_outputs {
 
 
 int3 reverseBits_c21bc1() {
-  int3 res = (int(-2147483648)).xxx;
+  int3 res = (tint_fxc_i32_min).xxx;
   return res;
 }
 

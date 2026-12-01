@@ -25,6 +25,7 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+#include <limits>
 #include <utility>
 
 #include "src/tint/lang/core/fluent_types.h"
@@ -106,6 +107,37 @@ int a() {
 [numthreads(1, 1, 1)]
 void main() {
   int x = a();
+}
+
+)");
+}
+
+TEST_F(HlslWriterTest, ConstantIntMinFxc) {
+    const auto min = i32(std::numeric_limits<int32_t>::min());
+    auto* helper = b.Function("min_value", ty.i32());
+    helper->Block()->Append(b.Return(helper, min));
+
+    auto* entry = b.ComputeFunction("main");
+    b.Append(entry->Block(), [&] {
+        b.Let("value", b.Call(helper));
+        b.Let("reused_min", min);
+        b.Return(entry);
+    });
+
+    Options options;
+    options.compiler = Options::Compiler::kFXC;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure().reason << output_.hlsl;
+    EXPECT_EQ(output_.hlsl, R"(static const int tint_fxc_i32_min = (-2147483647 - 1);
+
+int min_value() {
+  return tint_fxc_i32_min;
+}
+
+[numthreads(1, 1, 1)]
+void main() {
+  int value = min_value();
+  int reused_min = tint_fxc_i32_min;
 }
 
 )");

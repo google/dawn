@@ -1,7 +1,8 @@
+static const int tint_fxc_i32_min = (-2147483647 - 1);
 
 RWByteAddressBuffer v : register(u0);
 int4 tint_mod_v4i32(int4 lhs, int4 rhs) {
-  int4 v_1 = ((((rhs == (int(0)).xxxx) | ((lhs == (int(-2147483648)).xxxx) & (rhs == (int(-1)).xxxx)))) ? ((int(1)).xxxx) : (rhs));
+  int4 v_1 = ((((rhs == (int(0)).xxxx) | ((lhs == (tint_fxc_i32_min).xxxx) & (rhs == (int(-1)).xxxx)))) ? ((int(1)).xxxx) : (rhs));
   return asint((asuint(lhs) - asuint(asint((asuint((lhs / v_1)) * asuint(v_1))))));
 }
 
