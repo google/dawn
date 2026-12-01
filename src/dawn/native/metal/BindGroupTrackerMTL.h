@@ -54,8 +54,8 @@ class BindGroupTracker : public BindGroupTrackerBase<true> {
           mLengthTracker(lengthTracker),
           mUseArgumentBuffers(useArgumentBuffers) {}
 
-    template <typename Encoder>
-    void Apply(Encoder encoder) {
+    template <typename Encoder, typename Immediates>
+    void Apply(Encoder encoder, Immediates* immediates) {
         BeforeApply();
 
         if (mResourceTable != mLastAppliedResourceTable) {
@@ -63,9 +63,15 @@ class BindGroupTracker : public BindGroupTrackerBase<true> {
             mLastAppliedResourceTable = mResourceTable;
         }
 
+        PipelineLayout* pipelineLayout = ToBackend(mPipeline->GetLayout());
         for (BindGroupIndex index : mDirtyBindGroupsObjectChangedOrIsDynamic) {
-            ApplyBindGroup(encoder, index, ToBackend(mBindGroups[index]), GetDynamicOffsets(index),
-                           ToBackend(mPipeline->GetLayout()));
+            const auto dynamicOffsets = GetDynamicOffsets(index);
+            if (mUseArgumentBuffers) {
+                immediates->SetDynamicOffsets(pipelineLayout->GetDynamicOffsetStartIndex(index),
+                                              dynamicOffsets);
+            }
+            ApplyBindGroup(encoder, index, ToBackend(mBindGroups[index]), dynamicOffsets,
+                           pipelineLayout);
         }
 
         AfterApply();
@@ -168,9 +174,6 @@ class BindGroupTracker : public BindGroupTrackerBase<true> {
 
                         // TODO(crbug.com/dawn/854): Record bound buffer status to use
                         // setBufferOffset to achieve better performance.
-
-                        // TODO(crbug.com/363031535): The dynamic offsets should come from the
-                        // immediate buffer.
                         if (layout.hasDynamicOffset) {
                             offset += uint32_t{
                                 dynamicOffsets[BindingIndexToDynamicOffsetsIndex(bindingIndex)]};
@@ -236,13 +239,7 @@ class BindGroupTracker : public BindGroupTrackerBase<true> {
         }
 
         if (mUseArgumentBuffers) {
-            const uint32_t dynamicOffsetsCount = uint32_t(dynamicOffsets.size());
-
-            // TODO(crbug.com/363031535): The dynamic offsets should all be in a single grouping
-            // which is in the immediates buffer.
-            MetalBufferIndex argumentBufferIdx, dynamicOffsetsBufferIdx;
-            std::tie(argumentBufferIdx, dynamicOffsetsBufferIdx) =
-                BindGroupIndexToArgumentBufferIndex(index);
+            MetalBufferIndex argumentBufferIdx = BindGroupIndexToArgumentBufferIndex(index);
 
             if (render) {
                 [render setVertexBuffer:*(group->GetArgumentBuffer())
@@ -252,28 +249,12 @@ class BindGroupTracker : public BindGroupTrackerBase<true> {
                 [render setFragmentBuffer:*(group->GetArgumentBuffer())
                                    offset:0
                                   atIndex:uint32_t{argumentBufferIdx}];
-
-                if (dynamicOffsetsCount > 0) {
-                    [render setVertexBytes:dynamicOffsets.data()
-                                    length:dynamicOffsetsCount * sizeof(uint32_t)
-                                   atIndex:uint32_t{dynamicOffsetsBufferIdx}];
-
-                    [render setFragmentBytes:dynamicOffsets.data()
-                                      length:dynamicOffsetsCount * sizeof(uint32_t)
-                                     atIndex:uint32_t{dynamicOffsetsBufferIdx}];
-                }
             } else {
                 DAWN_ASSERT(compute != nullptr);
 
                 [compute setBuffer:*(group->GetArgumentBuffer())
                             offset:0
                            atIndex:uint32_t{argumentBufferIdx}];
-
-                if (dynamicOffsetsCount > 0) {
-                    [compute setBytes:dynamicOffsets.data()
-                               length:dynamicOffsetsCount * sizeof(uint32_t)
-                              atIndex:uint32_t{dynamicOffsetsBufferIdx}];
-                }
             }
         }
     }

@@ -32,8 +32,8 @@
 #include <unordered_set>
 
 #include "src/tint/api/common/binding_point.h"
+#include "src/tint/lang/core/ir/transform/prepare_immediate_data.h"
 #include "src/tint/lang/msl/writer/common/options.h"
-#include "src/tint/utils/reflection/reflection.h"
 #include "src/tint/utils/result.h"
 
 // Forward declarations.
@@ -45,21 +45,27 @@ namespace tint::msl::writer::raise {
 
 // Configuration for argument buffers.
 struct ArgumentBuffersConfig {
+    /// Immediate data layout (used for dynamic buffer offsets).
+    core::ir::transform::ImmediateDataLayout immediate_data_layout{};
+
     /// The set of bindings which should not go into argument buffers.
     std::unordered_set<tint::BindingPoint> skip_bindings{};
 
     /// Map from the group id to the argument buffer information for the group
     std::unordered_map<uint32_t, ArgumentBufferInfo> group_to_argument_buffer_info{};
 
-    /// Reflect the fields of this class so that it can be used by tint::ForeachField()
-    TINT_REFLECT(ArgumentBuffersConfig, skip_bindings, group_to_argument_buffer_info);
+    TINT_REFLECT(ArgumentBuffersConfig,
+                 immediate_data_layout,
+                 skip_bindings,
+                 group_to_argument_buffer_info);
 };
 
 /// ArgumentBuffers is a transform that replaces module-scope variables with entry-point
 /// declarations that are wrapped in an argument buffer structure and passed to functions that need
 /// them. Each bind group will have a separate buffer created.
 ///
-/// @note must come before ModuleScopeVars
+/// @note must come after PrepareImmediateData and before ChangeImmediateToUniform and
+/// ModuleScopeVars
 /// @note does not support multiple entry points
 ///
 /// @param module the module to transform

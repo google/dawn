@@ -81,13 +81,9 @@ struct State {
     /// A map from block to its containing function.
     Hashmap<core::ir::Block*, core::ir::Function*, 64> block_to_function{};
 
-    /// Maps from a group number to the dynamic offset buffer
-    Hashmap<uint32_t, core::ir::Value*, 8> group_to_dynamic_offset_buffer{};
-
     // The name of the argument buffer structures.
     static constexpr const char* kArgBufferName = "tint_arg_buffer_struct";
     static constexpr const char* kArgBufferParamName = "tint_arg_buffer";
-    static constexpr const char* kDynamicOffsetParamName = "tint_dynamic_offset_buffer";
 
     /// Process the module.
     Result<SuccessType> Process() {
@@ -436,21 +432,6 @@ struct State {
             func->Block()->Prepend(ld);
 
             id_to_arg_buffer.insert({buffer_id, ld->Result()});
-
-            // If this buffer requires a dynamic offset buffer attached, create the function
-            // parameter
-            if (iter->second.dynamic_buffer_id.has_value()) {
-                auto dynamic_buffer_name =
-                    std::string(kDynamicOffsetParamName) + "_" + std::to_string(buffer_id);
-                auto* dynamic_buffer_param =
-                    b.FunctionParam(dynamic_buffer_name, ty.ptr(storage, ty.array<u32>(), read));
-
-                dynamic_buffer_param->SetBindingPoint(
-                    BindingPoint{0, iter->second.dynamic_buffer_id.value()});
-                func->AppendParam(dynamic_buffer_param);
-
-                group_to_dynamic_offset_buffer.Add(buffer_id, dynamic_buffer_param);
-            }
         }
     }
 
@@ -518,25 +499,22 @@ struct State {
             core::ir::Value* access = nullptr;
             b.InsertBefore(inst, [&] { access = b.Access(type, arg_buffer->second, u32(idx)); });
 
-            auto grp_iter = config.group_to_argument_buffer_info.find(group);
-            if (grp_iter == config.group_to_argument_buffer_info.end()) {
+            const auto& offset_indices =
+                config.group_to_argument_buffer_info.at(group).binding_info_to_offset_index;
+            auto binding_iter = offset_indices.find(binding);
+            if (binding_iter == offset_indices.end()) {
                 return access;
             }
 
-            auto binding_iter = grp_iter->second.binding_info_to_offset_index.find(binding);
-            if (binding_iter == grp_iter->second.binding_info_to_offset_index.end()) {
-                return access;
-            }
-
-            core::ir::Value* offset_buffer = group_to_dynamic_offset_buffer.GetOr(group, nullptr);
-            if (!offset_buffer) {
-                return access;
-            }
+            TINT_IR_ASSERT(ir, config.immediate_data_layout.HasImmediate(
+                                   core::InternalImmediate::kMSLArgumentBuffersDynamicOffsets));
 
             core::ir::Value* result = nullptr;
             b.InsertBefore(inst, [&] {
-                auto* offset = b.Access(ty.ptr<storage, u32, read>(), offset_buffer,
-                                        b.Constant(u32(binding_iter->second)));
+                auto* dynamic_offsets = config.immediate_data_layout.GetPointer(
+                    b, core::InternalImmediate::kMSLArgumentBuffersDynamicOffsets);
+                auto* offset = b.Access(ty.ptr(immediate, ty.u32()), dynamic_offsets,
+                                        u32(binding_iter->second));
 
                 result = b.Call<msl::ir::BuiltinCall>(type, msl::BuiltinFn::kPointerOffset, access,
                                                       b.Load(offset))

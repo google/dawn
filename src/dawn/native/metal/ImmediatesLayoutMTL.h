@@ -28,7 +28,14 @@
 #ifndef SRC_DAWN_NATIVE_METAL_IMMEDIATESLAYOUTMTL_H_
 #define SRC_DAWN_NATIVE_METAL_IMMEDIATESLAYOUTMTL_H_
 
+#include <array>
+
+#include "src/dawn/common/Constants.h"
+#include "src/dawn/common/ityp_array.h"
 #include "src/dawn/native/ImmediatesLayout.h"
+#include "src/dawn/native/IntegerTypes.h"
+#include "src/dawn/native/metal/PipelineLayoutMTL.h"
+#include "src/dawn/native/metal/StorageBufferLengthTrackerMTL.h"
 
 namespace dawn::native::metal {
 
@@ -37,12 +44,21 @@ namespace dawn::native::metal {
 // inheritance for RenderImmediates and ComputeImmediates. Wrap userImmediates to fit offsetof logic
 // in UserImmediatesTrackerBase.
 DAWN_ENABLE_STRUCT_PADDING_WARNINGS
+
+// Array of dynamic offsets as stored in an Immediates struct below. Note that (like UserImmediates)
+// the entries of this array are tracked individually in the ImmediateTracker's dirty mask.
+using DynamicBufferOffsets = ityp::array<DynamicOffsetsIndex,
+                                         BufferDynamicOffset,
+                                         kMaxDynamicUniformBuffersPerPipelineLayout +
+                                             kMaxDynamicStorageBuffersPerPipelineLayout>;
+
 // Define render pipeline immediates layout. Append members to expand the layout.
 struct RenderImmediates {
     UserImmediates userImmediates;
 
     ClampFragDepthArgs clampFragDepth;
     NonConstantZero nonConstantZero;
+    DynamicBufferOffsets dynamicOffsets{};
 };
 
 // Define compute pipeline immediates layout. Append members to expand the layout.
@@ -50,8 +66,16 @@ struct ComputeImmediates {
     UserImmediates userImmediates;
 
     NonConstantZero nonConstantZero;
+    DynamicBufferOffsets dynamicOffsets{};
 };
+
 DAWN_DISABLE_STRUCT_PADDING_WARNINGS
+
+static_assert(sizeof(ComputeImmediates) <=
+                  size_t{kMaxImmediateMaskBits} * kImmediateElementByteSize,
+              "ComputeImmediates must fit within the immediate mask budget.");
+static_assert(sizeof(RenderImmediates) <= size_t{kMaxImmediateMaskBits} * kImmediateElementByteSize,
+              "RenderImmediates must fit within the immediate mask budget.");
 
 }  // namespace dawn::native::metal
 

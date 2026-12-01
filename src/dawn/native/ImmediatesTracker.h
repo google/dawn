@@ -89,6 +89,8 @@ class UserImmediatesTrackerBase {
     void SetDirtyBitsForTesting(ImmediateMask dirtyBits) { mDirty = dirtyBits; }
 
   protected:
+    using ImmediateType = T;
+
     template <typename U>
     void UpdateImmediates(size_t offset, const U& data) {
         WriteImmediates(offset, ByteSpanFromRef(data));

@@ -55,8 +55,8 @@ struct BufferSlots {
     // reused as space for uniform + storage buffer bindings. (Except, when Argument Buffers are
     // disabled *and* ResourceTables are enabled, there's an effective limit of just 20
     // uniform+storage buffer bindings despite our advertised limits.)
-    char mPadding[12];
-    char mArgumentBuffersAndDynamicOffsetBuffers[kMaxBindGroups * 2];
+    char mPadding[16];
+    char mArgumentBuffers[kMaxBindGroups];
     char mResourceTableStorage;
     char mResourceTableBinding;
 
@@ -82,18 +82,11 @@ inline constexpr MetalBufferIndex kResourceTableStorageSlot{
     offsetof(detail::BufferSlots, mResourceTableStorage)};
 
 // Get the [[buffer()]] number for an argument buffer from the SetBindGroup() slot number.
-inline std::pair<MetalBufferIndex, MetalBufferIndex> BindGroupIndexToArgumentBufferIndex(
-    BindGroupIndex slot) {
+inline MetalBufferIndex BindGroupIndexToArgumentBufferIndex(BindGroupIndex slot) {
     constexpr MetalBufferIndex kArgumentBufferSlot0{
-        offsetof(detail::BufferSlots, mArgumentBuffersAndDynamicOffsetBuffers[0])};
-    // Maps slots as follows (AB = Argument Buffer, DOB = Dynamic Offset Buffer):
-    // AB0 DOB0 AB1 DOB1 AB2 DOB2 AB3 DOB3
-    // TODO(crbug.com/363031535): Simplify after removing DOBs.
+        offsetof(detail::BufferSlots, mArgumentBuffers[0])};
     DAWN_CHECK(slot < kMaxBindGroupsTyped);
-    return {
-        kArgumentBufferSlot0 + MetalBufferIndex{uint32_t{slot} * 2},
-        kArgumentBufferSlot0 + MetalBufferIndex{uint32_t{slot} * 2 + 1},
-    };
+    return kArgumentBufferSlot0 + MetalBufferIndex{uint32_t{slot}};
 }
 
 // Get the [[buffer()]] number for a vertex buffer from the SetVertexBuffer() slot number.
@@ -146,6 +139,11 @@ class PipelineLayout final : public PipelineLayoutBase {
     // The number of Metal vertex stage buffers used for the whole pipeline layout.
     PerStageBufferIndex GetBufferBindingCount(SingleShaderStage stage) const;
 
+    // Starting index in the immediate block's dynamic offsets array for a given bind group,
+    // and total number of dynamic buffers across all bind groups in this pipeline layout.
+    DynamicOffsetsIndex GetDynamicOffsetStartIndex(BindGroupIndex group) const;
+    DynamicOffsetsIndex GetDynamicBufferCount() const;
+
   private:
     PipelineLayout(Device* device, const UnpackedPtr<PipelineLayoutDescriptor>& descriptor);
     ~PipelineLayout() override;
@@ -153,6 +151,8 @@ class PipelineLayout final : public PipelineLayoutBase {
     // TODO(https://crbug.com/363031535): Simplify when removing non-argument-buffers code.
     PerStage<BindingIndexInfo> mIndexInfo;
     PerStage<PerStageBufferIndex> mBufferBindingCount;
+    PerBindGroup<DynamicOffsetsIndex> mDynamicOffsetStartIndex{};
+    DynamicOffsetsIndex mDynamicBufferCount{};
 };
 
 }  // namespace dawn::native::metal

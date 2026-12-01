@@ -159,9 +159,7 @@ tint::msl::writer::ArrayLengthOptions GenerateArrayLengthOptions(const PipelineL
 }
 
 std::unordered_map<uint32_t, tint::msl::writer::ArgumentBufferInfo> GenerateArgumentBufferInfo(
-    SingleShaderStage stage,
     const PipelineLayout* layout,
-    const BindingInfoArray& moduleBindingInfo,
     bool useArgumentBuffers) {
     if (!useArgumentBuffers) {
         return {};
@@ -172,15 +170,11 @@ std::unordered_map<uint32_t, tint::msl::writer::ArgumentBufferInfo> GenerateArgu
     for (BindGroupIndex group : layout->GetBindGroupLayoutsMask()) {
         const BindGroupLayout* bgl = ToBackend(layout->GetBindGroupLayout(group));
 
-        MetalBufferIndex argumentBufferIdx, dynamicOffsetsBufferIdx;
-        std::tie(argumentBufferIdx, dynamicOffsetsBufferIdx) =
-            BindGroupIndexToArgumentBufferIndex(group);
-
         tint::msl::writer::ArgumentBufferInfo argumentBufferInfo{
-            .id = uint32_t{argumentBufferIdx},
-            .dynamic_buffer_id = uint32_t{dynamicOffsetsBufferIdx},
+            .id = uint32_t{BindGroupIndexToArgumentBufferIndex(group)},
         };
-        bgl->FillTintArgumentBufferInfo(argumentBufferInfo);
+        bgl->FillTintArgumentBufferInfo(layout->GetDynamicOffsetStartIndex(group),
+                                        argumentBufferInfo);
 
         info.insert({static_cast<uint32_t>(group), argumentBufferInfo});
     }
@@ -195,7 +189,6 @@ ResultOrUnknownError<CacheResult<MslCompilation>> TranslateToMSL(
     const PipelineLayout* layout,
     uint32_t sampleMask,
     const RenderPipeline* renderPipeline,
-    const BindingInfoArray& moduleBindingInfo,
     bool useStrictMath,
     const ImmediateMask& pipelineImmediateMask) {
     bool useArgumentBuffers = device->IsToggleEnabled(Toggle::MetalUseArgumentBuffers);
@@ -218,7 +211,7 @@ ResultOrUnknownError<CacheResult<MslCompilation>> TranslateToMSL(
         GenerateArrayLengthOptions(layout, stage);
 
     std::unordered_map<uint32_t, tint::msl::writer::ArgumentBufferInfo> argumentBufferInfo =
-        GenerateArgumentBufferInfo(stage, layout, moduleBindingInfo, useArgumentBuffers);
+        GenerateArgumentBufferInfo(layout, useArgumentBuffers);
 
     OptionalVertexPullingTransformConfig vertexPullingTransformConfig;
     if (stage == SingleShaderStage::Vertex &&
@@ -308,9 +301,19 @@ ResultOrUnknownError<CacheResult<MslCompilation>> TranslateToMSL(
     if (stage == SingleShaderStage::Compute) {
         req.tintOptions.non_constant_zero_offset = GetImmediateByteOffsetInPipeline(
             &ComputeImmediates::nonConstantZero, pipelineImmediateMask);
+        if (useArgumentBuffers) {
+            req.tintOptions.argument_buffers_dynamic_offsets_immediate_data_offset =
+                GetImmediateByteOffsetInPipelineIfAny(&ComputeImmediates::dynamicOffsets,
+                                                      pipelineImmediateMask);
+        }
     } else {
         req.tintOptions.non_constant_zero_offset = GetImmediateByteOffsetInPipeline(
             &RenderImmediates::nonConstantZero, pipelineImmediateMask);
+        if (useArgumentBuffers) {
+            req.tintOptions.argument_buffers_dynamic_offsets_immediate_data_offset =
+                GetImmediateByteOffsetInPipelineIfAny(&RenderImmediates::dynamicOffsets,
+                                                      pipelineImmediateMask);
+        }
     }
 
     req.tintOptions.use_argument_buffers = useArgumentBuffers;
@@ -491,10 +494,10 @@ MaybeUnknownError ShaderModule::CreateFunction(SingleShaderStage stage,
     }
 
     CacheResult<MslCompilation> mslCompilation;
-    DAWN_TRY_ASSIGN(mslCompilation,
-                    TranslateToMSL(GetDevice(), programmableStage, stage, layout, sampleMask,
-                                   renderPipeline, GetEntryPoint(entryPointName).bindings,
-                                   GetStrictMath().value_or(false), pipelineImmediateMask));
+    DAWN_TRY_ASSIGN(
+        mslCompilation,
+        TranslateToMSL(GetDevice(), programmableStage, stage, layout, sampleMask, renderPipeline,
+                       GetStrictMath().value_or(false), pipelineImmediateMask));
 
     out->workgroupAllocations = std::move(mslCompilation->workgroupAllocations);
     out->localWorkgroupSize = MTLSizeMake(mslCompilation->localWorkgroupSize.width,

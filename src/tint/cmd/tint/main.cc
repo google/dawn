@@ -583,13 +583,12 @@ When specified, automatically enables MSL validation)",
         R"(Mapping for argument buffer struct members, format is GROUP.BINDING[:ARRAY_SIZE][=PLACEHOLDER_TYPE], comma separated)",
         Alias{"argument-buffer-member"});
 
-    auto& dynamic_buffer = options.Add<StringOption>(
-        "dynamic-offset-buffer",
-        R"(Mapping for a dynamic offset buffer, format is GROUP=DYNAMIC_BUFFER_ID, comma separated))");
-
-    auto& dynamic_offset = options.Add<StringOption>(
-        "dynamic-offset",
-        R"(Mapping for dynamic buffers to be attached to the entry point, format is GROUP.BINDING=OFFSET, comma separated. BINDING is the BindingIndex, not @binding BindingNumber))");
+    auto& arg_buffers_dynamic_offsets = options.Add<StringOption>(
+        "argument-buffers-dynamic-offset",
+        R"(When using argument buffers, sets where to get the dynamic offset
+for bindings. Format is GROUP.BINDING=INDEX, comma separated. BINDING
+is the post-BindingRemapper binding (i.e. Dawn BufferIndex, MSL
+[[id(N)]]); INDEX is the index in tint_dynamic_offsets)");
 
     auto& enable_tensors = options.Add<BoolOption>(
         "enable-tensors", "Enable Metal 4 tensor operations in MSL", Default{false});
@@ -913,43 +912,19 @@ Options:
         }
     }
 
-    if (dynamic_buffer.value.has_value()) {
-        for (auto db : tint::Split(*dynamic_buffer.value, ",")) {
-            auto parts = tint::Split(db, "=");
-            if (parts.Length() != 2) {
-                std::cerr
-                    << "dynamic-offset-buffer values must be of the form GROUP=DYNAMIC_BUFFER_ID\n";
-                return false;
-            }
-
-            uint32_t group = 0;
-            // SAFETY: `parts` are subviews of str, which is a valid string_view
-            DAWN_UNSAFE_BUFFERS(
-                std::from_chars(parts[0].data(), parts[0].data() + parts[0].size(), group, 10));
-
-            uint32_t idx = 0;
-            // SAFETY: `parts` are subviews of str, which is a valid string_view
-            DAWN_UNSAFE_BUFFERS(
-                std::from_chars(parts[1].data(), parts[1].data() + parts[1].size(), idx, 10));
-
-            if (!opts->group_to_argument_buffer_info.contains(group)) {
-                opts->group_to_argument_buffer_info.insert({group, {}});
-            }
-            opts->group_to_argument_buffer_info[group].dynamic_buffer_id = idx;
-        }
-    }
-
-    if (dynamic_offset.value.has_value()) {
-        for (auto val : tint::Split(*dynamic_offset.value, ",")) {
+    if (arg_buffers_dynamic_offsets.value.has_value()) {
+        for (auto val : tint::Split(*arg_buffers_dynamic_offsets.value, ",")) {
             auto parts = tint::Split(val, "=");
             if (parts.Length() != 2) {
-                std::cerr << "dynamic-offset values must be of the form GROUP.BINDING=OFFSET\n";
+                std::cerr << "argument-buffers-dynamic-offset values must be of the form "
+                             "GROUP.BINDING=INDEX\n";
                 return false;
             }
 
             auto bind_point = tint::Split(parts[0], ".");
             if (bind_point.Length() != 2) {
-                std::cerr << "dynamic-offset values must be of the form GROUP.BINDING=OFFSET\n";
+                std::cerr << "argument-buffers-dynamic-offset values must be of the form "
+                             "GROUP.BINDING=INDEX\n";
                 return false;
             }
             uint32_t group = 0;
@@ -1403,6 +1378,10 @@ tint::msl::writer::ArrayLengthOptions GenerateArrayLengthFromConstants(tint::cor
 
     auto entry_point = inspector.GetEntryPoint(options.ep_name);
     gen_options.non_constant_zero_offset = tint::RoundUp(4U, entry_point.immediate_data_size);
+    if (gen_options.use_argument_buffers) {
+        gen_options.argument_buffers_dynamic_offsets_immediate_data_offset =
+            gen_options.non_constant_zero_offset + 4u;
+    }
 
     // Run SubstituteOverrides to replace override instructions with constants.
     // This needs to run after SingleEntryPoint which removes unused overrides.

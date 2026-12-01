@@ -758,7 +758,7 @@ MaybeError CommandBuffer::RecordComputePass(CommandRecordingContext* commandCont
                     break;
                 }
 
-                bindGroups.Apply(encoder);
+                bindGroups.Apply(encoder, &immediates);
                 storageBufferLengths.Apply(lastPipeline);
                 immediates.Apply(encoder, &storageBufferLengths);
                 MetalComputePassMakeResourcesResident(
@@ -773,7 +773,7 @@ MaybeError CommandBuffer::RecordComputePass(CommandRecordingContext* commandCont
             case Command::DispatchIndirect: {
                 DispatchIndirectCmd* dispatch = mCommands.NextCommand<DispatchIndirectCmd>();
 
-                bindGroups.Apply(encoder);
+                bindGroups.Apply(encoder, &immediates);
                 storageBufferLengths.Apply(lastPipeline);
                 immediates.Apply(encoder, &storageBufferLengths);
                 MetalComputePassMakeResourcesResident(
@@ -1013,7 +1013,7 @@ MaybeError CommandBuffer::RecordRenderPass(
             case Command::Draw: {
                 DrawCmd* draw = iter->NextCommand<DrawCmd>();
 
-                bindGroups.Apply(encoder);
+                bindGroups.Apply(encoder, &immediates);
                 storageBufferLengths.Apply(lastPipeline);
                 immediates.Apply(encoder, &storageBufferLengths);
 
@@ -1041,7 +1041,7 @@ MaybeError CommandBuffer::RecordRenderPass(
             case Command::DrawIndexed: {
                 DrawIndexedCmd* draw = iter->NextCommand<DrawIndexedCmd>();
 
-                bindGroups.Apply(encoder);
+                bindGroups.Apply(encoder, &immediates);
                 storageBufferLengths.Apply(lastPipeline);
                 immediates.Apply(encoder, &storageBufferLengths);
 
@@ -1077,7 +1077,7 @@ MaybeError CommandBuffer::RecordRenderPass(
             case Command::DrawIndirect: {
                 DrawIndirectCmd* draw = iter->NextCommand<DrawIndirectCmd>();
 
-                bindGroups.Apply(encoder);
+                bindGroups.Apply(encoder, &immediates);
                 storageBufferLengths.Apply(lastPipeline);
                 immediates.Apply(encoder, &storageBufferLengths);
 
@@ -1099,7 +1099,7 @@ MaybeError CommandBuffer::RecordRenderPass(
             case Command::DrawIndexedIndirect: {
                 DrawIndexedIndirectCmd* draw = iter->NextCommand<DrawIndexedIndirectCmd>();
 
-                bindGroups.Apply(encoder);
+                bindGroups.Apply(encoder, &immediates);
                 storageBufferLengths.Apply(lastPipeline);
                 immediates.Apply(encoder, &storageBufferLengths);
 
@@ -1124,7 +1124,7 @@ MaybeError CommandBuffer::RecordRenderPass(
             case Command::MultiDrawIndirect: {
                 iter->NextCommand<MultiDrawIndirectCmd>();
 
-                bindGroups.Apply(encoder);
+                bindGroups.Apply(encoder, &immediates);
                 storageBufferLengths.Apply(lastPipeline);
                 immediates.Apply(encoder, &storageBufferLengths);
 
@@ -1135,7 +1135,7 @@ MaybeError CommandBuffer::RecordRenderPass(
             case Command::MultiDrawIndexedIndirect: {
                 iter->NextCommand<MultiDrawIndexedIndirectCmd>();
 
-                bindGroups.Apply(encoder);
+                bindGroups.Apply(encoder, &immediates);
                 storageBufferLengths.Apply(lastPipeline);
                 immediates.Apply(encoder, &storageBufferLengths);
 

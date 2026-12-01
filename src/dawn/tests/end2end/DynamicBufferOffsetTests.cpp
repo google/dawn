@@ -32,6 +32,7 @@
 
 #include "src/dawn/common/Math.h"
 #include "src/dawn/tests/DawnTest.h"
+#include "src/dawn/utils/ComboRenderBundleEncoderDescriptor.h"
 #include "src/dawn/utils/ComboRenderPipelineDescriptor.h"
 #include "src/dawn/utils/WGPUHelpers.h"
 
@@ -328,6 +329,50 @@ TEST_P(DynamicBufferOffsetTests, BasicComputePipeline) {
 
     std::vector<uint32_t> expectedData = {2, 4};
     EXPECT_BUFFER_U32_RANGE_EQ(expectedData.data(), mStorageBuffers[1], 0, expectedData.size());
+}
+
+// Test dynamic uniform and storage buffer offsets inside a RenderBundle, followed by a post-bundle
+// draw in the same render pass to verify immediate and bind group state tracking across bundles.
+TEST_P(DynamicBufferOffsetTests, RenderBundleWithDynamicOffsets) {
+    // TODO(https://crbug.com/522869941): Produces incorrect result on Pixel 10.
+    DAWN_SUPPRESS_TEST_IF(IsAndroid() && IsImgTec() && IsVulkan());
+    // TODO(https://crbug.com/42242119): Fails on Qualcomm Adreno X1.
+    DAWN_SUPPRESS_TEST_IF(IsD3D11() && IsQualcomm());
+
+    wgpu::RenderPipeline pipeline = CreateRenderPipeline();
+    utils::BasicRenderPass renderPass = utils::CreateBasicRenderPass(device, kRTSize, kRTSize);
+
+    utils::ComboRenderBundleEncoderDescriptor bundleDesc = {};
+    bundleDesc.colorFormatCount = 1;
+    bundleDesc.cColorFormats[0] = renderPass.colorFormat;
+
+    std::array<uint32_t, 2> offsetsZero = {0, 0};
+    std::array<uint32_t, 2> offsetsNonZero = {256, 256};
+
+    wgpu::RenderBundleEncoder bundleEncoder = device.CreateRenderBundleEncoder(&bundleDesc);
+    bundleEncoder.SetPipeline(pipeline);
+    bundleEncoder.SetBindGroup(0, mBindGroups[0], offsetsNonZero.size(), offsetsNonZero.data());
+    bundleEncoder.Draw(3);
+    wgpu::RenderBundle bundle = bundleEncoder.Finish();
+
+    wgpu::CommandEncoder commandEncoder = device.CreateCommandEncoder();
+    wgpu::RenderPassEncoder renderPassEncoder =
+        commandEncoder.BeginRenderPass(&renderPass.renderPassInfo);
+    renderPassEncoder.ExecuteBundles(1, &bundle);
+    // Draw again with the same bindgroup, but new offsets, just to make sure they update.
+    renderPassEncoder.SetPipeline(pipeline);
+    renderPassEncoder.SetBindGroup(0, mBindGroups[0], offsetsZero.size(), offsetsZero.data());
+    renderPassEncoder.Draw(3);
+    renderPassEncoder.End();
+    wgpu::CommandBuffer commands = commandEncoder.Finish();
+    queue.Submit(1, &commands);
+
+    std::vector<uint32_t> expectedAtZero = {2, 4};
+    std::vector<uint32_t> expectedAtNonZero = {6, 8};
+    EXPECT_PIXEL_RGBA8_EQ(utils::RGBA8(1, 2, 255, 255), renderPass.color, 0, 0);
+    EXPECT_BUFFER_U32_RANGE_EQ(expectedAtZero.data(), mStorageBuffers[1], 0, expectedAtZero.size());
+    EXPECT_BUFFER_U32_RANGE_EQ(expectedAtNonZero.data(), mStorageBuffers[1], 256,
+                               expectedAtNonZero.size());
 }
 
 // Have non-zero dynamic offsets.

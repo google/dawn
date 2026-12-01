@@ -100,6 +100,13 @@ PipelineLayout::PipelineLayout(Device* device,
 
         mBufferBindingCount[stage] = bufferIndex;
     }
+
+    DynamicOffsetsIndex dynamicOffsetIndex{0};
+    for (BindGroupIndex group : GetBindGroupLayoutsMask()) {
+        mDynamicOffsetStartIndex[group] = dynamicOffsetIndex;
+        dynamicOffsetIndex += GetBindGroupLayout(group)->GetDynamicBufferCount();
+    }
+    mDynamicBufferCount = dynamicOffsetIndex;
 }
 
 PipelineLayout::~PipelineLayout() = default;
@@ -111,6 +118,14 @@ const PipelineLayout::BindingIndexInfo& PipelineLayout::GetBindingIndexInfo(
 
 PerStageBufferIndex PipelineLayout::GetBufferBindingCount(SingleShaderStage stage) const {
     return mBufferBindingCount[stage];
+}
+
+DynamicOffsetsIndex PipelineLayout::GetDynamicOffsetStartIndex(BindGroupIndex group) const {
+    return mDynamicOffsetStartIndex[group];
+}
+
+DynamicOffsetsIndex PipelineLayout::GetDynamicBufferCount() const {
+    return mDynamicBufferCount;
 }
 
 }  // namespace dawn::native::metal

@@ -390,6 +390,13 @@ MaybeUnknownError RenderPipeline::InitializeImpl() {
     mImmediateMask |=
         GetImmediateBlockBits(offsetof(RenderImmediates, nonConstantZero), sizeof(NonConstantZero));
 
+    if (GetDevice()->IsToggleEnabled(Toggle::MetalUseArgumentBuffers)) {
+        DynamicOffsetsIndex dynamicBufferCount = ToBackend(GetLayout())->GetDynamicBufferCount();
+        mImmediateMask |=
+            GetImmediateBlockBits(offsetof(RenderImmediates, dynamicOffsets),
+                                  size_t{dynamicBufferCount} * kImmediateElementByteSize);
+    }
+
     const PerStage<ProgrammableStage>& allStages = GetAllStages();
     const ProgrammableStage& vertexStage = allStages[wgpu::ShaderStage::Vertex];
     ShaderModule::MetalFunctionData vertexData;

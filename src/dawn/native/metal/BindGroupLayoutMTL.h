@@ -36,6 +36,7 @@
 #include "src/dawn/common/NSRef.h"
 #include "src/dawn/common/SlabAllocator.h"
 #include "src/dawn/native/BindGroupLayoutInternal.h"
+#include "src/dawn/native/IntegerTypes.h"
 
 namespace tint::msl::writer {
 struct ArgumentBufferInfo;
@@ -57,7 +58,8 @@ class BindGroupLayout final : public BindGroupLayoutInternalBase {
     void ReduceMemoryUsage() override;
 
     MutexProtected<NSPRef<id<MTLArgumentEncoder>>>& GetArgumentEncoder();
-    void FillTintArgumentBufferInfo(tint::msl::writer::ArgumentBufferInfo& info) const;
+    void FillTintArgumentBufferInfo(DynamicOffsetsIndex firstDynamicOffsetsIndex,
+                                    tint::msl::writer::ArgumentBufferInfo& info) const;
 
   private:
     BindGroupLayout(DeviceBase* device, const UnpackedPtr<BindGroupLayoutDescriptor>& descriptor);

@@ -50,6 +50,7 @@ namespace tint::core {
 
 enum InternalImmediate {
     kStorageBufferSizes,
+    /// Packed vec4u dynamic storage buffer offsets (used by HLSL).
     kStorageBufferOffsets,
     kFirstInstanceOffset,
     kFirstVertexOffset,
@@ -57,9 +58,14 @@ enum InternalImmediate {
     kFragDepthMin,
     kFragDepthMax,
     kNonConstantZero,
+    /// Array of u32 dynamic buffer byte offsets (used by MSL argument buffers).
+    kMSLArgumentBuffersDynamicOffsets,
 };
 
 namespace ir::transform {
+
+/// Maximum immediate data block size in bytes.
+constexpr uint32_t kMaxImmediateBlockSize = 0x1000;
 
 /// A descriptor for an internal immediate.
 struct InternalImmediateData {

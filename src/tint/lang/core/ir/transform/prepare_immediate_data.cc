@@ -41,8 +41,6 @@ namespace tint::core::ir::transform {
 
 namespace {
 
-constexpr uint32_t kMaxImmediateBlockSize = 0x1000;
-
 /// PIMPL state for the transform.
 struct State {
     /// The transform config.

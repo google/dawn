@@ -51,6 +51,7 @@ if (DAWN_WEVERYTHING)
         "-Wno-c++98-compat-pedantic"
         "-Wno-covered-switch-default"
         "-Wno-global-constructors"
+        "-Wno-missing-designated-field-initializers"
         "-Wno-padded"
         "-Wno-poison-system-directories"
         "-Wno-shadow"

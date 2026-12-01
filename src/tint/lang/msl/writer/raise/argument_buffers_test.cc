@@ -1705,16 +1705,30 @@ TEST_F(MslWriter_ArgumentBuffersTest, DynamicOffset) {
         b.Return(func);
     });
 
+    core::ir::transform::PrepareImmediateDataConfig immediate_data_config;
+    ASSERT_EQ(immediate_data_config.AddInternalImmediateData(
+                  core::InternalImmediate::kMSLArgumentBuffersDynamicOffsets, 0,
+                  mod.symbols.New("tint_dynamic_offsets"), ty.array<u32, 4>()),
+              Success);
+    auto immediate_data_layout =
+        core::ir::transform::PrepareImmediateData(mod, immediate_data_config);
+    ASSERT_EQ(immediate_data_layout, Success);
+
     auto* src = R"(
+tint_immediate_data_struct = struct @align(4), @block {
+  tint_dynamic_offsets:array<u32, 4> @offset(0)
+}
+
 $B1: {  # root
   %a:ptr<storage, i32, read_write> = var @binding_point(1, 2)
+  %tint_immediate_data:ptr<immediate, tint_immediate_data_struct, read> = var
 }
 
 %foo = @fragment func():void {
   $B2: {
-    %3:i32 = load %a
-    %4:i32 = add %3, %3
-    store %a, %4
+    %4:i32 = load %a
+    %5:i32 = add %4, %4
+    store %a, %5
     ret
   }
 }
@@ -1722,24 +1736,34 @@ $B1: {  # root
     EXPECT_EQ(src, str());
 
     auto* expect = R"(
+tint_immediate_data_struct = struct @align(4), @block {
+  tint_dynamic_offsets:array<u32, 4> @offset(0)
+}
+
 tint_arg_buffer_struct_1 = struct @align(1), @core.explicit_layout {
   a:ptr<storage, i32, read_write> @offset(0), @binding_point(1, 2)
 }
 
-%foo = @fragment func(%tint_arg_buffer_1:ptr<uniform, tint_arg_buffer_struct_1, read> [@binding_point(0, 2)], %tint_dynamic_offset_buffer_1:ptr<storage, array<u32>, read> [@binding_point(0, 3)]):void {
-  $B1: {
+$B1: {  # root
+  %tint_immediate_data:ptr<immediate, tint_immediate_data_struct, read> = var
+}
+
+%foo = @fragment func(%tint_arg_buffer_1:ptr<uniform, tint_arg_buffer_struct_1, read> [@binding_point(0, 2)]):void {
+  $B2: {
     %4:tint_arg_buffer_struct_1 = load %tint_arg_buffer_1
     %5:ptr<storage, i32, read_write> = access %4, 0u
-    %6:ptr<storage, u32, read> = access %tint_dynamic_offset_buffer_1, 3u
-    %7:u32 = load %6
-    %8:ptr<storage, i32, read_write> = msl.pointer_offset %5, %7
-    %9:i32 = load %8
-    %10:i32 = add %9, %9
-    %11:ptr<storage, i32, read_write> = access %4, 0u
-    %12:ptr<storage, u32, read> = access %tint_dynamic_offset_buffer_1, 3u
-    %13:u32 = load %12
-    %14:ptr<storage, i32, read_write> = msl.pointer_offset %11, %13
-    store %14, %10
+    %6:ptr<immediate, array<u32, 4>, read> = access %tint_immediate_data, 0u
+    %7:ptr<immediate, u32, read> = access %6, 3u
+    %8:u32 = load %7
+    %9:ptr<storage, i32, read_write> = msl.pointer_offset %5, %8
+    %10:i32 = load %9
+    %11:i32 = add %10, %10
+    %12:ptr<storage, i32, read_write> = access %4, 0u
+    %13:ptr<immediate, array<u32, 4>, read> = access %tint_immediate_data, 0u
+    %14:ptr<immediate, u32, read> = access %13, 3u
+    %15:u32 = load %14
+    %16:ptr<storage, i32, read_write> = msl.pointer_offset %12, %15
+    store %16, %11
     ret
   }
 }
@@ -1747,12 +1771,13 @@ tint_arg_buffer_struct_1 = struct @align(1), @core.explicit_layout {
 
     ArgumentBufferInfo info{
         .id = 2,
-        .dynamic_buffer_id = 3,
         .binding_info_to_offset_index = {{2, 3}},
         .struct_members = {{.id = 2}},
     };
 
-    ArgumentBuffersConfig cfg{};
+    ArgumentBuffersConfig cfg{
+        .immediate_data_layout = immediate_data_layout.Get(),
+    };
     cfg.group_to_argument_buffer_info.insert({1, info});
     Run(ArgumentBuffers, cfg);
 
@@ -1854,13 +1879,23 @@ $B1: {  # root
 )";
     EXPECT_EQ(src, str());
 
+    core::ir::transform::PrepareImmediateDataConfig immediate_data_config;
+    ASSERT_EQ(immediate_data_config.AddInternalImmediateData(
+                  core::InternalImmediate::kMSLArgumentBuffersDynamicOffsets, 0,
+                  mod.symbols.New("tint_dynamic_offsets"), ty.array<u32, 5>()),
+              Success);
+    auto immediate_data_layout =
+        core::ir::transform::PrepareImmediateData(mod, immediate_data_config);
+    ASSERT_EQ(immediate_data_layout, Success);
+
     ArgumentBufferInfo info{
         .id = 2,
-        .dynamic_buffer_id = 3,
         .binding_info_to_offset_index = {{3, 4}},
         .struct_members = {{.id = 2}, {.id = 3}},
     };
-    ArgumentBuffersConfig cfg{};
+    ArgumentBuffersConfig cfg{
+        .immediate_data_layout = immediate_data_layout.Get(),
+    };
     cfg.group_to_argument_buffer_info.insert({1, info});
     auto result = ArgumentBuffers(mod, cfg);
     ASSERT_NE(result, Success);

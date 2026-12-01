@@ -129,9 +129,8 @@ MutexProtected<NSPRef<id<MTLArgumentEncoder>>>& BindGroupLayout::GetArgumentEnco
 }
 
 void BindGroupLayout::FillTintArgumentBufferInfo(
+    DynamicOffsetsIndex firstDynamicOffsetsIndex,
     tint::msl::writer::ArgumentBufferInfo& info) const {
-    DynamicOffsetsIndex curDynamicOffsetsIndex;
-
     for (const BindingIndex bindingIndex : Range(GetBindingCount())) {
         const BindingInfo& bindingInfo = GetBindingInfo(bindingIndex);
         if (bindingInfo.indexInArray > BindingIndex{0u}) {
@@ -141,8 +140,13 @@ void BindGroupLayout::FillTintArgumentBufferInfo(
 
         if (const auto* binding = std::get_if<BufferBindingInfo>(&bindingInfo.bindingLayout)) {
             if (binding->hasDynamicOffset) {
+                // BindGroupLayoutInternalBase packs dynamic buffers at the front of BindingIndex
+                // sorted by ascending @binding number, matching SetBindGroup's dynamicOffsets
+                // array order.
+                DynamicOffsetsIndex offsetIndex =
+                    firstDynamicOffsetsIndex + BindingIndexToDynamicOffsetsIndex(bindingIndex);
                 info.binding_info_to_offset_index.insert(
-                    {uint32_t{bindingIndex}, uint32_t{curDynamicOffsetsIndex++}});
+                    {uint32_t{bindingIndex}, uint32_t{offsetIndex}});
             }
         }
         info.struct_members.push_back({

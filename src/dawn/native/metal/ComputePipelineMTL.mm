@@ -34,6 +34,7 @@
 #include "src/dawn/native/metal/BackendMTL.h"
 #include "src/dawn/native/metal/DeviceMTL.h"
 #include "src/dawn/native/metal/ImmediatesLayoutMTL.h"
+#include "src/dawn/native/metal/PipelineLayoutMTL.h"
 #include "src/dawn/native/metal/ShaderModuleMTL.h"
 #include "src/dawn/native/metal/UtilsMetal.h"
 #include "src/dawn/platform/metrics/HistogramMacros.h"
@@ -61,6 +62,13 @@ ResultOrUnknownError<Extent3D> ComputePipeline::InitializeImpl() {
 
     mImmediateMask |= GetImmediateBlockBits(offsetof(ComputeImmediates, nonConstantZero),
                                             sizeof(NonConstantZero));
+
+    if (GetDevice()->IsToggleEnabled(Toggle::MetalUseArgumentBuffers)) {
+        DynamicOffsetsIndex dynamicBufferCount = ToBackend(GetLayout())->GetDynamicBufferCount();
+        mImmediateMask |=
+            GetImmediateBlockBits(offsetof(ComputeImmediates, dynamicOffsets),
+                                  size_t{dynamicBufferCount} * kImmediateElementByteSize);
+    }
 
     DAWN_TRY(ToBackend(computeStage.module.Get())
                  ->CreateFunction(SingleShaderStage::Compute, computeStage, ToBackend(GetLayout()),

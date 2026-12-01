@@ -68,6 +68,7 @@ struct FuzzedOptions {
     uint32_t non_constant_zero_offset;
     bool polyfill_extract_bits;
     bool polyfill_bool_vec_dynamic_load;
+    std::optional<uint32_t> argument_buffers_dynamic_offsets_immediate_data_offset;
 
     /// Reflect the fields of this class so that it can be used by tint::ForeachField()
     TINT_REFLECT(FuzzedOptions,
@@ -95,7 +96,8 @@ struct FuzzedOptions {
                  polyfill_bool_vec_dynamic_store,
                  non_constant_zero_offset,
                  polyfill_extract_bits,
-                 polyfill_bool_vec_dynamic_load);
+                 polyfill_bool_vec_dynamic_load,
+                 argument_buffers_dynamic_offsets_immediate_data_offset);
     TINT_REFLECT_HASH_CODE(FuzzedOptions);
 };
 
@@ -161,6 +163,8 @@ Result<SuccessType> IRFuzzer(core::ir::Module& module,
     options.workarounds.polyfill_extract_bits = fuzzed_options.polyfill_extract_bits;
     options.workarounds.polyfill_bool_vec_dynamic_load =
         fuzzed_options.polyfill_bool_vec_dynamic_load;
+    options.argument_buffers_dynamic_offsets_immediate_data_offset =
+        fuzzed_options.argument_buffers_dynamic_offsets_immediate_data_offset;
 
     options.bindings = GenerateBindings(module, ep_name, false, false);
     options.immediate_binding_point = 30;

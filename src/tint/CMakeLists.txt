@@ -120,6 +120,7 @@ function(tint_default_compile_options TARGET)
     -Wno-lifetime-safety-experimental
     # Kept for compatibility with pre-Clang 24 toolchains:
     -Wno-lifetime-safety-invalidation
+    -Wno-missing-designated-field-initializers
     -Wno-experimental-lifetime-safety-field-origin-escape
   )
 
