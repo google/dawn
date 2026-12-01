@@ -1627,6 +1627,8 @@ TEST_P(ResourceTableTests, HasResourceOOBIsFalse) {
 TEST_P(ResourceTableTests, DefaultBindingsAreZeroAndSizeOne) {
     // TODO(473444514): Re-enable when compute shaders support ResourceTable on metal
     DAWN_SUPPRESS_TEST_IF(IsMetal());
+    // TODO(591897446): Crashes on Xclipse GPUs with Vulkan
+    DAWN_SUPPRESS_TEST_IF(IsSamsung() && IsVulkan());
 
     // Create the test pipeline
     wgpu::ShaderModule module = utils::CreateShaderModule(device, R"(
