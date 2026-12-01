@@ -1774,6 +1774,9 @@ ci.thin_tester(
             "real_hardware_win_gtests",
         ],
         mixins = [
+            # TODO(crbug.com/581458341): Remove the limited capacity mixin if
+            # we ever manage to get the fleet usage under control.
+            "limited_capacity_bot",
             "win10_intel_uhd_630_stable",
         ],
         per_test_modifications = {
@@ -1815,6 +1818,9 @@ ci.thin_tester(
             "real_hardware_win_gtests",
         ],
         mixins = [
+            # TODO(crbug.com/581458341): Remove the limited capacity mixin if
+            # we ever manage to get the fleet usage under control.
+            "limited_capacity_bot",
             "win10_intel_uhd_630_stable",
         ],
     ),
@@ -2148,6 +2154,9 @@ ci.thin_tester(
             "real_hardware_win_gtests",
         ],
         mixins = [
+            # TODO(crbug.com/581458341): Remove the limited capacity mixin if
+            # we ever manage to get the fleet usage under control.
+            "limited_capacity_bot",
             "win10_intel_uhd_630_stable",
         ],
     ),
