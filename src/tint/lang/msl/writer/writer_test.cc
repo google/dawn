@@ -610,23 +610,57 @@ TEST_F(MslWriterTest, CanGenerate_DynamicOffsetOnNonBufferType) {
 
     auto* ep = b.ComputeFunction("entry");
     b.Append(ep->Block(), [&] {
-        b.Let("x", var);
+        b.Call<vec2u>(core::BuiltinFn::kTextureDimensions, b.Load(var));
         b.Return(ep);
     });
 
     Options options;
     options.entry_point_name = "entry";
+    options.use_argument_buffers = true;
+    options.argument_buffers_dynamic_offsets_immediate_data_offset = 4;
 
     ArgumentBufferInfo abi;
     abi.id = 0;
     abi.binding_info_to_offset_index.emplace(0, 0);
+    abi.struct_members.push_back({.id = 0});
     options.group_to_argument_buffer_info.emplace(2, abi);
 
     auto result = Generate(options);
     ASSERT_NE(result, Success);
     EXPECT_THAT(result.Failure().reason,
+                testing::HasSubstr("dynamic offset supplied for non-buffer type"));
+}
+
+TEST_F(MslWriterTest, ValidateBindingOptions_ArgumentBufferInfoWithoutArgumentBuffers) {
+    Options options;
+    options.entry_point_name = "entry";
+    options.use_argument_buffers = false;
+    options.group_to_argument_buffer_info.emplace(0, ArgumentBufferInfo{});
+
+    auto* ep = b.ComputeFunction("entry");
+    b.Append(ep->Block(), [&] { b.Return(ep); });
+
+    auto result = Generate(options);
+    ASSERT_NE(result, Success);
+    EXPECT_THAT(result.Failure().reason,
                 testing::HasSubstr(
-                    "dynamic offset supplied for a non-buffer type inside an argument buffer"));
+                    "group_to_argument_buffer_info provided when use_argument_buffers is false"));
+}
+
+TEST_F(MslWriterTest, ValidateBindingOptions_DynamicOffsetsOffsetWithoutArgumentBuffers) {
+    Options options;
+    options.entry_point_name = "entry";
+    options.use_argument_buffers = false;
+    options.argument_buffers_dynamic_offsets_immediate_data_offset = 4;
+
+    auto* ep = b.ComputeFunction("entry");
+    b.Append(ep->Block(), [&] { b.Return(ep); });
+
+    auto result = Generate(options);
+    ASSERT_NE(result, Success);
+    EXPECT_THAT(result.Failure().reason,
+                testing::HasSubstr("argument_buffers_dynamic_offsets_immediate_data_offset "
+                                   "provided when use_argument_buffers is false"));
 }
 
 TEST_F(MslWriterTest, AtomicStoreMax_Supported) {
@@ -1044,6 +1078,47 @@ TEST_F(MslWriterTest, DynamicOffsetsFromImmediate_OffsetIndexTooLarge) {
     ASSERT_NE(result, Success);
     EXPECT_EQ(result.Failure().reason,
               "immediate 'tint_dynamic_offsets' exceeds maximum immediate block size");
+}
+
+TEST_F(MslWriterTest, DynamicOffsetsFromImmediate_MixedWithNonBufferAtBindingZero) {
+    auto* tex = b.Var(
+        "tex", ty.ptr<handle>(ty.sampled_texture(core::type::TextureDimension::k2d, ty.f32())));
+    tex->SetBindingPoint(0, 0);
+    mod.root_block->Append(tex);
+
+    auto* dyn_ub = b.Var("dyn_ub", ty.ptr<uniform, vec4u>());
+    dyn_ub->SetBindingPoint(0, 1);
+    mod.root_block->Append(dyn_ub);
+
+    auto* ep = b.ComputeFunction("entry");
+    b.Append(ep->Block(), [&] {
+        b.Call<vec2u>(core::BuiltinFn::kTextureDimensions, b.Load(tex));
+        b.Let("u", b.Load(dyn_ub));
+        b.Return(ep);
+    });
+
+    Options options;
+    options.entry_point_name = "entry";
+    options.use_argument_buffers = true;
+    options.immediate_binding_point = 30;
+    options.argument_buffers_dynamic_offsets_immediate_data_offset = 4;
+    // WGSL @binding(0) is a texture remapped to [[id(2)]], while WGSL @binding(1) is a dynamic
+    // uniform buffer remapped to [[id(0)]] (the way Dawn would sort BindingIndex values).
+    options.bindings.uniform.emplace(BindingPoint{0, 1}, BindingPoint{0, 0});
+    options.bindings.texture.emplace(BindingPoint{0, 0}, BindingPoint{0, 2});
+    options.group_to_argument_buffer_info.emplace(
+        0, ArgumentBufferInfo{
+               .id = 25,
+               // This applies after remapping, so this refers to the uniform buffer, not the
+               // texture. Otherwise validation would fail or something would generate wrong.
+               .binding_info_to_offset_index = {{0, 0}},
+               .struct_members = {{.id = 0}, {.id = 2}},
+           });
+
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure() << output_.msl;
+    EXPECT_THAT(output_.msl, testing::HasSubstr("reinterpret_cast<const constant uint4*>("
+                                                "reinterpret_cast<const constant char*>("));
 }
 
 TEST_F(MslWriterTest, DynamicOffsetsFromImmediate_MultiGroupUniformAndReadOnlyStorageWithUserImm) {

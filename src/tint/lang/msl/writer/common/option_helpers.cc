@@ -37,6 +37,18 @@ namespace tint::msl::writer {
 using PointToPointMap = tint::Hashmap<tint::BindingPoint, tint::BindingPoint, 8>;
 
 Result<SuccessType> ValidateBindingOptions(const Options& options) {
+    if (!options.use_argument_buffers) {
+        if (!options.group_to_argument_buffer_info.empty()) {
+            return Failure{
+                "group_to_argument_buffer_info provided when use_argument_buffers is false"};
+        }
+        if (options.argument_buffers_dynamic_offsets_immediate_data_offset.has_value()) {
+            return Failure{
+                "argument_buffers_dynamic_offsets_immediate_data_offset provided when "
+                "use_argument_buffers is false"};
+        }
+    }
+
     diag::List diagnostics;
 
     PointToPointMap seen_wgsl_bindings{};
