@@ -1281,6 +1281,13 @@ class Printer : public tint::TextGenerator {
                 }
             }
 
+            // GLSL ES 3.00+ and Desktop GLSL 4.20+ only allow `invariant` on outputs, so emit
+            // `invariant gl_Position;` for vertex outputs and omit it for fragment `gl_FragCoord`.
+            if (attrs.invariant && attrs.builtin == tint::core::BuiltinValue::kPosition &&
+                addrspace == core::AddressSpace::kOut) {
+                Line() << "invariant gl_Position;";
+            }
+
             // Do not emit builtin (gl_) variables, but register the GLSL builtin names so that they
             // are correct at the point of use.
             names_.Add(var->Result(), GLSLBuiltinToString(*attrs.builtin, addrspace));

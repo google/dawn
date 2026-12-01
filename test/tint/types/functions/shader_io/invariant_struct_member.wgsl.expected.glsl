@@ -5,6 +5,7 @@ struct Out {
   vec4 pos;
 };
 
+invariant gl_Position;
 Out main_inner() {
   return Out(vec4(0.0f));
 }

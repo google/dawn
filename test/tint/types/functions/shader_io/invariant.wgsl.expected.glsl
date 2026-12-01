@@ -1,5 +1,6 @@
 #version 310 es
 
+invariant gl_Position;
 vec4 main_inner() {
   return vec4(0.0f);
 }

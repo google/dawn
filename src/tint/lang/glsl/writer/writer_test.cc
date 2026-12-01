@@ -406,5 +406,66 @@ TEST_F(GlslWriterTest, ArrayLengthFromImmediateWithRemappedBinding) {
     EXPECT_THAT(output_.glsl, testing::Not(testing::HasSubstr(".length()")));
 }
 
+TEST_F(GlslWriterTest, InvariantVertexPosition) {
+    auto* func = b.Function("main", ty.vec4f(), core::ir::Function::PipelineStage::kVertex);
+    func->SetReturnBuiltin(core::BuiltinValue::kPosition);
+    func->SetReturnInvariant(true);
+    b.Append(func->Block(), [&] { b.Return(func, b.Zero<vec4<f32>>()); });
+
+    auto result = Generate();
+    ASSERT_EQ(result, Success) << result.Failure().reason << output_.glsl;
+    EXPECT_EQ(output_.glsl, GlslHeader() + R"(
+invariant gl_Position;
+vec4 main_inner() {
+  return vec4(0.0f);
+}
+void main() {
+  vec4 v = main_inner();
+  gl_Position = vec4(v.x, -(v.y), ((2.0f * v.z) - v.w), v.w);
+  gl_PointSize = 1.0f;
+}
+)");
+}
+
+TEST_F(GlslWriterTest, InvariantVertexPositionDesktop) {
+    auto* func = b.Function("main", ty.vec4f(), core::ir::Function::PipelineStage::kVertex);
+    func->SetReturnBuiltin(core::BuiltinValue::kPosition);
+    func->SetReturnInvariant(true);
+    b.Append(func->Block(), [&] { b.Return(func, b.Zero<vec4<f32>>()); });
+
+    Options opts{};
+    opts.version = Version(Version::Standard::kDesktop, 4, 6);
+    auto result = Generate(opts);
+    ASSERT_EQ(result, Success) << result.Failure().reason << output_.glsl;
+    EXPECT_EQ(output_.glsl, R"(#version 460
+
+invariant gl_Position;
+vec4 main_inner() {
+  return vec4(0.0f);
+}
+void main() {
+  vec4 v = main_inner();
+  gl_Position = vec4(v.x, -(v.y), ((2.0f * v.z) - v.w), v.w);
+  gl_PointSize = 1.0f;
+}
+)");
+}
+
+TEST_F(GlslWriterTest, InvariantFragmentPositionInput) {
+    auto* func = b.Function("main", ty.void_(), core::ir::Function::PipelineStage::kFragment);
+    auto* pos = b.FunctionParam("pos", ty.vec4f());
+    pos->SetBuiltin(core::BuiltinValue::kPosition);
+    pos->SetInvariant(true);
+    func->SetParams({pos});
+    b.Append(func->Block(), [&] {
+        b.Let("p", pos);
+        b.Return(func);
+    });
+
+    auto result = Generate();
+    ASSERT_EQ(result, Success) << result.Failure().reason << output_.glsl;
+    EXPECT_THAT(output_.glsl, testing::Not(testing::HasSubstr("invariant")));
+}
+
 }  // namespace
 }  // namespace tint::glsl::writer
