@@ -1503,6 +1503,75 @@ TEST_P(ImmediateDataTests, RenderAllImmediateTypesWithPipelineSwitch) {
     EXPECT_PIXEL_FLOAT_EQ(0.5f, depthTex, 0, 0);
 }
 
+// Verify that updating only dynamic offsets on an already-bound BindGroup updates dynamicOffsets
+// while preserving previously uploaded user immediates and storage buffer lengths (arrayLength).
+TEST_P(ImmediateDataTests, UpdatingOnlyDynamicOffsetPreservesImmediatesAndArrayLength) {
+    constexpr uint32_t kOffset = 256;
+
+    wgpu::ShaderModule module = utils::CreateShaderModule(device, R"(
+        var<immediate> imm : u32;
+        @group(0) @binding(0) var<storage, read> inBuf : array<u32>;
+        @group(0) @binding(1) var<storage, read_write> outBuf : array<u32>;
+
+        @compute @workgroup_size(1) fn main() {
+            outBuf[inBuf[0]] = imm + inBuf[1] + arrayLength(&inBuf);
+        }
+    )");
+
+    wgpu::BindGroupLayout bgl = utils::MakeBindGroupLayout(
+        device, {
+                    {0, wgpu::ShaderStage::Compute, wgpu::BufferBindingType::ReadOnlyStorage, true},
+                    {1, wgpu::ShaderStage::Compute, wgpu::BufferBindingType::Storage},
+                });
+
+    wgpu::ComputePipelineDescriptor csDesc = {
+        .layout = utils::MakePipelineLayout(device, {bgl}, 4),
+        .compute = {.module = module},
+    };
+    wgpu::ComputePipeline pipeline = device.CreateComputePipeline(&csDesc);
+
+    constexpr uint32_t kBoundElements = 6;
+    std::vector<uint32_t> sData(kOffset / sizeof(uint32_t) + kBoundElements, 0);
+    sData[0] = 0;                                // Output index for dispatch 1
+    sData[1] = 10;                               // Value for dispatch 1
+    sData[kOffset / sizeof(uint32_t)] = 1;       // Output index for dispatch 2
+    sData[kOffset / sizeof(uint32_t) + 1] = 20;  // Value for dispatch 2
+    wgpu::Buffer inBuf = utils::CreateBufferFromData(
+        device, sData.data(), sData.size() * sizeof(uint32_t), wgpu::BufferUsage::Storage);
+    wgpu::Buffer outBuf = utils::CreateBufferFromData(
+        device, wgpu::BufferUsage::Storage | wgpu::BufferUsage::CopySrc, {0u, 0u});
+
+    wgpu::BindGroup bg = utils::MakeBindGroup(device, bgl,
+                                              {
+                                                  {0, inBuf, 0, kBoundElements * sizeof(uint32_t)},
+                                                  {1, outBuf},
+                                              });
+
+    uint32_t imm = 42;
+    uint32_t offset0 = 0;
+    uint32_t offset1 = kOffset;
+
+    wgpu::CommandEncoder enc = device.CreateCommandEncoder();
+    wgpu::ComputePassEncoder pass = enc.BeginComputePass();
+    pass.SetPipeline(pipeline);
+    pass.SetImmediates(0, &imm, sizeof(imm));
+    pass.SetBindGroup(0, bg, 1, &offset0);
+    pass.DispatchWorkgroups(1);
+    // Second dispatch updates ONLY dynamic offsets on the same BindGroup.
+    pass.SetBindGroup(0, bg, 1, &offset1);
+    pass.DispatchWorkgroups(1);
+    pass.End();
+
+    wgpu::CommandBuffer commands = enc.Finish();
+    queue.Submit(1, &commands);
+
+    std::array<uint32_t, 2> expected = {
+        42 + 10 + 6,
+        42 + 20 + 6,
+    };
+    EXPECT_BUFFER_U32_RANGE_EQ(expected.data(), outBuf, 0, 2);
+}
+
 DAWN_INSTANTIATE_TEST(ImmediateDataTests,
                       D3D11Backend(),
                       D3D12Backend(),

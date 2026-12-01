@@ -70,8 +70,11 @@ class BindGroupTracker : public BindGroupTrackerBase<true> {
                 immediates->SetDynamicOffsets(pipelineLayout->GetDynamicOffsetStartIndex(index),
                                               dynamicOffsets);
             }
-            ApplyBindGroup(encoder, index, ToBackend(mBindGroups[index]), dynamicOffsets,
-                           pipelineLayout);
+            // With argument buffers, we don't need to rebind to apply a dynamic offset.
+            if (!mUseArgumentBuffers || mDirtyBindGroups[index]) {
+                ApplyBindGroup(encoder, index, ToBackend(mBindGroups[index]), dynamicOffsets,
+                               pipelineLayout);
+            }
         }
 
         AfterApply();
@@ -94,7 +97,10 @@ class BindGroupTracker : public BindGroupTrackerBase<true> {
         // TODO(crbug.com/dawn/854): Maintain buffers and offsets arrays in BindGroup
         // so that we only have to do one setVertexBuffers and one setFragmentBuffers
         // call here.
-        for (BindingIndex bindingIndex : Range(group->GetLayout()->GetBindingCount())) {
+        const auto bindingIndices = mUseArgumentBuffers
+                                        ? group->GetLayout()->GetBufferIndices()
+                                        : Range(group->GetLayout()->GetBindingCount());
+        for (BindingIndex bindingIndex : bindingIndices) {
             const BindingInfo& bindingInfo = group->GetLayout()->GetBindingInfo(bindingIndex);
 
             bool hasVertStage =
@@ -122,24 +128,23 @@ class BindGroupTracker : public BindGroupTrackerBase<true> {
             }
 
             auto HandleTextureBinding = [&]() {
+                DAWN_ASSERT(!mUseArgumentBuffers);
                 auto textureView = ToBackend(group->GetBindingAsTextureView(bindingIndex));
                 id<MTLTexture> texture = textureView->GetMTLTexture();
-                if (!mUseArgumentBuffers) {
-                    if (hasVertStage &&
-                        mBoundTextures[SingleShaderStage::Vertex][vertIndex] != texture) {
-                        mBoundTextures[SingleShaderStage::Vertex][vertIndex] = texture;
-                        [render setVertexTexture:texture atIndex:vertIndex];
-                    }
-                    if (hasFragStage &&
-                        mBoundTextures[SingleShaderStage::Fragment][fragIndex] != texture) {
-                        mBoundTextures[SingleShaderStage::Fragment][fragIndex] = texture;
-                        [render setFragmentTexture:texture atIndex:fragIndex];
-                    }
-                    if (hasComputeStage &&
-                        mBoundTextures[SingleShaderStage::Compute][computeIndex] != texture) {
-                        mBoundTextures[SingleShaderStage::Compute][computeIndex] = texture;
-                        [compute setTexture:texture atIndex:computeIndex];
-                    }
+                if (hasVertStage &&
+                    mBoundTextures[SingleShaderStage::Vertex][vertIndex] != texture) {
+                    mBoundTextures[SingleShaderStage::Vertex][vertIndex] = texture;
+                    [render setVertexTexture:texture atIndex:vertIndex];
+                }
+                if (hasFragStage &&
+                    mBoundTextures[SingleShaderStage::Fragment][fragIndex] != texture) {
+                    mBoundTextures[SingleShaderStage::Fragment][fragIndex] = texture;
+                    [render setFragmentTexture:texture atIndex:fragIndex];
+                }
+                if (hasComputeStage &&
+                    mBoundTextures[SingleShaderStage::Compute][computeIndex] != texture) {
+                    mBoundTextures[SingleShaderStage::Compute][computeIndex] = texture;
+                    [compute setTexture:texture atIndex:computeIndex];
                 }
             };
 
@@ -197,28 +202,23 @@ class BindGroupTracker : public BindGroupTrackerBase<true> {
                     }
                 },
                 [&](const SamplerBindingInfo&) {
+                    DAWN_ASSERT(!mUseArgumentBuffers);
                     auto sampler = ToBackend(group->GetBindingAsSampler(bindingIndex));
                     id<MTLSamplerState> samplerState = sampler->GetMTLSamplerState();
-                    if (!mUseArgumentBuffers) {
-                        if (hasVertStage &&
-                            mBoundSamplers[SingleShaderStage::Vertex][vertIndex] != samplerState) {
-                            mBoundSamplers[SingleShaderStage::Vertex][vertIndex] = samplerState;
-                            [render setVertexSamplerState:samplerState atIndex:uint32_t{vertIndex}];
-                        }
-                        if (hasFragStage &&
-                            mBoundSamplers[SingleShaderStage::Fragment][fragIndex] !=
-                                samplerState) {
-                            mBoundSamplers[SingleShaderStage::Fragment][fragIndex] = samplerState;
-                            [render setFragmentSamplerState:samplerState
-                                                    atIndex:uint32_t{fragIndex}];
-                        }
-                        if (hasComputeStage &&
-                            mBoundSamplers[SingleShaderStage::Compute][computeIndex] !=
-                                samplerState) {
-                            mBoundSamplers[SingleShaderStage::Compute][computeIndex] = samplerState;
-                            [compute setSamplerState:sampler->GetMTLSamplerState()
-                                             atIndex:uint32_t{computeIndex}];
-                        }
+                    if (hasVertStage &&
+                        mBoundSamplers[SingleShaderStage::Vertex][vertIndex] != samplerState) {
+                        mBoundSamplers[SingleShaderStage::Vertex][vertIndex] = samplerState;
+                        [render setVertexSamplerState:samplerState atIndex:uint32_t{vertIndex}];
+                    }
+                    if (hasFragStage &&
+                        mBoundSamplers[SingleShaderStage::Fragment][fragIndex] != samplerState) {
+                        mBoundSamplers[SingleShaderStage::Fragment][fragIndex] = samplerState;
+                        [render setFragmentSamplerState:samplerState atIndex:uint32_t{fragIndex}];
+                    }
+                    if (hasComputeStage &&
+                        mBoundSamplers[SingleShaderStage::Compute][computeIndex] != samplerState) {
+                        mBoundSamplers[SingleShaderStage::Compute][computeIndex] = samplerState;
+                        [compute setSamplerState:samplerState atIndex:uint32_t{computeIndex}];
                     }
                 },
                 [&](const StaticSamplerBindingInfo&) {
