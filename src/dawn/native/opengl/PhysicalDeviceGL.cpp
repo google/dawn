@@ -532,6 +532,11 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
     deviceToggles->Default(Toggle::GLHoistConstantArrayInitializers,
                            mVendorId == gpu_info::kVendorID_ImgTec);
 
+    // (crbug.com/588864303): PowerVR GLSL compiler truncates/overflows fixed-size stack buffers
+    // when deserializing storage buffer types with long internal member keys.
+    deviceToggles->Default(Toggle::GLLimitStorageBufferKeyLength,
+                           mVendorId == gpu_info::kVendorID_ImgTec);
+
     // (crbug.com/379551588): The ARM Mali shader compiler has memory safety issues when
     // compiling pack4x8snorm/pack4x8unorm/unpack4x8snorm/unpack4x8unorm. The Vulkan backend
     // polyfills them on every ARM proprietary driver; do the same for the GL(ES) backend, which

@@ -157,11 +157,17 @@ struct Options {
         /// element extractions and a branchless scalar select chain.
         bool polyfill_bool_vec_dynamic_load = false;
 
+        /// Set to `true` to reject storage buffers whose estimated serialized member key length
+        /// exceeds 31 bytes to work around buffer truncation and stack buffer overflow bugs in the
+        /// PowerVR GLSL compiler (crbug.com/588864303).
+        bool limit_storage_buffer_key_length = false;
+
         /// Reflect the fields of this class so that it can be used by tint::ForeachField()
         TINT_REFLECT(Workarounds,
                      hoist_constant_array_initializers,
                      polyfill_pack_unpack_4x8_norm,
-                     polyfill_bool_vec_dynamic_load);
+                     polyfill_bool_vec_dynamic_load,
+                     limit_storage_buffer_key_length);
         TINT_REFLECT_HASH_CODE(Workarounds);
 
         bool operator==(const Workarounds&) const = default;

@@ -4037,6 +4037,150 @@ fn main(inp : In) {
     queue.Submit(1, &commands);
 }
 
+// Regression test for crbug.com/588864303 where a deeply nested struct in a storage buffer
+// triggers a crash in the PowerVR GLSL compiler when deserializing the intermediate shader on
+// first draw.
+TEST_P(ShaderTests, DeeplyNestedStorageStruct) {
+    DAWN_TEST_UNSUPPORTED_IF(GetSupportedLimits().maxStorageBuffersInFragmentStage < 1);
+
+    constexpr uint32_t kDepth = 5;
+
+    std::string shader = "struct S0 { v: vec4f }\n";
+    std::string access = "s";
+    for (uint32_t i = 1; i <= kDepth; ++i) {
+        shader +=
+            "struct S" + std::to_string(i) + " { m: array<S" + std::to_string(i - 1) + ", 1> }\n";
+        access += ".m[0]";
+    }
+    access += ".v";
+
+    shader += "@group(0) @binding(0) var<storage, read> s: S" + std::to_string(kDepth) + ";\n";
+    shader += R"(
+@vertex fn vs() -> @builtin(position) vec4f {
+    return vec4f(0.0, 0.0, 0.0, 1.0);
+}
+@fragment fn fs() -> @location(0) vec4f {
+    return )" +
+              access +
+              R"(;
+}
+)";
+
+    wgpu::ShaderModule module = utils::CreateShaderModule(device, shader.c_str());
+
+    utils::BasicRenderPass renderPass = utils::CreateBasicRenderPass(device, 1, 1);
+
+    utils::ComboRenderPipelineDescriptor descriptor;
+    descriptor.vertex.module = module;
+    descriptor.vertex.entryPoint = "vs";
+    descriptor.cFragment.module = module;
+    descriptor.cFragment.entryPoint = "fs";
+    descriptor.cTargets[0].format = renderPass.colorFormat;
+    descriptor.primitive.topology = wgpu::PrimitiveTopology::PointList;
+
+    if (HasToggleEnabled("gl_limit_storage_buffer_key_length")) {
+        ASSERT_DEVICE_ERROR(device.CreateRenderPipeline(&descriptor));
+        return;
+    }
+
+    wgpu::RenderPipeline pipeline = device.CreateRenderPipeline(&descriptor);
+
+    std::vector<float> color = {1.0f, 0.0f, 0.0f, 1.0f};
+    wgpu::Buffer buffer = utils::CreateBufferFromData(
+        device, color.data(), color.size() * sizeof(float), wgpu::BufferUsage::Storage);
+    wgpu::BindGroup bindGroup =
+        utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0), {{0, buffer}});
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&renderPass.renderPassInfo);
+    pass.SetPipeline(pipeline);
+    pass.SetBindGroup(0, bindGroup);
+    pass.Draw(1);
+    pass.End();
+
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    EXPECT_PIXEL_RGBA8_EQ(utils::RGBA8::kRed, renderPass.color, 0, 0);
+}
+
+// Regression test for crbug.com/588864303 where a wide nested struct in a storage buffer pushes
+// the PowerVR GLSL compiler's serialized member key past its 32-byte truncation limit (while
+// staying well below the 96-byte stack overflow threshold exercised by DeeplyNestedStorageStruct),
+// triggering a heap out-of-bounds read/type confusion in DeserializeModuleFromGLSLIntermediate.
+TEST_P(ShaderTests, NestedWideStorageStruct) {
+    DAWN_TEST_UNSUPPORTED_IF(GetSupportedLimits().maxStorageBuffersInFragmentStage < 1);
+
+    // Composite nesting depth is 7 (f32=0, S0=1, array=2, S1=3, array=4, S2=5, array=6, S3=7).
+    // PowerVR's key for S1.m is 30 bytes ("bXXXXXXXX.0.10.X.0.10.X.0.2000"), and its array element
+    // entry S1.m.X.0 is 34 bytes ("...2000.X.0").
+    auto makePadFields = [](uint32_t count) {
+        std::string fields;
+        for (uint32_t i = 0; i < count; ++i) {
+            fields += "p" + std::to_string(i) + ": f32, ";
+        }
+        return fields;
+    };
+
+    constexpr uint32_t kS0Pad = 700;
+    constexpr uint32_t kS1Pad = 2000;
+    constexpr uint32_t kS2Pad = 10;
+    constexpr uint32_t kS3Pad = 10;
+
+    std::string shader = "struct S0 { " + makePadFields(kS0Pad) + "v: f32 }\n";
+    shader += "struct S1 { " + makePadFields(kS1Pad) + "m: array<S0, 1> }\n";
+    shader += "struct S2 { " + makePadFields(kS2Pad) + "m: array<S1, 1> }\n";
+    shader += "struct S3 { " + makePadFields(kS3Pad) + "m: array<S2, 1> }\n";
+    shader += R"(
+@group(0) @binding(0) var<storage, read> s: S3;
+@vertex fn vs() -> @builtin(position) vec4f {
+    return vec4f(0.0, 0.0, 0.0, 1.0);
+}
+@fragment fn fs() -> @location(0) vec4f {
+    return vec4f(s.m[0].m[0].m[0].v, 0.0, 0.0, 1.0);
+}
+)";
+
+    wgpu::ShaderModule module = utils::CreateShaderModule(device, shader.c_str());
+
+    utils::BasicRenderPass renderPass = utils::CreateBasicRenderPass(device, 1, 1);
+
+    utils::ComboRenderPipelineDescriptor descriptor;
+    descriptor.vertex.module = module;
+    descriptor.vertex.entryPoint = "vs";
+    descriptor.cFragment.module = module;
+    descriptor.cFragment.entryPoint = "fs";
+    descriptor.cTargets[0].format = renderPass.colorFormat;
+    descriptor.primitive.topology = wgpu::PrimitiveTopology::PointList;
+
+    if (HasToggleEnabled("gl_limit_storage_buffer_key_length")) {
+        ASSERT_DEVICE_ERROR(device.CreateRenderPipeline(&descriptor));
+        return;
+    }
+
+    wgpu::RenderPipeline pipeline = device.CreateRenderPipeline(&descriptor);
+
+    constexpr size_t kNumFloats = kS0Pad + 1 + kS1Pad + kS2Pad + kS3Pad;
+    std::vector<float> data(kNumFloats, 0.0f);
+    data[kNumFloats - 1] = 1.0f;
+    wgpu::Buffer buffer = utils::CreateBufferFromData(
+        device, data.data(), data.size() * sizeof(float), wgpu::BufferUsage::Storage);
+    wgpu::BindGroup bindGroup =
+        utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0), {{0, buffer}});
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&renderPass.renderPassInfo);
+    pass.SetPipeline(pipeline);
+    pass.SetBindGroup(0, bindGroup);
+    pass.Draw(1);
+    pass.End();
+
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    EXPECT_PIXEL_RGBA8_EQ(utils::RGBA8::kRed, renderPass.color, 0, 0);
+}
+
 DAWN_INSTANTIATE_TEST(ShaderTests,
                       D3D11Backend(),
                       D3D12Backend(),

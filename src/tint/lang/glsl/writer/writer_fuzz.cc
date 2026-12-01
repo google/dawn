@@ -55,6 +55,7 @@ struct FuzzedOptions {
     bool hoist_constant_array_initializers;
     bool polyfill_pack_unpack_4x8_norm;
     bool polyfill_bool_vec_dynamic_load;
+    bool limit_storage_buffer_key_length;
 
     /// Reflect the fields of this class so that it can be used by tint::ForeachField()
     TINT_REFLECT(FuzzedOptions,
@@ -69,7 +70,8 @@ struct FuzzedOptions {
                  has_gl_ext_conservative_depth,
                  hoist_constant_array_initializers,
                  polyfill_pack_unpack_4x8_norm,
-                 polyfill_bool_vec_dynamic_load);
+                 polyfill_bool_vec_dynamic_load,
+                 limit_storage_buffer_key_length);
     TINT_REFLECT_HASH_CODE(FuzzedOptions);
 };
 
@@ -119,6 +121,8 @@ Result<SuccessType> IRFuzzer(core::ir::Module& module,
         fuzzed_options.polyfill_pack_unpack_4x8_norm;
     options.workarounds.polyfill_bool_vec_dynamic_load =
         fuzzed_options.polyfill_bool_vec_dynamic_load;
+    options.workarounds.limit_storage_buffer_key_length =
+        fuzzed_options.limit_storage_buffer_key_length;
 
     options.version = Version(Version::Standard::kES, 3, 1);
 
