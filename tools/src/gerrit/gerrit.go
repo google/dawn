@@ -192,9 +192,11 @@ func (g *Gerrit) AddLabel(ctx context.Context, changeID, revisionID, message, la
 	return nil
 }
 
-// Abandon abandons the change with the given changeID.
-func (g *Gerrit) Abandon(ctx context.Context, changeID string) error {
-	_, _, err := g.client.Changes.AbandonChange(ctx, changeID, &gerrit.AbandonInput{})
+// Abandon abandons the change with the given changeID and optional message.
+func (g *Gerrit) Abandon(ctx context.Context, changeID, message string) error {
+	_, _, err := g.client.Changes.AbandonChange(ctx, changeID, &gerrit.AbandonInput{
+		Message: message,
+	})
 	if err != nil {
 		return err
 	}

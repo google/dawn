@@ -411,7 +411,7 @@ func (r *roller) roll(ctx context.Context) error {
 		log.Printf("abandoning %v existing roll...", len(existingRolls))
 		if !r.flags.dryRun {
 			for _, change := range existingRolls {
-				if err := r.gerrit.Abandon(ctx, change.ChangeID); err != nil {
+				if err := r.gerrit.Abandon(ctx, change.ChangeID, ""); err != nil {
 					return err
 				}
 			}
@@ -533,7 +533,9 @@ func (r *roller) roll(ctx context.Context) error {
 
 		if attempt >= r.flags.maxAttempts {
 			err := fmt.Errorf("CTS failed after %v retries.\nGiving up", attempt)
-			r.gerrit.Comment(ctx, ps, err.Error(), nil)
+			if abandonErr := r.gerrit.Abandon(ctx, changeID, err.Error()); abandonErr != nil {
+				return fmt.Errorf("%w\nfailed to abandon change '%v': %v", err, changeID, abandonErr)
+			}
 			return err
 		}
 
