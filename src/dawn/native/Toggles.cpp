@@ -524,9 +524,11 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
      {"vulkan_split_buffer_texture_copy_for_array_layers",
       "Split a multi-layer buffer-to-texture / texture-to-buffer copy into one vkCmdCopy*Image "
       "region per array layer / depth slice, each with an explicit per-layer buffer offset, "
-      "instead of a single region with layerCount > 1. Workaround for Huawei Maleoon GPUs, whose "
-      "drivers mis-stride the buffer between layers when bufferImageHeight is padded, corrupting "
-      "every layer after the first.",
+      "instead of a single region with layerCount > 1. Workaround for Huawei Maleoon GPUs "
+      "(crbug.com/520126486), whose drivers mis-stride the buffer between layers when "
+      "bufferImageHeight is padded, corrupting every layer after the first, and for Windows Intel "
+      "Vulkan drivers (crbug.com/590790716) that can hang or crash on multi-layer host-visible "
+      "buffer copies with bytesPerRow >= 16 KiB.",
       "https://issues.chromium.org/issues/520126486", ToggleStage::Device}},
     {Toggle::VulkanForceAlphaWriteForAlphaToCoverage,
      {"vulkan_force_alpha_write_for_alpha_to_coverage",

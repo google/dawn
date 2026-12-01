@@ -1286,6 +1286,10 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         // Dynamically indexed stores on boolean vectors cause crashes on Intel Windows Vulkan
         // (crbug.com/556809584).
         deviceToggles->Default(Toggle::PolyfillBoolVecDynamicStore, true);
+
+        // Multi-layer buffer-to-texture copies from host-visible buffers with bytesPerRow >= 16 KiB
+        // can hang or crash the GPU driver on Intel Windows Vulkan (crbug.com/590790716).
+        deviceToggles->Default(Toggle::VulkanSplitBufferTextureCopyForArrayLayers, true);
     }
 
     // The environment can request to various options for depth-stencil formats that could be

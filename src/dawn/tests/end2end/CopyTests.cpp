@@ -3254,7 +3254,9 @@ TEST_P(CopyTests_B2T, ReallyLargeBytesPerRow) {
     // - 18-bit row-pitch bytes boundary and near/above-boundary values to catch truncation
     //   behavior (262144->0, 262400->256, 524288/1048576->0 without the workaround)
     // - 14-bit row-width texels boundary with 1 byte/texel format (such as R8Unorm)
-    for (uint32_t bytesPerRow : {(1u << 18), (1u << 18) + 256u, (1u << 19), (1u << 20)}) {
+    // - 16 KiB for multi-layer MapWrite copies on Windows Intel Vulkan (crbug.com/590790716)
+    for (uint32_t bytesPerRow :
+         {(1u << 14), (1u << 18), (1u << 18) + 256u, (1u << 19), (1u << 20)}) {
         SCOPED_TRACE(Message() << "bytesPerRow=" << bytesPerRow);
         BufferSpec bufferSpec = MinimumBufferSpec({2, 2, 2}, /*overrideBytesPerRow=*/bytesPerRow);
         DoTest(textureSpec, bufferSpec, {2, 2, 2});
