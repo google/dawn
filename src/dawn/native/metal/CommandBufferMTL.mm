@@ -753,6 +753,9 @@ MaybeError CommandBuffer::RecordComputePass(CommandRecordingContext* commandCont
             case Command::Dispatch: {
                 DispatchCmd* dispatch = mCommands.NextCommand<DispatchCmd>();
 
+                const SyncScopeResourceUsage& scope =
+                    resourceUsage.dispatchUsages[currentDispatch++];
+
                 // Skip noop dispatches, it can causes issues on some systems.
                 if (dispatch->x == 0 || dispatch->y == 0 || dispatch->z == 0) {
                     break;
@@ -760,22 +763,22 @@ MaybeError CommandBuffer::RecordComputePass(CommandRecordingContext* commandCont
 
                 bindGroups.Apply(encoder, &immediates);
                 immediates.Apply(encoder, &storageBufferLengths);
-                MetalComputePassMakeResourcesResident(
-                    GetDevice(), encoder, resourceUsage.dispatchUsages[currentDispatch]);
+                MetalComputePassMakeResourcesResident(GetDevice(), encoder, scope);
 
                 [encoder dispatchThreadgroups:MTLSizeMake(dispatch->x, dispatch->y, dispatch->z)
                         threadsPerThreadgroup:lastPipeline->GetLocalWorkGroupSize()];
-                currentDispatch++;
                 break;
             }
 
             case Command::DispatchIndirect: {
                 DispatchIndirectCmd* dispatch = mCommands.NextCommand<DispatchIndirectCmd>();
 
+                const SyncScopeResourceUsage& scope =
+                    resourceUsage.dispatchUsages[currentDispatch++];
+
                 bindGroups.Apply(encoder, &immediates);
                 immediates.Apply(encoder, &storageBufferLengths);
-                MetalComputePassMakeResourcesResident(
-                    GetDevice(), encoder, resourceUsage.dispatchUsages[currentDispatch]);
+                MetalComputePassMakeResourcesResident(GetDevice(), encoder, scope);
 
                 Buffer* buffer = ToBackend(dispatch->indirectBuffer.Get());
                 buffer->TrackUsage();
@@ -784,7 +787,6 @@ MaybeError CommandBuffer::RecordComputePass(CommandRecordingContext* commandCont
                     dispatchThreadgroupsWithIndirectBuffer:indirectBuffer
                                       indirectBufferOffset:dispatch->indirectOffset
                                      threadsPerThreadgroup:lastPipeline->GetLocalWorkGroupSize()];
-                currentDispatch++;
                 break;
             }
 
