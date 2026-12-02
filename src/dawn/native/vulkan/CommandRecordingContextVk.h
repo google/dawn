@@ -31,7 +31,6 @@
 
 #include "absl/container/flat_hash_set.h"
 #include "partition_alloc/pointers/raw_ptr.h"
-#include "partition_alloc/pointers/raw_ptr_exclusion.h"
 #include "src/dawn/common/vulkan_platform.h"
 #include "src/dawn/native/vulkan/BufferVk.h"
 #include "src/dawn/native/vulkan/VulkanFunctions.h"
@@ -41,10 +40,8 @@ namespace dawn::native::vulkan {
 
 class Texture;
 
-// Wrapping class that currently associates a command buffer to it's corresponding pool.
+// Wrapping class that currently associates a command buffer to its corresponding pool.
 // TODO(dawn:1601) Revisit this structure since it is where the 1:1 mapping is implied.
-//                 Also consider reusing this in CommandRecordingContext below instead of
-//                 flattening the pool and command buffer again.
 struct CommandPoolAndBuffer {
     VkCommandPool pool = VK_NULL_HANDLE;
     VkCommandBuffer commandBuffer = VK_NULL_HANDLE;
@@ -80,16 +77,14 @@ struct CommandRecordingContext : NonMovable {
     absl::flat_hash_set<Ref<Buffer>> mappableBuffersForEagerTransition;
 
     // For Device state tracking only.
-    VkCommandPool commandPool = VK_NULL_HANDLE;
     bool needsSubmit = false;
     bool used = false;
 
-    // In some cases command buffer will need to be split to accomodate driver bug workarounds.
+    // In some cases command buffer will need to be split to accommodate driver bug workarounds.
     // See the VulkanSplitCommandBufferOnDepthStencilComputeSampleAfterRenderPass toggle as an
-    // example. This tracks the list of all command buffers used for this recording context,
-    // with commandBuffer always being the last element.
-    RAW_PTR_EXCLUSION std::vector<VkCommandBuffer> commandBufferList;
-    std::vector<VkCommandPool> commandPoolList;
+    // example. This tracks the list of all command pool/buffer pairs used for this recording
+    // context, with `commandBuffer` always matching the last element's command buffer.
+    std::vector<CommandPoolAndBuffer> commandPoolAndBufferList;
 
     // Need to track if a render pass has already been recorded for the
     // VulkanSplitCommandBufferOnComputePassAfterRenderPass workaround.

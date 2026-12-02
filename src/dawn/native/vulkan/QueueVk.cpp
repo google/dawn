@@ -33,6 +33,7 @@
 #include <utility>
 
 #include "absl/cleanup/cleanup.h"
+#include "absl/container/inlined_vector.h"
 #include "dawn/platform/DawnPlatform.h"
 #include "partition_alloc/pointers/raw_ptr.h"
 #include "src/dawn/common/Math.h"
@@ -197,15 +198,13 @@ CommandRecordingContext* Queue::GetPendingRecordingContext(SubmitMode submitMode
 MaybeError Queue::PrepareRecordingContext() {
     DAWN_ASSERT(!mRecordingContext.needsSubmit);
     DAWN_ASSERT(mRecordingContext.commandBuffer == VK_NULL_HANDLE);
-    DAWN_ASSERT(mRecordingContext.commandPool == VK_NULL_HANDLE);
+    DAWN_ASSERT(mRecordingContext.commandPoolAndBufferList.empty());
 
     CommandPoolAndBuffer commands;
     DAWN_TRY_ASSIGN(commands, BeginVkCommandBuffer());
 
     mRecordingContext.commandBuffer = commands.commandBuffer;
-    mRecordingContext.commandPool = commands.pool;
-    mRecordingContext.commandBufferList.push_back(commands.commandBuffer);
-    mRecordingContext.commandPoolList.push_back(commands.pool);
+    mRecordingContext.commandPoolAndBufferList.push_back(commands);
 
     return {};
 }
@@ -234,9 +233,7 @@ MaybeError Queue::SplitRecordingContext(CommandRecordingContext* recordingContex
     DAWN_TRY_ASSIGN(commands, BeginVkCommandBuffer());
 
     recordingContext->commandBuffer = commands.commandBuffer;
-    recordingContext->commandPool = commands.pool;
-    recordingContext->commandBufferList.push_back(commands.commandBuffer);
-    recordingContext->commandPoolList.push_back(commands.pool);
+    recordingContext->commandPoolAndBufferList.push_back(commands);
     recordingContext->hasRecordedRenderPass = false;
 
     return {};
@@ -331,15 +328,20 @@ MaybeError Queue::SubmitPendingCommandsImpl() {
     std::vector<VkPipelineStageFlags> dstStageMasks(mRecordingContext.waitSemaphores.size(),
                                                     VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
 
+    absl::InlinedVector<VkCommandBuffer, 4> commandBuffers;
+    commandBuffers.reserve(mRecordingContext.commandPoolAndBufferList.size());
+    for (const CommandPoolAndBuffer& commands : mRecordingContext.commandPoolAndBufferList) {
+        commandBuffers.push_back(commands.commandBuffer);
+    }
+
     VkSubmitInfo submitInfo;
     submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
     submitInfo.pNext = nullptr;
     submitInfo.waitSemaphoreCount = static_cast<uint32_t>(mRecordingContext.waitSemaphores.size());
     submitInfo.pWaitSemaphores = AsVkArray(mRecordingContext.waitSemaphores.data());
     submitInfo.pWaitDstStageMask = dstStageMasks.data();
-    submitInfo.commandBufferCount =
-        checked_cast<uint32_t>(mRecordingContext.commandBufferList.size());
-    submitInfo.pCommandBuffers = mRecordingContext.commandBufferList.data();
+    submitInfo.commandBufferCount = checked_cast<uint32_t>(commandBuffers.size());
+    submitInfo.pCommandBuffers = commandBuffers.data();
     submitInfo.signalSemaphoreCount =
         checked_cast<uint32_t>(mRecordingContext.signalSemaphores.size());
     submitInfo.pSignalSemaphores = AsVkArray(mRecordingContext.signalSemaphores.data());

@@ -27,6 +27,8 @@
 
 #include "src/dawn/native/vulkan/CommandRecordingContextVk.h"
 
+#include <utility>
+
 #include "src/dawn/native/vulkan/DeviceVk.h"
 #include "src/dawn/native/vulkan/FencedDeleter.h"
 #include "vulkan/vulkan_core.h"
@@ -35,9 +37,7 @@ namespace dawn::native::vulkan {
 
 CommandRecordingContext::~CommandRecordingContext() {
     DAWN_ASSERT(commandBuffer == VK_NULL_HANDLE);
-    DAWN_ASSERT(commandPool == VK_NULL_HANDLE);
-    DAWN_ASSERT(commandBufferList.empty());
-    DAWN_ASSERT(commandPoolList.empty());
+    DAWN_ASSERT(commandPoolAndBufferList.empty());
     DAWN_ASSERT(waitSemaphores.empty());
     DAWN_ASSERT(signalSemaphores.empty());
     DAWN_ASSERT(tempBuffers.empty());
@@ -72,17 +72,8 @@ void CommandRecordingContext::EmitBufferBarrierIfNecessary(Device* device,
 }
 
 std::vector<CommandPoolAndBuffer> CommandRecordingContext::AcquireCommands() {
-    DAWN_ASSERT(commandPoolList.size() == commandBufferList.size());
-    std::vector<CommandPoolAndBuffer> commands;
-    commands.reserve(commandBufferList.size());
-    for (size_t i = 0; i < commandBufferList.size(); ++i) {
-        commands.push_back({commandPoolList[i], commandBufferList[i]});
-    }
-    commandPoolList.clear();
-    commandBufferList.clear();
-    commandPool = VK_NULL_HANDLE;
     commandBuffer = VK_NULL_HANDLE;
-    return commands;
+    return std::exchange(commandPoolAndBufferList, {});
 }
 
 void CommandRecordingContext::ResetWaitSemaphores(Device* device) {
@@ -94,9 +85,7 @@ void CommandRecordingContext::ResetWaitSemaphores(Device* device) {
 
 void CommandRecordingContext::Reset(Device* device) {
     DAWN_ASSERT(commandBuffer == VK_NULL_HANDLE);
-    DAWN_ASSERT(commandPool == VK_NULL_HANDLE);
-    DAWN_ASSERT(commandBufferList.empty());
-    DAWN_ASSERT(commandPoolList.empty());
+    DAWN_ASSERT(commandPoolAndBufferList.empty());
 
     ResetWaitSemaphores(device);
     signalSemaphores.clear();
