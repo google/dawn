@@ -362,19 +362,22 @@ class Printer {
                                SpvFPFastMathModeAllowContractMask |
                                SpvFPFastMathModeAllowReassocMask |
                                SpvFPFastMathModeAllowTransformMask;
-        if (options_.extensions.use_float_controls2) {
+        if (options_.extensions.use_float_controls2_32bit ||
+            options_.extensions.use_float_controls2_16bit) {
             module_.PushExtension("SPV_KHR_float_controls2");
             module_.PushCapability(SpvCapabilityFloatControls2);
             uint32_t flags_id = module_.NextId();
             module_.PushType(spv::Op::OpConstant, {Type(ty_.u32()), flags_id, U32Operand(flags)});
             // Add the default fast math execution mode for f32 and f16 if they are used.
-            if (auto f32_id = types_.Get(ty_.f32())) {
+            if (auto f32_id = types_.Get(ty_.f32());
+                f32_id && options_.extensions.use_float_controls2_32bit) {
                 module_.PushExecutionMode(
                     spv::Op::OpExecutionModeId,
                     {entry_point_id_, U32Operand(SpvExecutionModeFPFastMathDefault), *f32_id,
                      flags_id});
             }
-            if (auto f16_id = types_.Get(ty_.f16())) {
+            if (auto f16_id = types_.Get(ty_.f16());
+                f16_id && options_.extensions.use_float_controls2_16bit) {
                 module_.PushExecutionMode(
                     spv::Op::OpExecutionModeId,
                     {entry_point_id_, U32Operand(SpvExecutionModeFPFastMathDefault), *f16_id,

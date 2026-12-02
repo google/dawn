@@ -244,8 +244,11 @@ struct Options {
         /// points.
         bool use_subgroup_uniform_control_flow = false;
 
-        /// Set to `true` to preserve Inf/Nan using SPV_KHR_float_controls2.
-        bool use_float_controls2 = false;
+        /// Set to `true` to preserve Inf/Nan for f32 using SPV_KHR_float_controls2.
+        bool use_float_controls2_32bit = false;
+
+        /// Set to `true` to preserve Inf/Nan for f16 using SPV_KHR_float_controls2.
+        bool use_float_controls2_16bit = false;
 
         /// Set to `true` to preserve Inf/Nan for f32 using SPV_KHR_float_controls.
         bool use_float_controls_32bit = false;
@@ -265,7 +268,8 @@ struct Options {
                      dot_4x8_packed,
                      use_maximal_reconvergence,
                      use_subgroup_uniform_control_flow,
-                     use_float_controls2,
+                     use_float_controls2_32bit,
+                     use_float_controls2_16bit,
                      use_float_controls_32bit,
                      use_float_controls_16bit);
     };

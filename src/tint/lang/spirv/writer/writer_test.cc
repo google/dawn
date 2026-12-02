@@ -794,7 +794,8 @@ TEST_F(SpirvWriterTest, FloatControls2) {
     });
 
     Options options;
-    options.extensions.use_float_controls2 = true;
+    options.extensions.use_float_controls2_32bit = true;
+    options.extensions.use_float_controls2_16bit = true;
     auto result = Generate(options);
     ASSERT_EQ(result, Success) << result.Failure() << output_;
     EXPECT_INST("OpExecutionModeId %main FPFastMathDefault %float %uint_458764");

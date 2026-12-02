@@ -454,7 +454,7 @@ DAWN_INSTANTIATE_TEST_P(
         OpenGLESBackend(),
         VulkanBackend(),
         VulkanBackend({"spirv_float_controls_32bit", "spirv_float_controls_16bit"},
-                      {"spirv_float_controls2"}),
+                      {"spirv_float_controls2_32bit", "spirv_float_controls2_16bit"}),
         WebGPUBackend(),
     },
     {

@@ -1444,32 +1444,54 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
     }
 
     // Enable float controls2 over float controls, except on Imagination and Nvidia.
-    // TODO(590533194): re-enable IMG when the bug is fixed.
-    // TODO(590821313): re-enable Nvidia when the bug is fixed.
-    if (GetDeviceInfo().HasExt(DeviceExt::FloatControls2) &&
-        GetDeviceInfo().floatControls2Features.shaderFloatControls2 == VK_TRUE &&
-        !(IsAndroidImgTec() || IsNvidia())) {
-        deviceToggles->Default(Toggle::SpirvFloatControls2, true);
-    } else {
-        deviceToggles->ForceSet(Toggle::SpirvFloatControls2, false);
-        if (GetDeviceInfo().HasExt(DeviceExt::ShaderFloatControls)) {
-            if (GetDeviceInfo().floatControlsProperties.shaderSignedZeroInfNanPreserveFloat32 ==
-                    VK_TRUE &&
-                !IsSwiftshader()) {
-                deviceToggles->Default(Toggle::SpirvFloatControls32bit, true);
-            } else {
-                deviceToggles->ForceSet(Toggle::SpirvFloatControls32bit, false);
+    bool setFC2_32Bit = false;
+    bool setFC2_16Bit = false;
+    bool setFC_32Bit = false;
+    bool setFC_16Bit = false;
+    if (GetDeviceInfo().HasExt(DeviceExt::ShaderFloatControls)) {
+        const bool preserve32Bit =
+            GetDeviceInfo().floatControlsProperties.shaderSignedZeroInfNanPreserveFloat32 ==
+            VK_TRUE;
+        const bool preserve16Bit =
+            GetDeviceInfo().floatControlsProperties.shaderSignedZeroInfNanPreserveFloat16 ==
+            VK_TRUE;
+
+        // TODO(590533194): re-enable IMG when the bug is fixed.
+        // TODO(590821313): re-enable Nvidia when the bug is fixed.
+        if (GetDeviceInfo().HasExt(DeviceExt::FloatControls2) &&
+            GetDeviceInfo().floatControls2Features.shaderFloatControls2 == VK_TRUE &&
+            !(IsAndroidImgTec() || IsNvidia())) {
+            if (preserve32Bit) {
+                setFC2_32Bit = true;
+                deviceToggles->Default(Toggle::SpirvFloatControls2_32bit, true);
             }
-            if (GetDeviceInfo().floatControlsProperties.shaderSignedZeroInfNanPreserveFloat16 ==
-                VK_TRUE) {
-                deviceToggles->Default(Toggle::SpirvFloatControls16bit, true);
-            } else {
-                deviceToggles->ForceSet(Toggle::SpirvFloatControls16bit, false);
+            if (preserve16Bit) {
+                setFC2_16Bit = true;
+                deviceToggles->Default(Toggle::SpirvFloatControls2_16bit, true);
             }
         } else {
-            deviceToggles->ForceSet(Toggle::SpirvFloatControls32bit, false);
-            deviceToggles->ForceSet(Toggle::SpirvFloatControls16bit, false);
+            if (preserve32Bit && !IsSwiftshader()) {
+                setFC_32Bit = true;
+                deviceToggles->Default(Toggle::SpirvFloatControls32bit, true);
+            }
+            if (preserve16Bit) {
+                setFC_16Bit = true;
+                deviceToggles->Default(Toggle::SpirvFloatControls16bit, true);
+            }
         }
+    }
+
+    if (!setFC2_32Bit) {
+        deviceToggles->ForceSet(Toggle::SpirvFloatControls2_32bit, false);
+    }
+    if (!setFC2_16Bit) {
+        deviceToggles->ForceSet(Toggle::SpirvFloatControls2_16bit, false);
+    }
+    if (!setFC_32Bit) {
+        deviceToggles->ForceSet(Toggle::SpirvFloatControls32bit, false);
+    }
+    if (!setFC_16Bit) {
+        deviceToggles->ForceSet(Toggle::SpirvFloatControls16bit, false);
     }
 
     // Vulkan waiting is already thread safe.
