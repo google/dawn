@@ -467,7 +467,7 @@ deps = {
 
   # WebGPU CTS - Used both by the dawn_node tests and transitively by Chromium.
   'third_party/webgpu-cts': {
-    'url': '{chromium_git}/external/github.com/gpuweb/cts@1d8c6b1faff9cdf6bc6365b278d013dede34dd5c',
+    'url': '{chromium_git}/external/github.com/gpuweb/cts@35a743acd85a42427e5e54cd525a49b87745bc9c',
     'condition': 'build_with_chromium or dawn_standalone',
   },
 
