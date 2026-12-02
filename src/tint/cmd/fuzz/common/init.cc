@@ -36,7 +36,14 @@
 
 namespace tint::fuzz::common {
 
-int ParseFuzzerOptions(FuzzerType type, int* argc, char*** argv, Options* options) {
+int ParseFuzzerOptions(FuzzerType type,
+                       int* argc,
+                       char*** argv,
+                       Options* options,
+                       bool* showed_help) {
+    if (showed_help != nullptr) {
+        *showed_help = false;
+    }
     tint::cli::OptionSet opts;
 
     auto show_help = [&] {
@@ -98,6 +105,9 @@ int ParseFuzzerOptions(FuzzerType type, int* argc, char*** argv, Options* option
     }
 
     if (opt_help.value.value_or(false)) {
+        if (showed_help != nullptr) {
+            *showed_help = true;
+        }
         show_help();
         return 0;
     }

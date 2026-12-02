@@ -58,6 +58,9 @@ if({{$.Condition}}) {
 
 {{  if      $.Kind.IsLib -}}
 libtint_source_set("{{$.Directory.Name}}") {
+{{-   if or ($.Dependencies.ContainsExternal "fuzztest") ($.Dependencies.ContainsExternal "gtest")}}
+  testonly = true
+{{-   end}}
 {{- else if $.Kind.IsProto -}}
 tint_proto_library("proto") {
 {{- else if $.Kind.IsCmd -}}

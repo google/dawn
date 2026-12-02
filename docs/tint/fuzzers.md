@@ -89,9 +89,10 @@ fuzzing pass and passing it to Mesa's software Vulkan driver
 ### Building FuzzTest prototype fuzzers
 
 Tint includes experimental [FuzzTest](https://github.com/google/fuzztest)
-prototype targets built in libFuzzer compatibility mode alongside the existing
-libFuzzer binaries. These targets are disabled by default and are not run on
-ClusterFuzz.
+prototype targets built alongside the existing fuzzer binaries, supporting both
+libFuzzer compatibility mode (`use_libfuzzer = true`) and direct Centipede
+execution (`use_centipede = true`). These targets are disabled by default and
+are not run on ClusterFuzz.
 
 1. Ensure dependencies are synced (for example via `gclient sync`).
 
@@ -101,14 +102,45 @@ ClusterFuzz.
    Define `tint_build_fuzztest = true` alongside `use_libfuzzer = true` or
    `use_centipede = true` in `args.gn`.
 
-3. Build and verify the prototype FuzzTest binary (`tint_stub_fuzztest`):
+3. Build and run the WGSL FuzzTest prototype targets (`tint_wgsl_fuzztest`, and
+   `tint_wgsl_mesa_fuzztest` on Linux x64 when Mesa is also enabled):
+
+   - `tint_wgsl_fuzztest` mirrors [`tint_wgsl_fuzzer`](#tint_wgsl_fuzzer) and
+     exposes two `FUZZ_TEST` targets:
+     - `WgslFuzzTest.RawWgsl` (default when `--fuzz` is omitted): mutates
+       7-bit ASCII WGSL strings up to 10,000 bytes (using `-dict=` when
+       provided) and loads valid raw `.wgsl` seed files from any positional
+       corpus directories or `--seed_dir=<dir>`.
+     - `WgslFuzzTest.GrammarWgsl`: generates structured WGSL sources directly
+       from the checked-in `fuzztest::InWgslGrammar()` grammar domain (does not
+       consume raw `.wgsl` seed files).
+   - `tint_wgsl_mesa_fuzztest` mirrors `tint_wgsl_mesa_fuzzer` (forcing
+     `--filter=tint::spirv::writer::IRFuzzer` against Mesa's Lavapipe Vulkan
+     ICD) and exposes `WgslMesaFuzzTest.RawWgsl` (default) and
+     `WgslMesaFuzzTest.GrammarWgsl`.
+   - Both executables accept the standard Tint extended CLI flags (`--help`,
+     `--filter`, `--concurrent`, `--verbose`, `--dump`, `--dump-ir`, `--dxc`,
+     `--vk_icd`, `--disable-ir-validator`) alongside libFuzzer flags (`-runs=`,
+     `-max_total_time=`, `-timeout=`, `-dict=`) and FuzzTest flags.
 
    ```bash
    # List available fuzz tests in the binary:
-   out/Fuzzer/tint_stub_fuzztest --list_fuzz_tests=true
+   out/Fuzzer/tint_wgsl_fuzztest --list_fuzz_tests=true
 
-   # Run a specific fuzz test in libFuzzer compatibility mode:
-   out/Fuzzer/tint_stub_fuzztest --fuzz=StubFuzzTest.WgslGrammar -runs=100
+   # Run the default raw WGSL domain (seeded from out/Fuzzer/wgsl_corpus,
+   # writing serialized FUZZTESTv1 corpus entries to out/Fuzzer/corpus_out):
+   mkdir -p out/Fuzzer/corpus_out
+   out/Fuzzer/tint_wgsl_fuzztest out/Fuzzer/corpus_out out/Fuzzer/wgsl_corpus -runs=100
+
+   # Run the grammar-based WGSL domain explicitly:
+   out/Fuzzer/tint_wgsl_fuzztest --fuzz=WgslFuzzTest.GrammarWgsl -runs=100
+
+   # Run the Mesa Lavapipe WGSL FuzzTest target (Linux x64 with Mesa enabled):
+   out/Fuzzer/tint_wgsl_mesa_fuzztest --fuzz=WgslMesaFuzzTest.GrammarWgsl -runs=100
+
+   # When built with `use_centipede = true`, run directly with Centipede flags:
+   out/Centipede/tint_wgsl_fuzztest --dict=src/tint/cmd/fuzz/wgsl/dictionary.txt --fuzz_for=10s
+   out/Centipede/tint_wgsl_fuzztest --fuzz=WgslFuzzTest.GrammarWgsl --fuzz_for=10s
    ```
 
 ## Running fuzzers

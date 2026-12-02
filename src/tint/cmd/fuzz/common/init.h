@@ -43,11 +43,16 @@ enum class FuzzerType {
 
 /// ParseFuzzerOptions parses the command line arguments and populates the fuzzer options.
 /// @param type the type of fuzzer
-/// @param argc the number of command line arguments
-/// @param argv the command line arguments
-/// @param options the options to populate
+/// @param argc the number of command line arguments (compacted in-place)
+/// @param argv the command line arguments (compacted in-place)
+/// @param options the options to populate in-place
+/// @param showed_help optional output set to true when `--help` was handled, false otherwise
 /// @returns 0 on success, or a non-zero value on failure
-int ParseFuzzerOptions(FuzzerType type, int* argc, char*** argv, Options* options);
+int ParseFuzzerOptions(FuzzerType type,
+                       int* argc,
+                       char*** argv,
+                       Options* options,
+                       bool* showed_help = nullptr);
 
 }  // namespace tint::fuzz::common
 

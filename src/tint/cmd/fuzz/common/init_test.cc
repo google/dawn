@@ -49,7 +49,7 @@ class ParseFuzzerOptionsTest : public testing::Test {
 
         int argc = static_cast<int>(storage_.size());
         char** argv = argv_vec_.data();
-        int ret = ParseFuzzerOptions(type, &argc, &argv, &options_);
+        int ret = ParseFuzzerOptions(type, &argc, &argv, &options_, &showed_help_);
 
         remaining_args_.clear();
         for (int i = 0; i < argc; i++) {
@@ -60,6 +60,7 @@ class ParseFuzzerOptionsTest : public testing::Test {
 
     Options options_;
     std::vector<std::string> remaining_args_;
+    bool showed_help_ = false;
 
   private:
     std::vector<std::string> storage_;
@@ -108,11 +109,23 @@ TEST_F(ParseFuzzerOptionsTest, StripsIrOnlyStripInvalidIdentifiersFlag) {
 
 TEST_F(ParseFuzzerOptionsTest, HelpFlagHandledForActiveEngine) {
     EXPECT_EQ(Parse(FuzzerType::kWGSL, {"fuzzer_bin", "--help", "input.wgsl"}), 0);
+    EXPECT_TRUE(showed_help_);
 #if !defined(TINT_FUZZER_USE_LIBFUZZER) || TINT_FUZZER_USE_LIBFUZZER
     EXPECT_THAT(remaining_args_, testing::ElementsAre("fuzzer_bin", "-help=1"));
 #else
     EXPECT_THAT(remaining_args_, testing::ElementsAre("fuzzer_bin"));
 #endif
+}
+
+TEST_F(ParseFuzzerOptionsTest, HelpEqualsTrueSetsShowedHelp) {
+    EXPECT_EQ(Parse(FuzzerType::kWGSL, {"fuzzer_bin", "--help=true"}), 0);
+    EXPECT_TRUE(showed_help_);
+}
+
+TEST_F(ParseFuzzerOptionsTest, HelpEqualsFalseDoesNotSetShowedHelp) {
+    EXPECT_EQ(Parse(FuzzerType::kWGSL, {"fuzzer_bin", "--help=false", "input.wgsl"}), 0);
+    EXPECT_FALSE(showed_help_);
+    EXPECT_THAT(remaining_args_, testing::ElementsAre("fuzzer_bin", "input.wgsl"));
 }
 
 }  // namespace

@@ -277,6 +277,16 @@ template("tint_fuzztest_fuzzer") {
     fuzzer_name = target_name
   }
 
+  has_wgsl_dict =
+      target_name == "wgsl_fuzztest" || target_name == "wgsl_mesa_fuzztest"
+
+  if (has_wgsl_dict) {
+    copy("${fuzzer_name}_dict") {
+      sources = [ "${tint_src_dir}/cmd/fuzz/wgsl/dictionary.txt" ]
+      outputs = [ "${root_build_dir}/${fuzzer_name}.dict" ]
+    }
+  }
+
   executable(fuzzer_name) {
     forward_variables_from(invoker,
                            "*",
@@ -310,6 +320,13 @@ template("tint_fuzztest_fuzzer") {
       "${tint_src_dir}:fuzztest",
       "${tint_src_dir}:gmock_and_gtest",
     ]
+
+    if (has_wgsl_dict) {
+      if (!defined(invoker.data_deps)) {
+        data_deps = []
+      }
+      data_deps += [ ":${fuzzer_name}_dict" ]
+    }
   }
 
   if (fuzzer_name != target_name) {

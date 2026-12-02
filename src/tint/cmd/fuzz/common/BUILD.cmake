@@ -33,3 +33,5 @@
 #
 #                       Do not modify this file directly
 ################################################################################
+
+include(cmd/fuzz/common/fuzztest/BUILD.cmake)

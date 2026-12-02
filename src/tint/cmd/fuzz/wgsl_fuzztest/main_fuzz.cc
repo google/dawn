@@ -26,41 +26,49 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <string>
+#include <string_view>
 
+#include "src/tint/cmd/fuzz/common/fuzztest/init.h"
+#include "src/tint/cmd/fuzz/wgsl/fuzz.h"
 #include "src/tint/utils/macros/compiler.h"
+#include "src/tint/utils/text/base64.h"
 
 TINT_BEGIN_DISABLE_ALL_WARNINGS();
 #include "fuzztest/fuzztest.h"
-#include "fuzztest/init_fuzztest.h"
-#include "gtest/gtest.h"
 #include "testing/libfuzzer/fuzzers/tint_wgsl_fuzzer_grammar.h"
 TINT_END_DISABLE_ALL_WARNINGS();
 
-namespace tint::fuzz {
 namespace {
 
-void RawString(const std::string& input) {
-    if (input.size() > 1024) {
-        return;
-    }
-}
+tint::fuzz::wgsl::Options options;
 
-FUZZ_TEST(StubFuzzTest, RawString).WithDomains(fuzztest::AsciiString().WithMaxSize(1024));
-
-void WgslGrammar(const std::string& wgsl) {
+void RunWgsl(std::string_view wgsl) {
     if (wgsl.empty()) {
         return;
     }
+    auto data = tint::DecodeBase64FromComments(wgsl);
+    tint::fuzz::wgsl::Run(wgsl, options, data.AsSpan());
 }
 
-FUZZ_TEST(StubFuzzTest, WgslGrammar).WithDomains(fuzztest::InWgslGrammar());
+void RawWgsl(const std::string& wgsl) {
+    RunWgsl(wgsl);
+}
+
+FUZZ_TEST(WgslFuzzTest, RawWgsl)
+    .WithDomains(fuzztest::AsciiString()
+                     .WithMaxSize(tint::fuzz::common::kMaxWgslFuzzSize)
+                     .WithDictionary(tint::fuzz::common::LoadWgslDictionary)
+                     .WithSeeds(tint::fuzz::common::LoadRawWgslSeeds));
+
+void GrammarWgsl(const std::string& wgsl) {
+    RunWgsl(wgsl);
+}
+
+FUZZ_TEST(WgslFuzzTest, GrammarWgsl).WithDomains(fuzztest::InWgslGrammar());
 
 }  // namespace
-}  // namespace tint::fuzz
 
 int main(int argc, char** argv) {
-    testing::InitGoogleTest(&argc, argv);
-    fuzztest::ParseAbslFlags(argc, argv);
-    fuzztest::InitFuzzTest(&argc, &argv);
-    return RUN_ALL_TESTS();
+    return tint::fuzz::common::RunFuzzTestMain(tint::fuzz::common::FuzzerType::kWGSL, argc, argv,
+                                               "WgslFuzzTest.RawWgsl", &options);
 }
