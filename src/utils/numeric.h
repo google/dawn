@@ -100,6 +100,18 @@ constexpr inline bool kIsCastAlwaysInRange =
     std::in_range<To>(std::numeric_limits<From>::lowest()) &&
     std::in_range<To>(std::numeric_limits<From>::max());
 
+// Backport of C++26 <numeric> std::saturating_cast for unsigned integer types.
+template <std::unsigned_integral Dst, std::unsigned_integral Src>
+    requires(!std::same_as<Dst, bool> && !std::same_as<Src, bool>)
+constexpr Dst saturating_cast(Src x) noexcept {
+    if constexpr (sizeof(Dst) >= sizeof(Src)) {
+        return Dst{x};
+    } else {
+        return x > Src{std::numeric_limits<Dst>::max()} ? std::numeric_limits<Dst>::max()
+                                                        : static_cast<Dst>(x);
+    }
+}
+
 template <typename T>
 bool inline IsDoubleValueRepresentable(double value) {
     if constexpr (std::is_same_v<T, float> || std::is_integral_v<T>) {

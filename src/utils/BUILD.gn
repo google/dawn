@@ -378,9 +378,11 @@ static_library("utils") {
     "numeric.h",
     "placeholder.cc",
     "platform.h",
+    "saturating.h",
     "span.h",
     "typed_integer.h",
     "underlying_type.h",
+    "wrapping.h",
   ]
 
   if (is_win) {
@@ -406,8 +408,10 @@ dawn_nocompile_source_set("nocompile_sources") {
   sources = [
     "heap_array_nocompile.nc",
     "numeric_nocompile.nc",
+    "saturating_nocompile.nc",
     "span_nocompile.nc",
     "typed_integer_nocompile.nc",
+    "wrapping_nocompile.nc",
   ]
   if (dawn_weverything) {
     sources += [ "warning_nocompile.nc" ]
@@ -431,9 +435,11 @@ source_set("unittests") {
     "heap_array_test.cc",
     "json_test.cc",
     "numeric_test.cc",
+    "saturating_test.cc",
     "span_tests.cc",
     "typed_integer_tests.cc",
     "underlying_type_tests.cc",
+    "wrapping_test.cc",
   ]
 
   if (dawn_enable_partition_alloc) {

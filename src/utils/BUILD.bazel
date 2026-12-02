@@ -47,9 +47,11 @@ cc_library(
     "non_movable.h",
     "numeric.h",
     "platform.h",
+    "saturating.h",
     "span.h",
     "typed_integer.h",
     "underlying_type.h",
+    "wrapping.h",
   ] + select({
     "@platforms//os:windows": [
       "windows_with_undefs.h",

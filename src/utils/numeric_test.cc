@@ -27,6 +27,9 @@
 
 #include "src/utils/numeric.h"
 
+#include <cstdint>
+#include <limits>
+
 #include "src/utils/gtest.h"
 #include "src/utils/typed_integer.h"
 
@@ -40,6 +43,15 @@ TEST_F(NumericTest, IsCastAlwaysInRange) {
     static_assert(!kIsCastAlwaysInRange<int32_t, uint32_t>);
     static_assert(!kIsCastAlwaysInRange<uint32_t, int32_t>);
     static_assert(!kIsCastAlwaysInRange<uint64_t, uint32_t>);
+}
+
+TEST_F(NumericTest, SaturatingCast) {
+    static_assert(saturating_cast<uint32_t>(uint64_t{42}) == 42u);
+    static_assert(saturating_cast<uint32_t>(uint64_t{1} << 40) ==
+                  std::numeric_limits<uint32_t>::max());
+    static_assert(saturating_cast<uint64_t>(uint32_t{42}) == 42ull);
+
+    EXPECT_EQ(saturating_cast<uint16_t>(uint32_t{70000}), std::numeric_limits<uint16_t>::max());
 }
 
 // Name "*DeathTest" per https://google.github.io/googletest/advanced.html#death-test-naming

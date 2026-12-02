@@ -33,8 +33,10 @@
 #include <span>
 
 #include "src/utils/heap_array.h"
+#include "src/utils/saturating.h"
 #include "src/utils/span.h"
 #include "src/utils/underlying_type.h"
+#include "src/utils/wrapping.h"
 
 namespace dawn {
 
@@ -137,13 +139,28 @@ void TestUnsafeBuffersDawnReinterpretSpan() {
         S() {}
         ~S() {}
         S(const S&) {}
-        char i;
+        char i = 0;
     };
-    std::array<std::byte, 4> bytes;
+    std::array<std::byte, 4> bytes{};
     auto s = Span<std::byte>{bytes};
 
     std::ignore = DAWN_UNSAFE_BUFFERS(ReinterpretSpan<S>(s));  // Control case.
     std::ignore = ReinterpretSpan<S>(s);  // expected-error {{introduces unsafe buffer manipulation}}
+}
+
+// -Wshorten-64-to-32 / -Wsign-conversion on Saturating<T> and Wrapping<T> implicit conversions.
+void TestSaturatingAndWrappingNarrowingWarnings() {
+    Saturating<uint32_t> sOk = value<uint32_t>();  // Control case.
+    [[maybe_unused]] Saturating<uint32_t> sNarrow = value<uint64_t>();  // expected-error {{implicit conversion loses integer precision}}
+    std::ignore = sOk + value<uint64_t>();  // expected-error {{implicit conversion loses integer precision}}
+    [[maybe_unused]] Saturating<uint32_t> sSigned = value<int32_t>();  // expected-error {{implicit conversion changes signedness}}
+    std::ignore = sOk + value<int32_t>();  // expected-error {{implicit conversion changes signedness}}
+
+    Wrapping<uint32_t> wOk = value<uint32_t>();  // Control case.
+    [[maybe_unused]] Wrapping<uint32_t> wNarrow = value<uint64_t>();  // expected-error {{implicit conversion loses integer precision}}
+    std::ignore = wOk + value<uint64_t>();  // expected-error {{implicit conversion loses integer precision}}
+    [[maybe_unused]] Wrapping<uint32_t> wSigned = value<int32_t>();  // expected-error {{implicit conversion changes signedness}}
+    std::ignore = wOk + value<int32_t>();  // expected-error {{implicit conversion changes signedness}}
 }
 
 }

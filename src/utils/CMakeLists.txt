@@ -37,9 +37,11 @@ set(private_headers
     "non_movable.h"
     "numeric.h"
     "platform.h"
+    "saturating.h"
     "span.h"
     "typed_integer.h"
     "underlying_type.h"
+    "wrapping.h"
 )
 
 if (WIN32)
