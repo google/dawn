@@ -86,6 +86,7 @@ class Queue final : public QueueBase {
     MutexProtected<std::vector<VkFence>> mUnusedFences;
 
     MaybeError PrepareRecordingContext();
+    void ResetRecordingContext();
     ResultOrError<CommandPoolAndBuffer> BeginVkCommandBuffer();
 
     // Command pools in the unused list haven't been reset yet.

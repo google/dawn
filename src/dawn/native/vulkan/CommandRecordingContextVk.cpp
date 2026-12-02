@@ -28,9 +28,25 @@
 #include "src/dawn/native/vulkan/CommandRecordingContextVk.h"
 
 #include "src/dawn/native/vulkan/DeviceVk.h"
+#include "src/dawn/native/vulkan/FencedDeleter.h"
 #include "vulkan/vulkan_core.h"
 
 namespace dawn::native::vulkan {
+
+CommandRecordingContext::~CommandRecordingContext() {
+    DAWN_ASSERT(commandBuffer == VK_NULL_HANDLE);
+    DAWN_ASSERT(commandPool == VK_NULL_HANDLE);
+    DAWN_ASSERT(commandBufferList.empty());
+    DAWN_ASSERT(commandPoolList.empty());
+    DAWN_ASSERT(waitSemaphores.empty());
+    DAWN_ASSERT(signalSemaphores.empty());
+    DAWN_ASSERT(tempBuffers.empty());
+    DAWN_ASSERT(specialSyncTextures.empty());
+    DAWN_ASSERT(mappableBuffersForEagerTransition.empty());
+    DAWN_ASSERT(!needsSubmit);
+    DAWN_ASSERT(!used);
+    DAWN_ASSERT(!hasRecordedRenderPass);
+}
 
 void CommandRecordingContext::CheckBufferNeedsEagerTransition(Buffer* buffer,
                                                               wgpu::BufferUsage usage) {
@@ -53,6 +69,45 @@ void CommandRecordingContext::EmitBufferBarrierIfNecessary(Device* device,
 
     device->fn.CmdPipelineBarrier(commandBuffer, barrier.srcStages, barrier.dstStages, 0, 1,
                                   &vkBarrier, 0, nullptr, 0, nullptr);
+}
+
+std::vector<CommandPoolAndBuffer> CommandRecordingContext::AcquireCommands() {
+    DAWN_ASSERT(commandPoolList.size() == commandBufferList.size());
+    std::vector<CommandPoolAndBuffer> commands;
+    commands.reserve(commandBufferList.size());
+    for (size_t i = 0; i < commandBufferList.size(); ++i) {
+        commands.push_back({commandPoolList[i], commandBufferList[i]});
+    }
+    commandPoolList.clear();
+    commandBufferList.clear();
+    commandPool = VK_NULL_HANDLE;
+    commandBuffer = VK_NULL_HANDLE;
+    return commands;
+}
+
+void CommandRecordingContext::ResetWaitSemaphores(Device* device) {
+    for (VkSemaphore semaphore : waitSemaphores) {
+        device->GetFencedDeleter()->DeleteWhenUnused(semaphore);
+    }
+    waitSemaphores.clear();
+}
+
+void CommandRecordingContext::Reset(Device* device) {
+    DAWN_ASSERT(commandBuffer == VK_NULL_HANDLE);
+    DAWN_ASSERT(commandPool == VK_NULL_HANDLE);
+    DAWN_ASSERT(commandBufferList.empty());
+    DAWN_ASSERT(commandPoolList.empty());
+
+    ResetWaitSemaphores(device);
+    signalSemaphores.clear();
+
+    tempBuffers.clear();
+    specialSyncTextures.clear();
+    mappableBuffersForEagerTransition.clear();
+
+    needsSubmit = false;
+    used = false;
+    hasRecordedRenderPass = false;
 }
 
 }  // namespace dawn::native::vulkan

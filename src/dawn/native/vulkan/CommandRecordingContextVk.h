@@ -35,6 +35,7 @@
 #include "src/dawn/common/vulkan_platform.h"
 #include "src/dawn/native/vulkan/BufferVk.h"
 #include "src/dawn/native/vulkan/VulkanFunctions.h"
+#include "src/utils/non_movable.h"
 
 namespace dawn::native::vulkan {
 
@@ -51,7 +52,11 @@ struct CommandPoolAndBuffer {
 
 // Used to track operations that are handled after recording.
 // Currently only tracks semaphores, but may be used to do barrier coalescing in the future.
-struct CommandRecordingContext {
+// Non-movable so callers cannot drop tracked Vulkan handles via assignment instead of Reset().
+struct CommandRecordingContext : NonMovable {
+    CommandRecordingContext() = default;
+    ~CommandRecordingContext();
+
     VkCommandBuffer commandBuffer = VK_NULL_HANDLE;
     std::vector<VkSemaphore> waitSemaphores = {};
     std::vector<VkSemaphore> signalSemaphores = {};
@@ -95,6 +100,18 @@ struct CommandRecordingContext {
     void CheckBufferNeedsEagerTransition(Buffer* buffer, wgpu::BufferUsage usage);
 
     void EmitBufferBarrierIfNecessary(Device* device, const BufferBarrier& barrier);
+
+    // Acquires ownership of all tracked command pool/buffer pairs and clears the recording
+    // context's command pool/buffer fields.
+    std::vector<CommandPoolAndBuffer> AcquireCommands();
+
+    // Enqueues any tracked wait semaphores for deletion via FencedDeleter and clears them.
+    void ResetWaitSemaphores(Device* device);
+
+    // Resets all remaining recording context state: enqueues any remaining wait semaphores for
+    // deletion via FencedDeleter and clears all fields back to their initial state. Callers must
+    // acquire any tracked command pools/buffers via AcquireCommands() beforehand.
+    void Reset(Device* device);
 };
 
 }  // namespace dawn::native::vulkan
