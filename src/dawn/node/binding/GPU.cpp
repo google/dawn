@@ -42,6 +42,7 @@
 #include "src/dawn/node/binding/TogglesLoader.h"
 #include "src/dawn/utils/WGPUHelpers.h"
 #include "src/utils/compiler.h"
+#include "src/utils/json.h"
 
 #if defined(_WIN32)
 #include <Windows.h>
@@ -107,21 +108,23 @@ const char* BackendName(wgpu::BackendType backend) {
 void PrintRunInfo(const wgpu::AdapterInfo& info) {
     const char* asan = DAWN_ASAN_ENABLED() ? "true" : "false";
     const char* clangCoverage = DAWN_COVERAGE_ENABLED() ? "true" : "false";
-    std::cout << "{\n"                                                         //
-              << "  \"dawn-run-info\": {\n"                                    //
-              << "    \"asan\": " << asan << ",\n"                             //
-              << "    \"clangCoverage\": " << clangCoverage << ",\n"           //
-              << "    \"adapter\": {\n"                                        //
-              << "      \"vendorID\": " << info.vendorID << ",\n"              //
-              << "      \"deviceID\": " << info.deviceID << ",\n"              //
-              << "      \"vendor\": \"" << info.vendor << "\",\n"              //
-              << "      \"architecture\": \"" << info.architecture << "\",\n"  //
-              << "      \"device\": \"" << info.device << "\",\n"              //
-              << "      \"description\": \"" << info.description << "\",\n"    //
-              << "      \"backendType\": \"" << info.backendType << "\",\n"    //
-              << "      \"adapterType\": \"" << info.adapterType << "\"\n"     //
-              << "    }\n"                                                     //
-              << "  }\n"                                                       //
+    std::cout << "{\n"                                                                     //
+              << "  \"dawn-run-info\": {\n"                                                //
+              << "    \"asan\": " << asan << ",\n"                                         //
+              << "    \"clangCoverage\": " << clangCoverage << ",\n"                       //
+              << "    \"adapter\": {\n"                                                    //
+              << "      \"vendorID\": " << info.vendorID << ",\n"                          //
+              << "      \"deviceID\": " << info.deviceID << ",\n"                          //
+              << "      \"vendor\": \"" << dawn::EscapeJsonString(info.vendor) << "\",\n"  //
+              << "      \"architecture\": \"" << dawn::EscapeJsonString(info.architecture)
+              << "\",\n"                                                                   //
+              << "      \"device\": \"" << dawn::EscapeJsonString(info.device) << "\",\n"  //
+              << "      \"description\": \"" << dawn::EscapeJsonString(info.description)
+              << "\",\n"                                                     //
+              << "      \"backendType\": \"" << info.backendType << "\",\n"  //
+              << "      \"adapterType\": \"" << info.adapterType << "\"\n"   //
+              << "    }\n"                                                   //
+              << "  }\n"                                                     //
               << "}" << std::endl;
 }
 

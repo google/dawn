@@ -34,6 +34,7 @@
 #include "src/tint/utils/command/args.h"
 #include "src/tint/utils/text/string.h"
 #include "src/tint/utils/text/styled_text_printer.h"
+#include "src/utils/json.h"
 
 namespace {
 
@@ -90,21 +91,24 @@ void EmitJson(const tint::Program& program) {
                 std::cout << ",";
             }
             first = false;
-            std::cout << "\"" << name << "\"\n";
+            std::cout << "\"" << dawn::EscapeJsonString(name) << "\"\n";
         }
     }
     std::cout << "],\n";
     std::cout << "\"entry_points\": [";
 
     auto stage_var = [&](const tint::inspector::StageVariable& var) {
-        std::cout << "\n{\n\"name\": \"" << var.name << "\",\n";
+        std::cout << "\n{\n\"name\": \"" << dawn::EscapeJsonString(var.name) << "\",\n";
         if (auto location = var.attributes.location) {
             std::cout << "\"location\": " << location.value() << ",\n"
                       << "\"interpolation\": {\n"
                       << "\"type\": \""
-                      << tint::cmd::InterpolationTypeToString(var.interpolation_type) << "\",\n"
+                      << dawn::EscapeJsonString(
+                             tint::cmd::InterpolationTypeToString(var.interpolation_type))
+                      << "\",\n"
                       << "\"sampling\": \""
-                      << tint::cmd::InterpolationSamplingToString(var.interpolation_sampling)
+                      << dawn::EscapeJsonString(
+                             tint::cmd::InterpolationSamplingToString(var.interpolation_sampling))
                       << "\"\n"
                       << "},\n";
         }
@@ -112,9 +116,12 @@ void EmitJson(const tint::Program& program) {
             std::cout << "\"color\": " << color.value() << ",\n";
         }
         std::cout << "\"component_type\": \""
-                  << tint::cmd::ComponentTypeToString(var.component_type) << "\",\n"
+                  << dawn::EscapeJsonString(tint::cmd::ComponentTypeToString(var.component_type))
+                  << "\",\n"
                   << "\"composition_type\": \""
-                  << tint::cmd::CompositionTypeToString(var.composition_type) << "\"\n\n"
+                  << dawn::EscapeJsonString(
+                         tint::cmd::CompositionTypeToString(var.composition_type))
+                  << "\"\n\n"
                   << "}";
     };
 
@@ -127,8 +134,9 @@ void EmitJson(const tint::Program& program) {
         first = false;
 
         std::cout << "\n{\n"
-                  << "\"name\": \"" << entry_point.name << "\",\n"
-                  << "\"stage\": \"" << tint::cmd::EntryPointStageToString(entry_point.stage)
+                  << "\"name\": \"" << dawn::EscapeJsonString(entry_point.name) << "\",\n"
+                  << "\"stage\": \""
+                  << dawn::EscapeJsonString(tint::cmd::EntryPointStageToString(entry_point.stage))
                   << "\",\n";
 
         if (entry_point.workgroup_size) {
@@ -167,9 +175,11 @@ void EmitJson(const tint::Program& program) {
             override_first = false;
 
             std::cout << "\n{\n"
-                      << "\"name\": \"" << var.name << "\",\n"
+                      << "\"name\": \"" << dawn::EscapeJsonString(var.name) << "\",\n"
                       << "\"id\": " << var.id.value << ",\n"
-                      << "\"type\": \"" << tint::cmd::OverrideTypeToString(var.type) << "\",\n"
+                      << "\"type\": \""
+                      << dawn::EscapeJsonString(tint::cmd::OverrideTypeToString(var.type))
+                      << "\",\n"
                       << "\"is_initialized\": " << (var.is_initialized ? "true" : "false") << ",\n"
                       << "\"is_id_specified\": " << (var.is_id_specified ? "true" : "false")
                       << "\n}";
@@ -185,19 +195,24 @@ void EmitJson(const tint::Program& program) {
             }
             ep_first = false;
 
-            std::cout << "\n{\n"
-                      << "\"binding\": " << binding.binding << ",\n"
-                      << "\"group\": " << binding.bind_group << ",\n"
-                      << "\"size\": " << binding.size << ",\n"
-                      << "\"resource_type\": \""
-                      << tint::cmd::ResourceTypeToString(binding.resource_type) << "\",\n"
-                      << "\"dimensions\": \"" << tint::cmd::TextureDimensionToString(binding.dim)
-                      << "\",\n"
-                      << "\"sampled_kind\": \""
-                      << tint::cmd::SampledKindToString(binding.sampled_kind) << "\",\n"
-                      << "\"image_format\": \""
-                      << tint::cmd::TexelFormatToString(binding.image_format) << "\"\n"
-                      << "}";
+            std::cout
+                << "\n{\n"
+                << "\"binding\": " << binding.binding << ",\n"
+                << "\"group\": " << binding.bind_group << ",\n"
+                << "\"size\": " << binding.size << ",\n"
+                << "\"resource_type\": \""
+                << dawn::EscapeJsonString(tint::cmd::ResourceTypeToString(binding.resource_type))
+                << "\",\n"
+                << "\"dimensions\": \""
+                << dawn::EscapeJsonString(tint::cmd::TextureDimensionToString(binding.dim))
+                << "\",\n"
+                << "\"sampled_kind\": \""
+                << dawn::EscapeJsonString(tint::cmd::SampledKindToString(binding.sampled_kind))
+                << "\",\n"
+                << "\"image_format\": \""
+                << dawn::EscapeJsonString(tint::cmd::TexelFormatToString(binding.image_format))
+                << "\"\n"
+                << "}";
         }
         std::cout << "\n]\n";
         std::cout << "}";
@@ -218,7 +233,7 @@ void EmitJson(const tint::Program& program) {
         struct_first = false;
 
         std::cout << "\n{\n"
-                  << "\"name\": \"" << s->FriendlyName() << "\",\n"
+                  << "\"name\": \"" << dawn::EscapeJsonString(s->FriendlyName()) << "\",\n"
                   << "\"align\": " << s->Align() << ",\n"
                   << "\"size\": " << s->Size() << ",\n"
                   << "\"members\": [";
@@ -245,7 +260,7 @@ void EmitJson(const tint::Program& program) {
             }
 
             std::cout << "{\n"
-                      << "\"name\": \"" << m->Name().Name() << "\",\n"
+                      << "\"name\": \"" << dawn::EscapeJsonString(m->Name().Name()) << "\",\n"
                       << "\"offset\": " << m->Offset() << ",\n"
                       << "\"align\": " << m->Align() << ",\n"
                       << "\"size\": " << m->Size() << "\n}";

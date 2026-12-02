@@ -43,6 +43,7 @@
 #include "src/dawn/utils/Timer.h"
 #include "src/utils/assert.h"
 #include "src/utils/compiler.h"
+#include "src/utils/json.h"
 #include "src/utils/log.h"
 
 #if defined(DAWN_USE_PERFETTO)
@@ -195,12 +196,13 @@ void DawnPerfTestEnvironment::TearDown() {
             for (size_t i = 0; i < mPerfResults.size(); ++i) {
                 const auto& r = mPerfResults[i];
                 outFile << "    {\n"
-                        << "      \"metric\": \"" << r.metric << "\",\n"
-                        << "      \"test_suite\": \"" << r.testSuite << "\",\n"
-                        << "      \"story\": \"" << r.story << "\",\n"
-                        << "      \"trace\": \"" << r.trace << "\",\n"
+                        << "      \"metric\": \"" << dawn::EscapeJsonString(r.metric) << "\",\n"
+                        << "      \"test_suite\": \"" << dawn::EscapeJsonString(r.testSuite)
+                        << "\",\n"
+                        << "      \"story\": \"" << dawn::EscapeJsonString(r.story) << "\",\n"
+                        << "      \"trace\": \"" << dawn::EscapeJsonString(r.trace) << "\",\n"
                         << "      \"value\": " << r.value << ",\n"
-                        << "      \"units\": \"" << r.units << "\",\n"
+                        << "      \"units\": \"" << dawn::EscapeJsonString(r.units) << "\",\n"
                         << "      \"important\": " << (r.important ? "true" : "false") << ",\n"
                         << "      \"trial\": " << r.trial << "\n"
                         << "    }" << (i + 1 < mPerfResults.size() ? "," : "") << "\n";
