@@ -1070,6 +1070,13 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
       "exceeds 31 bytes to work around buffer truncation and stack buffer overflow bugs in the "
       "PowerVR GLSL compiler.",
       "https://crbug.com/588864303", ToggleStage::Device}},
+    {Toggle::MetalMaximizeConcurrentCompilation,
+     {"metal_maximize_concurrent_compilation",
+      "Allow more concurrent Metal compilation tasks on macOS 13.3 and later. This can "
+      "increase memory use and affects all users of the same MTLDevice.",
+      "https://developer.apple.com/documentation/metal/mtldevice/"
+      "shouldmaximizeconcurrentcompilation",
+      ToggleStage::Instance}},
 
     // Comment to separate the }} so it is clearer what to copy-paste to add a toggle.
 }};

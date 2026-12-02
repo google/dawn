@@ -306,6 +306,14 @@ PhysicalDevice::PhysicalDevice(InstanceBase* instance,
     mAdapterType = wgpu::AdapterType::IntegratedGPU;
     const char* systemName = "iOS ";
 #elif DAWN_PLATFORM_IS(MACOS)
+    // Note MTLDevices are process singletons, so this affects global state. If someone else in the
+    // same process enabled shouldMaximizeConcurrentCompilation, we won't disable it.
+    if (instance->GetTogglesState().IsEnabled(Toggle::MetalMaximizeConcurrentCompilation)) {
+        if (@available(macOS 13.3, *)) {
+            (*mDevice).shouldMaximizeConcurrentCompilation = YES;
+        }
+    }
+
     if ([*mDevice hasUnifiedMemory]) {
         mAdapterType = wgpu::AdapterType::IntegratedGPU;
     } else {
