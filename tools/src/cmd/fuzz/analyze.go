@@ -805,9 +805,14 @@ func generateLcovReport(t *taskConfig, fuzzer string, binDir string, output stri
 		return fmt.Errorf("hermetic LLVM tool 'llvm-cov' not found in experiment bin directory: %s", llvmCovPath)
 	}
 
+	binaryName := fuzzer
+	if cfg, ok := fuzzerConfigs[fuzzer]; ok {
+		binaryName = cfg.binary(fuzzer)
+	}
+
 	cmdArgs := []string{
 		scriptPath,
-		fuzzer,
+		binaryName,
 		"--no-component-view",
 		"-b", binDir,
 		"-o", output,

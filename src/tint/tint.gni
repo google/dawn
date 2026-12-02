@@ -296,6 +296,7 @@ template("tint_fuzztest_fuzzer") {
                            ])
 
     testonly = true
+    write_runtime_deps = "${root_build_dir}/${fuzzer_name}.runtime_deps"
 
     if (defined(invoker.configs)) {
       configs += invoker.configs

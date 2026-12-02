@@ -168,7 +168,17 @@ type ExperimentTask struct {
 // FuzzerConfig contains the details of how a fuzzer should be built/run by the experimental framework
 type FuzzerConfig struct {
 	mode            FuzzMode
+	binaryName      string
+	extraArgs       []string
+	useDictionary   bool
 	additionGnFlags map[string]string
+}
+
+func (c FuzzerConfig) binary(fuzzer string) string {
+	if c.binaryName != "" {
+		return c.binaryName
+	}
+	return fuzzer
 }
 
 var (
@@ -182,6 +192,7 @@ var (
 	fuzzerConfigs = map[string]FuzzerConfig{
 		"tint_wgsl_fuzzer": {
 			mode:            FuzzModeWgsl,
+			useDictionary:   true,
 			additionGnFlags: map[string]string{},
 		},
 		"tint_ir_fuzzer": {
@@ -192,7 +203,8 @@ var (
 			},
 		},
 		"tint_wgsl_mesa_fuzzer": {
-			mode: FuzzModeWgsl,
+			mode:          FuzzModeWgsl,
+			useDictionary: true,
 			additionGnFlags: map[string]string{
 				"tint_build_mesa":                  "true",
 				"tint_build_fuzzer_vulkan_support": "true",
@@ -201,6 +213,66 @@ var (
 		"tint_ir_mesa_fuzzer": {
 			mode: FuzzModeIr,
 			additionGnFlags: map[string]string{
+				"tint_build_ir_binary":             "true",
+				"tint_has_protobuf":                "true",
+				"tint_build_mesa":                  "true",
+				"tint_build_fuzzer_vulkan_support": "true",
+			},
+		},
+		"tint_wgsl_fuzztest": {
+			mode:          FuzzModeWgsl,
+			binaryName:    "tint_wgsl_fuzztest",
+			extraArgs:     []string{"--fuzz=WgslFuzzTest.RawWgsl"},
+			useDictionary: true,
+			additionGnFlags: map[string]string{
+				"tint_build_fuzztest": "true",
+			},
+		},
+		"tint_wgsl_grammar_fuzztest": {
+			mode:       FuzzModeWgsl,
+			binaryName: "tint_wgsl_fuzztest",
+			extraArgs:  []string{"--fuzz=WgslFuzzTest.GrammarWgsl"},
+			additionGnFlags: map[string]string{
+				"tint_build_fuzztest": "true",
+			},
+		},
+		"tint_ir_fuzztest": {
+			mode:       FuzzModeIr,
+			binaryName: "tint_ir_fuzztest",
+			extraArgs:  []string{"--fuzz=IrFuzzTest.IrModule"},
+			additionGnFlags: map[string]string{
+				"tint_build_fuzztest":  "true",
+				"tint_build_ir_binary": "true",
+				"tint_has_protobuf":    "true",
+			},
+		},
+		"tint_wgsl_mesa_fuzztest": {
+			mode:          FuzzModeWgsl,
+			binaryName:    "tint_wgsl_mesa_fuzztest",
+			extraArgs:     []string{"--fuzz=WgslMesaFuzzTest.RawWgsl"},
+			useDictionary: true,
+			additionGnFlags: map[string]string{
+				"tint_build_fuzztest":              "true",
+				"tint_build_mesa":                  "true",
+				"tint_build_fuzzer_vulkan_support": "true",
+			},
+		},
+		"tint_wgsl_mesa_grammar_fuzztest": {
+			mode:       FuzzModeWgsl,
+			binaryName: "tint_wgsl_mesa_fuzztest",
+			extraArgs:  []string{"--fuzz=WgslMesaFuzzTest.GrammarWgsl"},
+			additionGnFlags: map[string]string{
+				"tint_build_fuzztest":              "true",
+				"tint_build_mesa":                  "true",
+				"tint_build_fuzzer_vulkan_support": "true",
+			},
+		},
+		"tint_ir_mesa_fuzztest": {
+			mode:       FuzzModeIr,
+			binaryName: "tint_ir_mesa_fuzztest",
+			extraArgs:  []string{"--fuzz=IrMesaFuzzTest.IrModule"},
+			additionGnFlags: map[string]string{
+				"tint_build_fuzztest":              "true",
 				"tint_build_ir_binary":             "true",
 				"tint_has_protobuf":                "true",
 				"tint_build_mesa":                  "true",
@@ -375,7 +447,8 @@ func buildExperimentBinariesIfNeeded(t *taskConfig, settings ExperimentSettings)
 	binDir := filepath.Join(t.experimentPath, kExperimentBinarySubDir)
 	missingBinaries := make([]string, 0, len(settings.Fuzzers))
 	for _, fuzzer := range settings.Fuzzers {
-		fPath := filepath.Join(binDir, fuzzer+fileutils.ExeExt)
+		cfg := fuzzerConfigs[fuzzer]
+		fPath := filepath.Join(binDir, cfg.binary(fuzzer)+fileutils.ExeExt)
 		if !fileutils.IsExe(fPath, t.osWrapper) {
 			missingBinaries = append(missingBinaries, fuzzer)
 		}
@@ -693,9 +766,20 @@ func checkGnArgs(t *taskConfig, fuzzers []string) (bool, error) {
 // prepareBinaries checks out the specified git hash, syncs dependencies,
 // builds the fuzzers, and copies them to the experiment's bin directory.
 func prepareBinaries(t *taskConfig, settings *ExperimentSettings, binDir string, fuzzers []string) error {
+	targets := make([]string, 0, len(fuzzers))
+	for _, fuzzer := range fuzzers {
+		target := fuzzer
+		if cfg, ok := fuzzerConfigs[fuzzer]; ok {
+			target = cfg.binary(fuzzer)
+		}
+		if !slices.Contains(targets, target) {
+			targets = append(targets, target)
+		}
+	}
+
 	return t.atGitHash(settings.Hash,
 		func() error {
-			if err := t.syncAndBuildTargets(fuzzers); err != nil {
+			if err := t.syncAndBuildTargets(targets); err != nil {
 				return err
 			}
 
@@ -703,8 +787,8 @@ func prepareBinaries(t *taskConfig, settings *ExperimentSettings, binDir string,
 				return fmt.Errorf("failed to create binary folder '%s': %w", binDir, err)
 			}
 
-			for _, fuzzer := range fuzzers {
-				err := copyFuzzerAndDependencies(t, fuzzer, binDir)
+			for _, target := range targets {
+				err := copyFuzzerAndDependencies(t, target, binDir)
 				if err != nil {
 					return err
 				}
@@ -892,13 +976,14 @@ func executeFuzzer(ctx context.Context, t *taskConfig, binDir, fuzzer, workDir, 
 		return nil, 0, fmt.Errorf("failed to get absolute path for corpus input: %w", err)
 	}
 
-	binPath := filepath.Join(binDir, fuzzer+fileutils.ExeExt)
+	binPath := filepath.Join(binDir, cfg.binary(fuzzer)+fileutils.ExeExt)
 	absBin, err := filepath.Abs(binPath)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to get absolute path of fuzzer binary: %w", err)
 	}
 
 	args := []string{absCorpusOut, absCorpusPath}
+	args = append(args, cfg.extraArgs...)
 	if timeout > 0 {
 		args = append(args, fmt.Sprintf("-timeout=%d", timeout))
 	}
@@ -912,7 +997,7 @@ func executeFuzzer(ctx context.Context, t *taskConfig, binDir, fuzzer, workDir, 
 		return nil, 0, fmt.Errorf("unknown limit type %s", limitType)
 	}
 
-	if cfg.mode == FuzzModeWgsl {
+	if cfg.useDictionary {
 		dictPath := filepath.Join(fileutils.DawnRoot(t.osWrapper), "src", "tint", "cmd", "fuzz", "wgsl", "dictionary.txt")
 		if fileutils.IsFile(dictPath, t.osWrapper) {
 			absDictPath, err := filepath.Abs(dictPath)
