@@ -54,7 +54,11 @@ Napi::Value RenderDocCapture::StartCapture(const Napi::CallbackInfo& info) {
 void RenderDocCapture::EndCapture(const Napi::CallbackInfo& info) {
     auto* capture = static_cast<RenderDocCapture*>(info.Data());
     wgpu::Device device = std::exchange(capture->capture_device_, nullptr);
-    std::string name = info[0].As<Napi::String>().Utf8Value();
+    if (!device) {
+        return;
+    }
+    std::string name =
+        (info.Length() >= 1 && info[0].IsString()) ? info[0].As<Napi::String>().Utf8Value() : "";
     if (!dawn::native::EndRenderDocCapture(device.Get(), name.c_str())) {
         std::cerr << "[renderdoc] failed to capture " << name << "\n";
     }

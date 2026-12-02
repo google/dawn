@@ -58,12 +58,12 @@ constexpr const char kRenderDocLibFilename[] = "librenderdoc.so";
 #endif
 
 RenderDocApiType* GetRenderDocApi(DeviceBase* device) {
-    // Use an immediately invoked lambda assigned to a static to ensure function is called only once
-    static RenderDocApiType* renderDocApi = [&]() -> RenderDocApiType* {
-        if (!device->IsToggleEnabled(Toggle::EnableRenderDocProcessInjection)) {
-            return nullptr;
-        }
+    if (device == nullptr || !device->IsToggleEnabled(Toggle::EnableRenderDocProcessInjection)) {
+        return nullptr;
+    }
 
+    // Use an immediately invoked lambda assigned to a static to ensure function is called only once
+    static RenderDocApiType* renderDocApi = []() -> RenderDocApiType* {
         DynamicLib renderDocLib;
         pRENDERDOC_GetAPI GetApiFunc = nullptr;
         void* api = nullptr;
