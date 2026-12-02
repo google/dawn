@@ -426,12 +426,12 @@ deps = {
   },
 
   'third_party/directx-shader-compiler/src': {
-    'url': '{chromium_git}/external/github.com/microsoft/DirectXShaderCompiler@2600ae89a6153302421b13b4db7d3bd1bd0d9385',
+    'url': '{chromium_git}/external/github.com/microsoft/DirectXShaderCompiler@88571203d95442b1014101a00c0a2e9e5975cca8',
   },
 
   'third_party/directx-headers/src': {
-    # The non-Windows build of DXC depends on DirectX-Headers, and at a specific commit (not ToT)
-    'url': '{chromium_git}/external/github.com/microsoft/DirectX-Headers@980971e835876dc0cde415e8f9bc646e64667bf7',
+    # Keep this aligned with DXC's external/DirectX-Headers for non-Windows builds.
+    'url': '{chromium_git}/external/github.com/microsoft/DirectX-Headers@61c7718954ec73dbdd43c723240fe1a0452a3724',
     'condition': 'host_os != "win"',
   },
 

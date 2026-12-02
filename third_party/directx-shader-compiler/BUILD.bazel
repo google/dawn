@@ -34,4 +34,10 @@ cc_library(
   ]),
   includes = ["src/include"],
   visibility = ["//visibility:public"],
+  deps = select({
+    "@platforms//os:windows": [],
+    "//conditions:default": [
+      "//third_party/directx-headers:dxheaders_wsl",
+    ],
+  }),
 )

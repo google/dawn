@@ -310,6 +310,14 @@ source_set("winsock") {
 
 config("dxc-include-config") {
   include_dirs = [ "${dawn_dxc_dir}/include" ]
+  if (!is_win) {
+    # WinAdapter.h needs include for wsl/winadapter.h and include/wsl/stubs
+    # for rpcndr.h. Tint does not need the Direct3D headers in include/directx.
+    include_dirs += [
+      "$dawn_dxheaders_dir/include",
+      "$dawn_dxheaders_dir/include/wsl/stubs",
+    ]
+  }
 }
 
 source_set("dxc-include") {

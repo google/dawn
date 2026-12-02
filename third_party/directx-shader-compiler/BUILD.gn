@@ -568,6 +568,17 @@ config("common_config") {
     "${target_gen_dir}/include",  # Generated files
   ]
 
+  # Support's regex_impl.h includes WinAdapter.h, which requires the WSL adapter
+  # and COM stubs. Keep these paths in common_config so Support and its TableGen
+  # consumers receive them, not just the dxcompiler source sets.
+  if (is_linux || is_mac) {
+    include_dirs += [
+      "$dawn_dxheaders_dir/include",
+      "$dawn_dxheaders_dir/include/directx",
+      "$dawn_dxheaders_dir/include/wsl/stubs",
+    ]
+  }
+
   if (is_win) {
     include_dirs += [
       # $dawn_dxc_dir/lib/Support/assert.cpp depends on a "assert.h" include for
@@ -1331,13 +1342,6 @@ template("dxcompiler_sourceset") {
       "${target_gen_dir}/lib/HLSL",
       "${target_gen_dir}/lib/DxilPIXPasses",
     ]
-
-    if (is_linux || is_mac) {
-      include_dirs += [
-        "$dawn_dxheaders_dir/include/directx",
-        "$dawn_dxheaders_dir/include/wsl/stubs/",
-      ]
-    }
 
     if (is_win) {
       deps += [ ":dxcetw-h" ]
