@@ -484,7 +484,7 @@ DAWN_INSTANTIATE_TEST_P(
     {D3D11Backend(), D3D11Backend({"clear_depth_with_draw"}),
      D3D11Backend({"use_packed_depth24_unorm_stencil8_format"}), D3D12Backend(),
      D3D12Backend({"use_packed_depth24_unorm_stencil8_format"}), MetalBackend(), OpenGLBackend(),
-     OpenGLESBackend(), VulkanBackend({"vulkan_use_dynamic_rendering"}, {}),
+     OpenGLESBackend(), VulkanBackend(),
      VulkanBackend({"vulkan_use_create_render_pass_2"}, {"vulkan_use_dynamic_rendering"}),
      VulkanBackend({}, {"vulkan_use_create_render_pass_2", "vulkan_use_dynamic_rendering"}),
      WebGPUBackend()},

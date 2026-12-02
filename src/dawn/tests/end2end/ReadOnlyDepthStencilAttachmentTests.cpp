@@ -538,7 +538,7 @@ TEST_P(ReadOnlyDepthAndStencilAttachmentTests, BothReadOnlySampleStencil) {
 DAWN_INSTANTIATE_TEST_P(
     ReadOnlyDepthAttachmentTests,
     {D3D11Backend(), D3D12Backend(), D3D12Backend({}, {"use_d3d12_render_pass"}), MetalBackend(),
-     OpenGLBackend(), OpenGLESBackend(), VulkanBackend({"vulkan_use_dynamic_rendering"}, {}),
+     OpenGLBackend(), OpenGLESBackend(), VulkanBackend(),
      VulkanBackend({"vulkan_use_create_render_pass_2"}, {"vulkan_use_dynamic_rendering"}),
      VulkanBackend({}, {"vulkan_use_create_render_pass_2", "vulkan_use_dynamic_rendering"}),
      WebGPUBackend()},
@@ -546,7 +546,7 @@ DAWN_INSTANTIATE_TEST_P(
 DAWN_INSTANTIATE_TEST_P(
     ReadOnlyStencilAttachmentTests,
     {D3D11Backend(), D3D12Backend(), D3D12Backend({}, {"use_d3d12_render_pass"}), MetalBackend(),
-     OpenGLBackend(), OpenGLESBackend(), VulkanBackend({"vulkan_use_dynamic_rendering"}, {}),
+     OpenGLBackend(), OpenGLESBackend(), VulkanBackend(),
      VulkanBackend({"vulkan_use_create_render_pass_2"}, {"vulkan_use_dynamic_rendering"}),
      VulkanBackend({}, {"vulkan_use_create_render_pass_2", "vulkan_use_dynamic_rendering"}),
      WebGPUBackend()},
@@ -554,7 +554,7 @@ DAWN_INSTANTIATE_TEST_P(
 DAWN_INSTANTIATE_TEST_P(
     ReadOnlyDepthAndStencilAttachmentTests,
     {D3D11Backend(), D3D12Backend(), D3D12Backend({}, {"use_d3d12_render_pass"}), MetalBackend(),
-     OpenGLBackend(), OpenGLESBackend(), VulkanBackend({"vulkan_use_dynamic_rendering"}, {}),
+     OpenGLBackend(), OpenGLESBackend(), VulkanBackend(),
      VulkanBackend({"vulkan_use_create_render_pass_2"}, {"vulkan_use_dynamic_rendering"}),
      VulkanBackend({}, {"vulkan_use_create_render_pass_2", "vulkan_use_dynamic_rendering"}),
      WebGPUBackend()},

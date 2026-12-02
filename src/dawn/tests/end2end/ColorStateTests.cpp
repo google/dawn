@@ -1326,7 +1326,7 @@ DAWN_INSTANTIATE_TEST(
     MetalBackend(),
     OpenGLBackend(),
     OpenGLESBackend(),
-    VulkanBackend({"vulkan_use_dynamic_rendering"}, {}),
+    VulkanBackend(),
     VulkanBackend({"vulkan_use_create_render_pass_2"}, {"vulkan_use_dynamic_rendering"}),
     VulkanBackend({}, {"vulkan_use_create_render_pass_2", "vulkan_use_dynamic_rendering"}),
     WebGPUBackend());

@@ -1032,15 +1032,22 @@ void PhysicalDevice::SetupBackendAdapterToggles(dawn::platform::Platform* platfo
     // because they affect whether or not the MSAARenderToSingleSampled feature is available.
 
     // Use dynamic rendering by default if the corresponding extension is available.
-    // Also disable on older Intel devices, ARM Mali-G68 devices, and PowerVR devices, all of which
-    // have been observed to have driver issues with the dynamic rendering path.
     if (!GetDeviceInfo().HasExt(DeviceExt::DynamicRendering) ||
-        GetDeviceInfo().dynamicRenderingFeatures.dynamicRendering == VK_FALSE ||
-        (gpu_info::IsIntel(GetVendorId()) &&
-         gpu_info::GetIntelGen(GetVendorId(), GetDeviceId()) <= gpu_info::IntelGen::Gen9) ||
-        (gpu_info::IsARM(GetVendorId()) && gpu_info::IsMaliG68(GetDeviceId())) ||
-        gpu_info::IsImgTec(GetVendorId())) {
+        GetDeviceInfo().dynamicRenderingFeatures.dynamicRendering == VK_FALSE) {
         adapterToggles->ForceSet(Toggle::VulkanUseDynamicRendering, false);
+    } else if ((gpu_info::IsIntel(GetVendorId()) &&
+                gpu_info::GetIntelGen(GetVendorId(), GetDeviceId()) <= gpu_info::IntelGen::Gen9) ||
+               (gpu_info::IsARM(GetVendorId()) && gpu_info::IsMaliG68(GetDeviceId())) ||
+               gpu_info::IsImgTec(GetVendorId())) {
+        // Disable by default on older Intel devices, ARM Mali-G68 devices (crbug.com/486866985),
+        // and PowerVR devices (crbug.com/529878021), which have driver issues with dynamic
+        // rendering.
+        adapterToggles->Default(Toggle::VulkanUseDynamicRendering, false);
+    } else if (MayBeArmProprietary() &&
+               GetDriverVersion() < gpu_info::DriverVersion({52, 0, 0, 0})) {
+        // ARM Mali proprietary drivers prior to r52p0 suffer from a VkImageView handle-reuse
+        // subpass caching bug under dynamic rendering (crbug.com/356051947, crbug.com/592015989).
+        adapterToggles->Default(Toggle::VulkanUseDynamicRendering, false);
     } else {
         adapterToggles->Default(Toggle::VulkanUseDynamicRendering, true);
     }
