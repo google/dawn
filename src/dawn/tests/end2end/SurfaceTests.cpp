@@ -682,6 +682,8 @@ TEST_P(SurfaceTests, GetCurrentTextureAfterDeviceDestroy) {
     // TODO(crbug.com/500766623): Fails due to backend validation errors on
     // Windows 11/AMD RX 5500 XT w/ D3D12.
     DAWN_SUPPRESS_TEST_IF(IsWindows11() && IsAMD() && IsD3D12() && IsBackendValidationEnabled());
+    // TODO(crbug.com/592583258): Crashes on Intel D2D12
+    DAWN_SUPPRESS_TEST_IF(IsD3D12() && IsIntel());
 
     wgpu::Surface surface = CreateTestSurface();
     wgpu::SurfaceConfiguration config = GetPreferredConfiguration(surface);
