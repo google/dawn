@@ -378,6 +378,12 @@ group("fuzzers") {
           tint_build_wgsl_reader) {
         data_deps += [ "${tint_src_dir}/cmd/fuzz/ir_mesa" ]
       }
+      if (tint_build_fuzztest && tint_build_wgsl_reader) {
+        data_deps += [ "${tint_src_dir}/cmd/fuzz/ir_fuzztest" ]
+        if (tint_build_mesa && tint_build_fuzzer_vulkan_support) {
+          data_deps += [ "${tint_src_dir}/cmd/fuzz/ir_mesa_fuzztest" ]
+        }
+      }
     }
   }
 }

@@ -32,6 +32,7 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "src/tint/cmd/fuzz/common/init.h"
@@ -90,6 +91,37 @@ std::vector<std::string> LoadWgslDictionary();
 /// ASCII inputs of at most `kMaxWgslFuzzSize` bytes.
 /// @returns valid raw WGSL seed strings
 std::vector<std::string> LoadRawWgslSeeds();
+
+/// Loads raw binary protobuf seed files (such as `.tirb` inputs) from command-line seed/corpus
+/// directories, retaining non-empty messages without unknown fields that satisfy
+/// `validator_domain`.
+/// @tparam ProtoT protobuf `Message` type to parse
+/// @tparam DomainT FuzzTest domain type matching the target `FUZZ_TEST`
+/// @param validator_domain domain instance used to validate candidate seeds
+/// @returns valid protobuf seed messages
+template <typename ProtoT, typename DomainT>
+std::vector<ProtoT> LoadProtoSeeds(const DomainT& validator_domain) {
+    std::vector<ProtoT> seeds;
+    ForEachRawSeedFile([&](std::string&& data) {
+        ProtoT proto;
+        if (!proto.ParseFromString(data)) {
+            return;
+        }
+        if (proto.GetReflection()->GetUnknownFields(proto).field_count() > 0) {
+            return;
+        }
+        if (proto.ByteSizeLong() == 0) {
+            return;
+        }
+        auto corpus_value = validator_domain.FromValue(proto);
+        if (!corpus_value.has_value() ||
+            !validator_domain.ValidateCorpusValue(*corpus_value).ok()) {
+            return;
+        }
+        seeds.push_back(std::move(proto));
+    });
+    return seeds;
+}
 
 }  // namespace tint::fuzz::common
 

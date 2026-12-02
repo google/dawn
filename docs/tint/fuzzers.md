@@ -102,8 +102,10 @@ are not run on ClusterFuzz.
    Define `tint_build_fuzztest = true` alongside `use_libfuzzer = true` or
    `use_centipede = true` in `args.gn`.
 
-3. Build and run the WGSL FuzzTest prototype targets (`tint_wgsl_fuzztest`, and
-   `tint_wgsl_mesa_fuzztest` on Linux x64 when Mesa is also enabled):
+3. Build and run the FuzzTest prototype targets (`tint_wgsl_fuzztest`, plus
+   `tint_ir_fuzztest` when the IR binary flags above are enabled, and
+   `tint_wgsl_mesa_fuzztest` / `tint_ir_mesa_fuzztest` on Linux x64 when Mesa is
+   also enabled):
 
    - `tint_wgsl_fuzztest` mirrors [`tint_wgsl_fuzzer`](#tint_wgsl_fuzzer) and
      exposes two `FUZZ_TEST` targets:
@@ -118,14 +120,25 @@ are not run on ClusterFuzz.
      `--filter=tint::spirv::writer::IRFuzzer` against Mesa's Lavapipe Vulkan
      ICD) and exposes `WgslMesaFuzzTest.RawWgsl` (default) and
      `WgslMesaFuzzTest.GrammarWgsl`.
-   - Both executables accept the standard Tint extended CLI flags (`--help`,
+   - `tint_ir_fuzztest` mirrors [`tint_ir_fuzzer`](#tint_ir_fuzzer) (requires
+     `tint_build_ir_binary = true` in `args.gn`) and exposes
+     `IrFuzzTest.IrModule` (default), using
+     `fuzztest::Arbitrary<tint::cmd::fuzz::ir::pb::Root>()` to mutate binary IR
+     protobufs via reflection while loading valid raw `.tirb` seed files from
+     positional corpus directories or `--seed_dir=<dir>`.
+   - `tint_ir_mesa_fuzztest` mirrors `tint_ir_mesa_fuzzer` (forcing
+     `--filter=tint::spirv::writer::IRFuzzer` against Mesa's Lavapipe Vulkan
+     ICD) and exposes `IrMesaFuzzTest.IrModule` (default).
+   - All four executables accept the standard Tint extended CLI flags (`--help`,
      `--filter`, `--concurrent`, `--verbose`, `--dump`, `--dump-ir`, `--dxc`,
-     `--vk_icd`, `--disable-ir-validator`) alongside libFuzzer flags (`-runs=`,
-     `-max_total_time=`, `-timeout=`, `-dict=`) and FuzzTest flags.
+     `--vk_icd`, `--disable-ir-validator`, plus `--strip-invalid-identifiers` on
+     the IR targets) alongside libFuzzer flags (`-runs=`, `-max_total_time=`,
+     `-timeout=`, `-dict=`) and FuzzTest flags.
 
    ```bash
-   # List available fuzz tests in the binary:
+   # List available fuzz tests in a binary:
    out/Fuzzer/tint_wgsl_fuzztest --list_fuzz_tests=true
+   out/Fuzzer/tint_ir_fuzztest --list_fuzz_tests=true
 
    # Run the default raw WGSL domain (seeded from out/Fuzzer/wgsl_corpus,
    # writing serialized FUZZTESTv1 corpus entries to out/Fuzzer/corpus_out):
@@ -135,12 +148,18 @@ are not run on ClusterFuzz.
    # Run the grammar-based WGSL domain explicitly:
    out/Fuzzer/tint_wgsl_fuzztest --fuzz=WgslFuzzTest.GrammarWgsl -runs=100
 
-   # Run the Mesa Lavapipe WGSL FuzzTest target (Linux x64 with Mesa enabled):
+   # Run the IR protobuf domain (seeded from .tirb files in out/Fuzzer/ir_corpus):
+   mkdir -p out/Fuzzer/ir_corpus_out
+   out/Fuzzer/tint_ir_fuzztest out/Fuzzer/ir_corpus_out out/Fuzzer/ir_corpus -runs=100
+
+   # Run the Mesa Lavapipe FuzzTest targets (Linux x64 with Mesa enabled):
    out/Fuzzer/tint_wgsl_mesa_fuzztest --fuzz=WgslMesaFuzzTest.GrammarWgsl -runs=100
+   out/Fuzzer/tint_ir_mesa_fuzztest --seed_dir=out/Fuzzer/ir_corpus -runs=100
 
    # When built with `use_centipede = true`, run directly with Centipede flags:
    out/Centipede/tint_wgsl_fuzztest --dict=src/tint/cmd/fuzz/wgsl/dictionary.txt --fuzz_for=10s
    out/Centipede/tint_wgsl_fuzztest --fuzz=WgslFuzzTest.GrammarWgsl --fuzz_for=10s
+   out/Centipede/tint_ir_fuzztest --fuzz_for=10s
    ```
 
 ## Running fuzzers
