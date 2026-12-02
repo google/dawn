@@ -1179,6 +1179,12 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         deviceToggles->Default(Toggle::IgnoreImportedAHardwareBufferVulkanImageSize, true);
     }
 
+    if (IsAndroidQualcomm()) {
+        // Pass matrices to user functions by pointer on Qualcomm devices to work around a known
+        // bug. See crbug.com/tint/2045.
+        deviceToggles->Default(Toggle::VulkanPassMatrixByPointer, true);
+    }
+
     if (gpu_info::IsHuaweiMaleoon(GetVendorId(), GetDeviceId())) {
         // crbug.com/520126486: Huawei Maleoon drivers mis-stride multi-layer
         // buffer<->image copies: only the first array layer / depth slice lands at

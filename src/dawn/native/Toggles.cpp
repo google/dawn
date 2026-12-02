@@ -1081,6 +1081,10 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
       "https://developer.apple.com/documentation/metal/mtldevice/"
       "shouldmaximizeconcurrentcompilation",
       ToggleStage::Instance}},
+    {Toggle::VulkanPassMatrixByPointer,
+     {"vulkan_pass_matrix_by_pointer",
+      "Pass matrices to user functions by pointer instead of by value on Vulkan.",
+      "https://crbug.com/tint/2045", ToggleStage::Device}},
 
     // Comment to separate the }} so it is clearer what to copy-paste to add a toggle.
 }};

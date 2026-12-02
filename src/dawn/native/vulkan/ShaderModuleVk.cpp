@@ -379,11 +379,8 @@ ResultOrUnknownError<ShaderModule::ModuleAndSpirv> ShaderModule::GetHandleAndSpi
     req.tintOptions.workarounds.polyfill_nested_aggregate_construct =
         GetDevice()->IsToggleEnabled(Toggle::VulkanPolyfillNestedAggregateConstruct);
 
-    // Pass matrices to user functions by pointer on Qualcomm devices to workaround a known bug.
-    // See crbug.com/tint/2045.
-    if (ToBackend(GetDevice()->GetPhysicalDevice())->IsAndroidQualcomm()) {
-        req.tintOptions.workarounds.pass_matrix_by_pointer = true;
-    }
+    req.tintOptions.workarounds.pass_matrix_by_pointer =
+        GetDevice()->IsToggleEnabled(Toggle::VulkanPassMatrixByPointer);
 
     // Set internal immediate offsets
     // Size the immediate block to the pipeline's used slots so the decomposed array matches the
