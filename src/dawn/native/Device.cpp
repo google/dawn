@@ -56,6 +56,7 @@
 #include "src/dawn/native/BlitBufferToDepthStencil.h"
 #include "src/dawn/native/BlobCache.h"
 #include "src/dawn/native/Buffer.h"
+#include "src/dawn/native/BufferTextureCopyOversizedRow.h"
 #include "src/dawn/native/CacheRequest.h"
 #include "src/dawn/native/CacheResult.h"
 #include "src/dawn/native/ChainUtils.h"
@@ -2665,7 +2666,35 @@ MaybeError DeviceBase::CopyFromStagingToTexture(BufferBase* source,
             "copying from staging buffer to stencil aspect of %s using blit workaround.",
             dst.texture.Get());
     } else {
-        DAWN_TRY(CopyFromStagingToTextureImpl(source, src, dst, copySizePixels));
+        // Even compact strides can exceed hardware multi-slice image pitch limits (e.g. a
+        // multi-layer 8192x8192 RGBA8 write is 256 MiB per slice, or 16384x8192 Depth16Unorm is
+        // 256 MiB per slice), so split here just like the command encoder does. Depth/stencil
+        // copies must cover whole subresources, which is guaranteed because
+        // maxTextureDimension1D/2D <= 16384 keeps every compact single-slice depth/stencil copy
+        // within per-row limits (so it only ever splits per slice).
+        const TypedTexelBlockInfo& blockInfo = GetBlockInfo(dst);
+        const BlockExtent3D blockCopySize = blockInfo.ToBlock(copySizePixels);
+        BufferCopy bufferCopy;
+        bufferCopy.buffer = source;
+        bufferCopy.offset = src.offset;
+        bufferCopy.blocksPerRow = blockInfo.BytesToBlocks(src.bytesPerRow);
+        bufferCopy.rowsPerImage = BlockCount{src.rowsPerImage};
+        DAWN_TRY(ForEachSplitBufferTextureCopyForOversizedRow(
+            bufferCopy, dst, blockCopySize, blockInfo,
+            [&](const BufferCopy& subBufferCopy, const TextureCopy& subTextureCopy,
+                const BlockExtent3D& subCopySize) -> MaybeError {
+                DAWN_ASSERT(!dst.texture->GetFormat().HasDepthOrStencil() ||
+                            (subCopySize.width == blockCopySize.width &&
+                             subCopySize.height == blockCopySize.height));
+                TexelCopyBufferLayout subLayout = {
+                    .offset = subBufferCopy.offset,
+                    .bytesPerRow =
+                        checked_cast<uint32_t>(blockInfo.ToBytes(subBufferCopy.blocksPerRow)),
+                    .rowsPerImage = dchecked_cast<uint32_t>(subBufferCopy.rowsPerImage),
+                };
+                return CopyFromStagingToTextureImpl(source, subLayout, subTextureCopy,
+                                                    blockInfo.ToTexel(subCopySize).ToExtent3D());
+            }));
     }
 
     return {};

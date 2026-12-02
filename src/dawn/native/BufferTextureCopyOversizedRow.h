@@ -28,8 +28,10 @@
 #ifndef SRC_DAWN_NATIVE_BUFFERTEXTURECOPYOVERSIZEDROW_H_
 #define SRC_DAWN_NATIVE_BUFFERTEXTURECOPYOVERSIZEDROW_H_
 
+#include "absl/functional/function_ref.h"
 #include "src/dawn/native/BlockInfo.h"
 #include "src/dawn/native/Commands.h"
+#include "src/dawn/native/Error.h"
 
 namespace dawn::native {
 
@@ -50,18 +52,31 @@ bool NeedsBufferTextureCopySplitForOversizedRow(const TexelCopyBufferLayout& lay
                                                 const BlockExtent3D& copySize,
                                                 const TypedTexelBlockInfo& blockInfo);
 
-// Applies the oversized-row-pitch workaround to a texture-to-buffer copy: splits
-// {bufferCopy, textureCopy, copySize} into one sub-copy per unpadded row and allocates one
-// CopyTextureToBufferCmd per sub-copy into `allocator`. Callers should only call this when
-// NeedsBufferTextureCopySplitForOversizedRow returns true.
+// Splits {bufferCopy, textureCopy, copySize} as needed so each sub-copy stays within
+// kMaxTexelsPerRow, kMaxBytesPerRow, and kMaxBytesPerImage, invoking `func` for each one in order:
+// a single copy unchanged if no split is needed, one sub-copy per slice if only multi-slice
+// kMaxBytesPerImage is exceeded, otherwise one full-width sub-copy per unpadded row (every single
+// row fits within the inclusive per-row limits since maxTextureDimension1D/2D <= 16384 and
+// block.byteSize <= 16).
+MaybeError ForEachSplitBufferTextureCopyForOversizedRow(
+    const BufferCopy& bufferCopy,
+    const TextureCopy& textureCopy,
+    const BlockExtent3D& copySize,
+    const TypedTexelBlockInfo& blockInfo,
+    absl::FunctionRef<MaybeError(const BufferCopy&, const TextureCopy&, const BlockExtent3D&)>
+        func);
+
+// Allocates CopyTextureToBufferCmd(s) into `allocator`, splitting
+// {bufferCopy, textureCopy, copySize} as ForEachSplitBufferTextureCopyForOversizedRow does and
+// emitting a single command when no split is needed.
 void SplitCopyTextureToBufferForOversizedRow(CommandAllocator* allocator,
                                              const BufferCopy& bufferCopy,
                                              const TextureCopy& textureCopy,
                                              const BlockExtent3D& copySize,
                                              const TypedTexelBlockInfo& blockInfo);
 
-// Same as SplitCopyTextureToBufferForOversizedRow but for the buffer-to-texture direction:
-// allocates one CopyBufferToTextureCmd per sub-copy into `allocator`.
+// Same as SplitCopyTextureToBufferForOversizedRow for the buffer-to-texture direction: allocates
+// CopyBufferToTextureCmd(s) into `allocator` (a single command when no split is needed).
 void SplitCopyBufferToTextureForOversizedRow(CommandAllocator* allocator,
                                              const BufferCopy& bufferCopy,
                                              const TextureCopy& textureCopy,

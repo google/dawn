@@ -38,6 +38,7 @@
 #include "src/dawn/native/ChainUtils.h"
 #include "src/dawn/native/CommandBuffer.h"
 #include "src/dawn/native/CommandEncoder.h"
+#include "src/dawn/native/CommandValidation.h"
 #include "src/dawn/native/ErrorData.h"
 #include "src/dawn/native/Instance.h"
 #include "src/dawn/native/PhysicalDevice.h"
@@ -416,13 +417,22 @@ MaybeError Device::CopyFromStagingToTextureImpl(BufferBase* source,
                                                 const TexelCopyBufferLayout& src,
                                                 const TextureCopy& dst,
                                                 const Extent3D& copySizePixels) {
+    const TypedTexelBlockInfo& blockInfo = GetBlockInfo(dst);
+    const uint64_t requiredBytes = ComputeRequiredBytesInCopy(
+        blockInfo, blockInfo.ToBlock(copySizePixels), blockInfo.BytesToBlocks(src.bytesPerRow),
+        BlockCount{src.rowsPerImage});
+
     TexelCopyTextureInfo destination = {};
     destination.texture = dst.texture.Get();
     destination.mipLevel = dst.mipLevel;
     destination.origin = dst.origin.ToOrigin3D();
     destination.aspect = FromAPI(ToWGPU(dst.aspect));
-    return ToBackend(GetQueue())
-        ->WriteTextureImpl(destination, source->GetMappedRange(), src, copySizePixels);
+
+    TexelCopyBufferLayout trimmedSrc = src;
+    trimmedSrc.offset = 0;
+    Span<const std::byte> data = source->GetMappedRange().subspan(
+        checked_cast<size_t>(src.offset), checked_cast<size_t>(requiredBytes));
+    return ToBackend(GetQueue())->WriteTextureImpl(destination, data, trimmedSrc, copySizePixels);
 }
 
 MaybeError Device::TickImpl() {

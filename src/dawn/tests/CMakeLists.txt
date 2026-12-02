@@ -620,6 +620,7 @@ set(unittest_sources
     "unittests/native/BlobCacheTests.cpp"
     "unittests/native/BlobTests.cpp"
     "unittests/native/BufferBaseTests.cpp"
+    "unittests/native/BufferTextureCopyOversizedRowTests.cpp"
     "unittests/native/CacheRequestTests.cpp"
     "unittests/native/CommandBufferEncodingTests.cpp"
     "unittests/native/CreatePipelineAsyncEventTests.cpp"

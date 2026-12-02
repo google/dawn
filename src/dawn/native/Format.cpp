@@ -423,6 +423,12 @@ FormatTable BuildFormatTable(const DeviceBase* device) {
         DAWN_CHECK(hasMultipleAspects ||
                    (kTextureBytesPerRowAlignment % format.aspectInfo[0].block.byteSize) == 0);
 
+        // BufferTextureCopyOversizedRow relies on every format having block byteSize <= 16 so a
+        // compact row of up to kMaxTextureDimension2D (16384) texels fits within the 256 KiB
+        // bytes-per-row limit.
+        DAWN_CHECK(hasMultipleAspects ||
+                   format.aspectInfo[0].block.byteSize <= kMaxTexelBlockByteSize);
+
         table[index] = format;
         formatsSet.set(index);
     };

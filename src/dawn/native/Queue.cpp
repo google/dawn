@@ -388,14 +388,17 @@ MaybeUnknownError QueueBase::WriteTextureInternal(const TexelCopyTextureInfo* de
         }
     }
 
-    if (!GetDevice()->SupportsPersistentlyMappedStagingBuffer() &&
-        !NeedsBufferTextureCopySplitForOversizedRow(layout, blockWriteSize, blockInfo)) [[likely]] {
-        DAWN_TRY(WriteTextureImpl(destination, data, layout, *writeSize));
-        return {};
+    // Backends with persistently mapped staging buffers (D3D12, Vulkan, Metal) always upload via a
+    // staging buffer. Other backends (D3D11, OpenGL, WGPU) normally upload directly from caller
+    // memory via WriteTextureImpl, falling back to the staging path when caller strides or
+    // dimensions are oversized so the staging path can compact padding and handle splitting in
+    // DeviceBase::CopyFromStagingToTexture.
+    if (GetDevice()->SupportsPersistentlyMappedStagingBuffer() ||
+        NeedsBufferTextureCopySplitForOversizedRow(layout, blockWriteSize, blockInfo)) {
+        return WriteTextureUsingStagingBuffer(destination, data, layout, *writeSize);
+    } else {
+        return WriteTextureImpl(destination, data, layout, *writeSize);
     }
-
-    DAWN_TRY(WriteTextureUsingStagingBuffer(destination, data, layout, *writeSize));
-    return {};
 }
 
 MaybeError QueueBase::WriteTextureImpl(const TexelCopyTextureInfo& destination,

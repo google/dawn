@@ -1965,18 +1965,8 @@ void CommandEncoder::APICopyBufferToTexture(const TexelCopyBufferInfo* source,
 
                 return {};
             }
-            if (NeedsBufferTextureCopySplitForOversizedRow(src, blockCopySize, blockInfo)) {
-                SplitCopyBufferToTextureForOversizedRow(allocator, src, dst, blockCopySize,
-                                                        blockInfo);
-                return {};
-            }
-
-            CopyBufferToTextureCmd* copy =
-                allocator->Allocate<CopyBufferToTextureCmd>(Command::CopyBufferToTexture);
-            copy->source = std::move(src);
-            copy->destination = std::move(dst);
-            copy->copySize = *copySize;
-
+            // Emit the copy, splitting into per-slice or per-row sub-copies if oversized.
+            SplitCopyBufferToTextureForOversizedRow(allocator, src, dst, blockCopySize, blockInfo);
             return {};
         },
         "encoding %s.CopyBufferToTexture(%s, %s, %s).", this, source->buffer, destination.texture,
@@ -2071,19 +2061,8 @@ void CommandEncoder::APICopyTextureToBuffer(const TexelCopyTextureInfo* sourceOr
                 return {};
             }
 
-            // Workaround to split copies with oversized rows into per-row copies.
-            if (NeedsBufferTextureCopySplitForOversizedRow(dst, blockCopySize, blockInfo)) {
-                SplitCopyTextureToBufferForOversizedRow(allocator, dst, src, blockCopySize,
-                                                        blockInfo);
-                return {};
-            }
-
-            CopyTextureToBufferCmd* t2b =
-                allocator->Allocate<CopyTextureToBufferCmd>(Command::CopyTextureToBuffer);
-            t2b->source = std::move(src);
-            t2b->destination = std::move(dst);
-            t2b->copySize = *copySize;
-
+            // Emit the copy, splitting into per-slice or per-row sub-copies if oversized.
+            SplitCopyTextureToBufferForOversizedRow(allocator, dst, src, blockCopySize, blockInfo);
             return {};
         },
         "encoding %s.CopyTextureToBuffer(%s, %s, %s).", this, source.texture, destination->buffer,

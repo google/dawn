@@ -41,6 +41,12 @@ inline constexpr uint32_t kMaxVertexBufferArrayStride = 2048u;
 inline constexpr uint32_t kMaxBindGroupsPlusVertexBuffers = 24u;
 inline constexpr uint32_t kNumStages = 3;
 inline constexpr uint8_t kMaxColorAttachments = 8u;
+// Cap 1D/2D texture dimensions to 16384 and texel block byte sizes to 16 so a single compact row of
+// any uncompressed or power-of-two-block texture fits within GPU buffer<->texture copy row pitch
+// limits (kMaxTexelsPerRow and kMaxBytesPerRow; see crbug.com/481934465, crbug.com/587994305).
+inline constexpr uint32_t kMaxTextureDimension1D = 16384u;
+inline constexpr uint32_t kMaxTextureDimension2D = 16384u;
+inline constexpr uint32_t kMaxTexelBlockByteSize = 16u;
 inline constexpr uint32_t kTextureBytesPerRowAlignment = 256u;
 inline constexpr uint32_t kQueryResolveAlignment = 256u;
 inline constexpr uint32_t kMaxInterStageShaderVariables = 16u;

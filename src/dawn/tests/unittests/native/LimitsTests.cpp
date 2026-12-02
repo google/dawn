@@ -428,6 +428,8 @@ TEST(Limits, NormalizeLimits) {
     // Test specific limit values are clamped to internal Dawn constants.
     {
         CombinedLimits limits = defaults;
+        limits.v1.maxTextureDimension1D = kMaxTextureDimension1D + 1;
+        limits.v1.maxTextureDimension2D = kMaxTextureDimension2D + 1;
         limits.v1.maxVertexBufferArrayStride = kMaxVertexBufferArrayStride + 1;
         limits.v1.maxColorAttachments = uint32_t{kMaxColorAttachments} + 1;
         limits.v1.maxBindGroups = kMaxBindGroups + 1;
@@ -443,6 +445,8 @@ TEST(Limits, NormalizeLimits) {
 
         NormalizeLimits(&limits);
 
+        EXPECT_EQ(limits.v1.maxTextureDimension1D, kMaxTextureDimension1D);
+        EXPECT_EQ(limits.v1.maxTextureDimension2D, kMaxTextureDimension2D);
         EXPECT_EQ(limits.v1.maxVertexBufferArrayStride, kMaxVertexBufferArrayStride);
         EXPECT_EQ(limits.v1.maxColorAttachments, uint32_t{kMaxColorAttachments});
         EXPECT_EQ(limits.v1.maxBindGroups, kMaxBindGroups);

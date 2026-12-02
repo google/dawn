@@ -120,6 +120,9 @@ class QueueBase : public ExecutionQueueBase, public WeakRefSupport<QueueBase> {
     virtual MaybeError WriteBufferImpl(BufferBase* buffer,
                                        uint64_t bufferOffset,
                                        Span<const std::byte> data);
+    // Direct CPU-to-texture upload path used only by backends where
+    // SupportsPersistentlyMappedStagingBuffer() is false (D3D11, OpenGL, WGPU), when caller
+    // strides and dimensions do not require splitting/staging.
     virtual MaybeError WriteTextureImpl(const TexelCopyTextureInfo& destination,
                                         Span<const std::byte> data,
                                         const TexelCopyBufferLayout& dataLayout,

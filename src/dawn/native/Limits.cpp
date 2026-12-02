@@ -377,6 +377,10 @@ void NormalizeLimits(CombinedLimits* limits) {
 
     // Enforce internal Dawn constants for some limits to ensure they don't go over fixed limits
     // in Dawn's internal code.
+    limits->v1.maxTextureDimension1D =
+        std::min(limits->v1.maxTextureDimension1D, kMaxTextureDimension1D);
+    limits->v1.maxTextureDimension2D =
+        std::min(limits->v1.maxTextureDimension2D, kMaxTextureDimension2D);
     limits->v1.maxVertexBufferArrayStride =
         std::min(limits->v1.maxVertexBufferArrayStride, kMaxVertexBufferArrayStride);
     limits->v1.maxColorAttachments =
