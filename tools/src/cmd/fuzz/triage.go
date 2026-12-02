@@ -43,7 +43,7 @@ type reproStatus int
 
 const (
 	ReproStatusIdentical reproStatus = iota
-	ReproStatusFixIdentifiers
+	ReproStatusStripInvalidIdentifiers
 )
 
 // StatusString returns a human-readable description of the reproduction status.
@@ -51,8 +51,8 @@ func (r reproStatus) StatusString() string {
 	switch r {
 	case ReproStatusIdentical:
 		return "Initial crash reproduced"
-	case ReproStatusFixIdentifiers:
-		return "Reproduced with `--fix-identifiers=true`"
+	case ReproStatusStripInvalidIdentifiers:
+		return "Reproduced with `--strip-invalid-identifiers`"
 	}
 	panic("unreachable")
 }
@@ -62,7 +62,7 @@ func (r reproStatus) NoteString() string {
 	switch r {
 	case ReproStatusIdentical:
 		return " (identical to original)"
-	case ReproStatusFixIdentifiers:
+	case ReproStatusStripInvalidIdentifiers:
 		return ""
 	}
 	panic("unreachable")
@@ -146,21 +146,24 @@ func runTriage(t *taskConfig) error {
 }
 
 // verifyReproduction attempts to reproduce the crash using the fuzzer.
-// If the initial run doesn't crash and execution in IR mode, it tries again with --fix-identifiers=true.
+// If the initial run doesn't crash and execution in IR mode, it tries again with --strip-invalid-identifiers.
 // It returns the fuzzer output string, and any error encountered.
 func verifyReproduction(tc *triageConfig) (string, error) {
 	out, err := tc.runFuzzerForTriage(append(tc.fuzzCmdBaseArgs(), tc.triageFile)...)
 	if err == nil {
 		if tc.fuzzMode == FuzzModeIr {
-			fmt.Println("initial run did not crash, attempting to fix identifiers...")
-			out, err = tc.runFuzzerForTriage(append(tc.fuzzCmdBaseArgs(), "--fix-identifiers=true", tc.triageFile)...)
+			fmt.Println("initial run did not crash, attempting to strip invalid identifiers...")
+			out, err = tc.runFuzzerForTriage(append(tc.fuzzCmdBaseArgs(), "--strip-invalid-identifiers", tc.triageFile)...)
 			if err == nil {
-				return "", fmt.Errorf("issue did not reproduce even with --fix-identifiers=true")
+				return "", fmt.Errorf("issue did not reproduce even with --strip-invalid-identifiers")
 			}
-			fmt.Println("crash reproduced with --fix-identifiers=true. updating test case...")
-			tc.reproStatus = ReproStatusFixIdentifiers
-			_, err = tc.runCmd(tc.assembler, "--strip-invalid-identifiers", "-o", tc.reproFile, tc.triageFile)
+			fmt.Println("crash reproduced with --strip-invalid-identifiers. updating test case...")
+			tc.reproStatus = ReproStatusStripInvalidIdentifiers
+			stripOut, err := tc.runCmd(tc.assembler, "--strip-invalid-identifiers", "--format=tirb", "-o", tc.reproFile, tc.triageFile)
 			if err != nil {
+				if msg := strings.TrimSpace(string(stripOut)); msg != "" {
+					return "", fmt.Errorf("failed to strip invalid identifiers: %w\n%s", err, msg)
+				}
 				return "", fmt.Errorf("failed to strip invalid identifiers: %w", err)
 			}
 			return string(out), nil
