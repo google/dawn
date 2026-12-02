@@ -173,7 +173,7 @@ deps = {
   # The //build and //tools/* deps should all be updated in unison, as
   #  there are dependencies between them.
   'build': {
-  'url': '{chromium_git}/chromium/src/build@75ae12111be5ecd0df2dc8d13505b143f00a76b5',
+  'url': '{chromium_git}/chromium/src/build@3bf9ea44e1ef1d82cace6813e908b54d5022e76b',
     'condition': 'dawn_standalone',
   },
   'tools/clang': {

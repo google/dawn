@@ -88,3 +88,24 @@ export_compile_commands = [ "*" ]
 # no_check_targets in its own .gn). Exclude it here so gn gen --check does not
 # fail when checkout_v8 is enabled on CQ builders.
 no_check_targets = [ "//third_party/v8/*" ]
+
+# The strict exceptions fires for a large number of internal build files. Filter
+# them all out to start and we can trim this list down in the future.
+# TODO(crbug.com/592705184): Burn this list down and remove when empty.
+check_includes_strict_exceptions += [
+  {
+    includer = "//src/dawn/*"
+  },
+  {
+    includer = "//src/tint/*"
+  },
+  {
+    includer = "//src/utils/*"
+  },
+  {
+    includer = "//third_party/googletest/*"
+  },
+  {
+    includer = "//third_party/partition_alloc/*"
+  },
+]
