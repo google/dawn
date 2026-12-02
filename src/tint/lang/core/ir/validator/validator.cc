@@ -356,6 +356,10 @@ bool Validator::CheckResult(const Instruction* inst, size_t idx) {
             AddResultError(inst, idx) << "result type must be constructable";
             return false;
         }
+        if (ContainsSubgroupMatrix(result->Type())) {
+            AddResultError(inst, idx) << "result type cannot contain a subgroup matrix";
+            return false;
+        }
     }
 
     if (result->Type()->Is<core::type::Void>() && ir_.NameOf(result)) {
@@ -699,6 +703,9 @@ void Validator::BeginBlock(const Block* blk) {
             if (param->Type()->Is<core::type::Reference>()) {
                 AddError(param) << "block parameter type cannot be a reference";
             }
+            if (ContainsSubgroupMatrix(param->Type())) {
+                AddError(param) << "block parameter type cannot contain a subgroup matrix";
+            }
 
             scope_stack_.Add(param);
         }
@@ -999,6 +1006,20 @@ bool Validator::CanLoad(const core::type::Type* ty) {
             return ir_.properties.Contains(Property::kAllowPointerAndHandleInAggregates);
         },
         [&](Default) { return ty->IsConstructible() || ty->IsHandle(); });
+}
+
+bool Validator::ContainsSubgroupMatrix(const core::type::Type* type) {
+    if (!type) {
+        return false;
+    }
+    bool found = false;
+    WalkTypeAndMembers(found, type->UnwrapPtrOrRef(), IOAttributes{},
+                       [](bool& ctx, const core::type::Type* t, const IOAttributes&) {
+                           if (t && t->Is<core::type::SubgroupMatrix>()) {
+                               ctx = true;
+                           }
+                       });
+    return found;
 }
 
 }  // namespace tint::core::ir::validator

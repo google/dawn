@@ -656,6 +656,14 @@ bool Validator::CheckSubgroupMatrix(const core::type::SubgroupMatrix* m,
         diag() << "invalid subgroup matrix component type: " << NameOf(m->Type());
         return false;
     }
+    if (m->Columns() <= 0) {
+        diag() << "subgroup matrix column count must be greater than 0";
+        return false;
+    }
+    if (m->Rows() <= 0) {
+        diag() << "subgroup matrix row count must be greater than 0";
+        return false;
+    }
     if (!(addrspace == AddressSpace::kUndefined || addrspace == AddressSpace::kFunction)) {
         diag() << "invalid address space for subgroup matrix : " << addrspace;
         return false;

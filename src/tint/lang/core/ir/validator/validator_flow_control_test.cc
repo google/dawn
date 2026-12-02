@@ -2743,4 +2743,114 @@ TEST_F(IR_ValidatorTest, Loop_ContinuingWithoutContinue) {
             R"(error: binary: result value type 'bool' does not match '+' result type 'u32')"));
 }
 
+TEST_F(IR_ValidatorTest, Loop_Result_SubgroupMatrix) {
+    auto* f = b.Function("f", ty.void_());
+    auto* sm = ty.subgroup_matrix_right(ty.u32(), 8u, 8u);
+    b.Append(f->Block(), [&] {
+        auto* loop = b.Loop();
+        loop->SetResult(b.InstructionResult(sm));
+        b.Append(loop->Body(), [&] { b.Continue(loop); });
+        b.Unreachable();
+    });
+
+    auto res = ir::Validate(mod);
+    ASSERT_NE(res, Success);
+    EXPECT_THAT(res.Failure().reason,
+                testing::HasSubstr("error: loop: result type cannot contain a subgroup matrix"))
+        << res.Failure();
+}
+
+TEST_F(IR_ValidatorTest, Loop_Result_StructContainingSubgroupMatrix) {
+    auto* f = b.Function("f", ty.void_());
+    auto* str = ty.Struct(mod.symbols.New("S"),
+                          {
+                              {mod.symbols.New("m"), ty.subgroup_matrix_result(ty.f32(), 8u, 8u)},
+                          });
+    b.Append(f->Block(), [&] {
+        auto* loop = b.Loop();
+        loop->SetResult(b.InstructionResult(str));
+        b.Append(loop->Body(), [&] { b.Continue(loop); });
+        b.Unreachable();
+    });
+
+    auto res = ir::Validate(mod);
+    ASSERT_NE(res, Success);
+    EXPECT_THAT(res.Failure().reason,
+                testing::HasSubstr("error: loop: result type cannot contain a subgroup matrix"))
+        << res.Failure();
+}
+
+TEST_F(IR_ValidatorTest, Loop_BlockParam_SubgroupMatrix) {
+    auto* f = b.Function("f", ty.void_());
+    auto* sm = ty.subgroup_matrix_result(ty.f32(), 8u, 8u);
+    b.Append(f->Block(), [&] {
+        auto* loop = b.Loop();
+        auto* param = b.BlockParam(sm);
+        loop->Body()->SetParams({param});
+        b.Append(loop->Initializer(), [&] { b.NextIteration(loop, b.Construct(sm)); });
+        b.Append(loop->Body(), [&] { b.ExitLoop(loop); });
+        b.Return(f);
+    });
+
+    auto res = ir::Validate(mod);
+    ASSERT_NE(res, Success);
+    EXPECT_THAT(res.Failure().reason,
+                testing::HasSubstr("error: block parameter type cannot contain a subgroup matrix"))
+        << res.Failure();
+}
+
+TEST_F(IR_ValidatorTest, Loop_BlockParam_ArrayContainingSubgroupMatrix) {
+    auto* f = b.Function("f", ty.void_());
+    auto* arr = ty.array(ty.subgroup_matrix_result(ty.f32(), 8u, 8u), 2u);
+    b.Append(f->Block(), [&] {
+        auto* loop = b.Loop();
+        auto* param = b.BlockParam(arr);
+        loop->Body()->SetParams({param});
+        b.Append(loop->Initializer(), [&] { b.NextIteration(loop, b.Construct(arr)); });
+        b.Append(loop->Body(), [&] { b.ExitLoop(loop); });
+        b.Return(f);
+    });
+
+    auto res = ir::Validate(mod);
+    ASSERT_NE(res, Success);
+    EXPECT_THAT(res.Failure().reason,
+                testing::HasSubstr("error: block parameter type cannot contain a subgroup matrix"))
+        << res.Failure();
+}
+
+TEST_F(IR_ValidatorTest, If_Result_SubgroupMatrix) {
+    auto* f = b.Function("f", ty.void_());
+    auto* sm = ty.subgroup_matrix_result(ty.f32(), 8u, 8u);
+    b.Append(f->Block(), [&] {
+        auto* if_ = b.If(true);
+        if_->SetResult(b.InstructionResult(sm));
+        b.Append(if_->True(), [&] { b.ExitIf(if_, b.Construct(sm)); });
+        b.Append(if_->False(), [&] { b.ExitIf(if_, b.Construct(sm)); });
+        b.Return(f);
+    });
+
+    auto res = ir::Validate(mod);
+    ASSERT_NE(res, Success);
+    EXPECT_THAT(res.Failure().reason,
+                testing::HasSubstr("error: if: result type cannot contain a subgroup matrix"))
+        << res.Failure();
+}
+
+TEST_F(IR_ValidatorTest, Switch_Result_SubgroupMatrix) {
+    auto* f = b.Function("f", ty.void_());
+    auto* sm = ty.subgroup_matrix_result(ty.f32(), 8u, 8u);
+    b.Append(f->Block(), [&] {
+        auto* s = b.Switch(1_i);
+        s->SetResult(b.InstructionResult(sm));
+        b.Append(b.DefaultCase(s), [&] { b.ExitSwitch(s, b.Construct(sm)); });
+        b.Return(f);
+    });
+
+    auto res = ir::Validate(mod);
+    ASSERT_NE(res, Success);
+    EXPECT_THAT(res.Failure().reason,
+                testing::HasSubstr("error: switch: result type cannot contain a subgroup matrix"))
+        << res.Failure();
+}
+
 }  // namespace tint::core::ir

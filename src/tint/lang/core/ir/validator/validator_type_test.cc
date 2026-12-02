@@ -1239,6 +1239,36 @@ INSTANTIATE_TEST_SUITE_P(IR_ValidatorTest,
                                          AddressSpace::kStorage,
                                          AddressSpace::kImmediate));
 
+TEST_F(IR_ValidatorTest, Type_SubgroupMatrixZeroColumns) {
+    auto* fn = b.Function("my_func", ty.void_());
+    b.Append(fn->Block(), [&] {
+        b.Var("m", AddressSpace::kFunction, ty.subgroup_matrix_result(ty.f32(), 0u, 8u));
+        b.Return(fn);
+    });
+
+    auto res = ir::Validate(mod);
+    ASSERT_NE(res, Success);
+    EXPECT_THAT(res.Failure().reason,
+                testing::HasSubstr("3:5 error: var: subgroup matrix column count must be greater "
+                                   "than 0"))
+        << res.Failure();
+}
+
+TEST_F(IR_ValidatorTest, Type_SubgroupMatrixZeroRows) {
+    auto* fn = b.Function("my_func", ty.void_());
+    b.Append(fn->Block(), [&] {
+        b.Var("m", AddressSpace::kFunction, ty.subgroup_matrix_result(ty.f32(), 8u, 0u));
+        b.Return(fn);
+    });
+
+    auto res = ir::Validate(mod);
+    ASSERT_NE(res, Success);
+    EXPECT_THAT(
+        res.Failure().reason,
+        testing::HasSubstr("3:5 error: var: subgroup matrix row count must be greater than 0"))
+        << res.Failure();
+}
+
 using Type_SampledTextureSampledType = TypeTest;
 
 TEST_P(Type_SampledTextureSampledType, Test) {
@@ -1932,7 +1962,7 @@ TEST_F(IR_ValidatorTest, Int16Type_AllowedWithProperty) {
 }
 
 using IR_ValidatorBF16TypeTest = IRTestParamHelper<std::tuple<
-    /* valid */ bool,
+    /* bf16 allowed */ bool,
     /* type_builder */ TypeBuilderFn>>;
 
 TEST_P(IR_ValidatorBF16TypeTest, Var) {
@@ -2022,7 +2052,16 @@ TEST_P(IR_ValidatorBF16TypeTest, BlockParam) {
 
     auto res = ir::Validate(mod);
     if (std::get<0>(GetParam())) {
-        ASSERT_EQ(res, Success) << res.Failure();
+        if (type->Is<core::type::SubgroupMatrix>()) {
+            ASSERT_NE(res, Success);
+            EXPECT_THAT(
+                res.Failure().reason,
+                testing::HasSubstr("block parameter type cannot contain a subgroup matrix"));
+            EXPECT_THAT(res.Failure().reason,
+                        testing::Not(testing::HasSubstr("bf16 types are not permitted")));
+        } else {
+            ASSERT_EQ(res, Success) << res.Failure();
+        }
     } else {
         ASSERT_NE(res, Success);
         EXPECT_THAT(res.Failure().reason, testing::HasSubstr("bf16 types are not permitted"));

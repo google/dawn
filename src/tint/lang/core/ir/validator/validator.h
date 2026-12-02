@@ -288,6 +288,10 @@ class Validator {
         WalkTypeAndMembers(ctx, arr->ElemType(), IOAttributes{}, impl);
     }
 
+    /// @returns true if @p type is a subgroup matrix or contains one (through structs, arrays, or
+    /// memory views)
+    bool ContainsSubgroupMatrix(const core::type::Type* type);
+
     /// Runs validation to confirm the structural soundness of the module.
     /// Also runs any validation that is not dependent on the entire module being
     /// sound and sets up data structures for later checks.
