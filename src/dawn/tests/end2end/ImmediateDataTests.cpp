@@ -343,6 +343,50 @@ TEST_P(ImmediateDataTests, BasicComputePipeline) {
     EXPECT_BUFFER_U32_RANGE_EQ(immediateData.data(), mStorageBuffer, 0, immediateData.size());
 }
 
+TEST_P(ImmediateDataTests, IndirectDispatchPreservesUserImmediates) {
+    wgpu::ComputePipelineDescriptor pipelineDesc;
+    pipelineDesc.compute.module = utils::CreateShaderModule(device, R"(
+        struct Data {
+            values0: vec4u,
+            values1: vec4u,
+            values2: vec4u,
+            values3: vec4u,
+        }
+        var<immediate> data: Data;
+        @group(0) @binding(0) var<storage, read_write> output: Data;
+
+        @compute @workgroup_size(1) fn main() {
+            output = data;
+        }
+    )");
+    wgpu::ComputePipeline pipeline = device.CreateComputePipeline(&pipelineDesc);
+
+    const std::array<uint32_t, 16> immediateData = {100, 101, 102, 103, 104, 105, 106, 107,
+                                                    108, 109, 110, 111, 112, 113, 114, 115};
+    wgpu::BufferDescriptor bufferDesc;
+    bufferDesc.size = sizeof(immediateData);
+    bufferDesc.usage = wgpu::BufferUsage::Storage | wgpu::BufferUsage::CopySrc;
+    wgpu::Buffer output = device.CreateBuffer(&bufferDesc);
+    wgpu::BindGroup bindGroup =
+        utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0), {{0, output}});
+
+    const std::array<uint32_t, 3> workgroups = {1, 1, 1};
+    wgpu::Buffer indirectBuffer = utils::CreateBufferFromData(
+        device, workgroups.data(), sizeof(workgroups), wgpu::BufferUsage::Indirect);
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+    pass.SetPipeline(pipeline);
+    pass.SetBindGroup(0, bindGroup);
+    pass.SetImmediates(0, immediateData.data(), sizeof(immediateData));
+    pass.DispatchWorkgroupsIndirect(indirectBuffer, 0);
+    pass.End();
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    EXPECT_BUFFER_U32_RANGE_EQ(immediateData.data(), output, 0, immediateData.size());
+}
+
 // SetImmediates with offset on immediate data range.
 TEST_P(ImmediateDataTests, SetImmediatesWithRangeOffset) {
     // TODO(crbug.com/479563279): diagnose failures on Pixel 4 OpenGLES
