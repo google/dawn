@@ -389,7 +389,8 @@ constexpr std::string_view kPackStencil8ToU32 = DAWN_MULTILINE(
                     break;
                 }
                 let ri = 0xff & textureLoadGeneral(src_tex, coordi, params.mipLevel).r;
-                result |= ri << (i * 8u);
+                // Clear byte i from `original` before writing the copied texel.
+                result = (result & ~(0xffu << (i * 8u))) | (ri << (i * 8u));
             }
         }
 );

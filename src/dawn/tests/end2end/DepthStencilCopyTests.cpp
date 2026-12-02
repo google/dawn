@@ -1335,10 +1335,13 @@ TEST_P(StencilCopyTests, FromNonZeroMipStencilAspect) {
 // inevitably written. So we need to make sure the original content of the buffer that's outside of
 // the copy extent is still correctly preserved.
 TEST_P(StencilCopyTests, PreserveBufferContent) {
+    // TODO(crbug.com/40238674): Fails on Pixel 10.
+    DAWN_SUPPRESS_TEST_IF(IsImgTec());
     constexpr uint32_t kBufferCopyOffsets[] = {0u, 4u, 512u};
     constexpr uint32_t kTestTextureSizes[][2] = {
         {1, 1},
         {1, 2},
+        {2, 2},
         {3, 3},
     };
     constexpr uint32_t kExtraBufferSize[] = {0u, 4u};
@@ -1387,6 +1390,18 @@ TEST_P(StencilCopyTests, PreserveBufferContent) {
                     // Check the content before copy range.
                     for (uint32_t i = 0; i < offset; i++) {
                         EXPECT_EQ(ptr[i], kOriginalValue);
+                    }
+
+                    // Check the copied stencil values inside the copy range.
+                    uint32_t bytesPerRow = Align(size[0], kTextureBytesPerRowAlignment);
+                    for (uint32_t y = 0; y < size[1]; ++y) {
+                        uint32_t rowStart = offset + y * bytesPerRow;
+                        for (uint32_t x = 0; x < size[0]; ++x) {
+                            uint8_t expected = (y >= size[1] / 2 && x < size[0] / 2)
+                                                   ? kInitStencil
+                                                   : kClearStencil;
+                            EXPECT_EQ(ptr[rowStart + x], expected);
+                        }
                     }
 
                     // Check the content after copy range.
