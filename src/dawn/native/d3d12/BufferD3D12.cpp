@@ -191,6 +191,11 @@ ResultOrError<Ref<Buffer>> Buffer::CreateFromSharedBufferMemory(
     Ref<Buffer> buffer = AcquireRef(new Buffer(device, descriptor));
     DAWN_TRY(buffer->InitializeAsExternalBuffer(memory->GetD3DResource(), descriptor));
     buffer->mSharedResourceMemoryContents = memory->GetContents();
+    // The D3D12 resource is placed at the start of the heap opened on the host memory, so the host
+    // memory is exactly what `ID3D12Resource::Map()` would return.
+    buffer->mHostMemory = memory->GetHostMemory();
+    DAWN_ASSERT(buffer->mHostMemory.empty() ||
+                buffer->mHostMemory.size() >= buffer->GetAllocatedSize());
     return buffer;
 }
 
@@ -517,6 +522,12 @@ MaybeError Buffer::MapInternal(bool isWrite, size_t offset, size_t size, const c
     // evicted. This buffer should already have been made resident when it was created.
     TRACE_EVENT(DAWN_TRACE_CATEGORY(), "BufferD3D12::MapInternal");
 
+    // The host memory is always accessible by the CPU, and the heap opened on it is never evicted.
+    if (!mHostMemory.empty()) {
+        mMappedData = mHostMemory.first(checked_cast<size_t>(GetAllocatedSize()));
+        return {};
+    }
+
     // A persistently mapped buffer stays mapped and locked resident after its first map.
     if (!mMappedData.empty()) {
         DAWN_ASSERT(mUsePersistentMapping);
@@ -596,6 +607,13 @@ MaybeError Buffer::FinalizeMapImpl(BufferState newState) {
 }
 
 void Buffer::UnmapImpl(BufferState oldState, BufferState newState) {
+    if (!mHostMemory.empty()) {
+        // The D3D12 resource is never mapped, see MapInternal().
+        mMappedData = {};
+        mWrittenMappedRange = {0, 0};
+        return;
+    }
+
     if (mUsePersistentMapping) {
         // The D3D12 resource stays mapped and locked resident until deferred resource destruction,
         // so mMappedData is kept.

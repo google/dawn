@@ -267,9 +267,9 @@ void PhysicalDevice::InitializeSupportedFeaturesImpl() {
         EnableFeature(Feature::SharedBufferMemoryFromWindowsHandle);
     }
 
-    // TODO(583539379): temporarily disable this feature on Intel.
-    if (GetDeviceInfo().supportsExistingHeap && GetDeviceInfo().isUMA &&
-        !gpu_info::IsIntel(mVendorId)) {
+    // The buffers created from host pointers are never mapped with `ID3D12Resource::Map()`, so this
+    // feature is not affected by the Intel driver issue (583539379).
+    if (GetDeviceInfo().supportsExistingHeap && GetDeviceInfo().isUMA) {
         EnableFeature(Feature::SharedBufferMemoryHostPointer);
     }
 

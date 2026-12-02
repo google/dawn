@@ -119,6 +119,11 @@ class Buffer final : public BufferBase {
     // evicted under memory pressure.
     bool mUsePersistentMapping = false;
 
+    // The CPU memory backing the buffer when it is created from a SharedBufferMemory imported from
+    // a host pointer. Such buffers are mapped by using this memory directly without calling
+    // `ID3D12Resource::Map()` or `ID3D12Resource::Unmap()`.
+    Span<std::byte> mHostMemory;
+
     std::unique_ptr<Heap> mHostMappedHeap;
     wgpu::Callback mHostMappedDisposeCallback = nullptr;
     raw_ptr<void> mHostMappedDisposeUserdata = nullptr;

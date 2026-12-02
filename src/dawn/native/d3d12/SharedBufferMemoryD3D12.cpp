@@ -129,12 +129,14 @@ ResultOrValError<SharedBufferMemoryProperties> GetSharedBufferMemoryProperties(
                 if (heapProperties.CPUPageProperty == D3D12_CPU_PAGE_PROPERTY_WRITE_COMBINE) {
                     usages |= wgpu::BufferUsage::MapWrite;
                 } else if (heapProperties.CPUPageProperty == D3D12_CPU_PAGE_PROPERTY_WRITE_BACK) {
-                    // On cache-coherent UMA systems, writes are immediately visible to the GPU. On
-                    // non-cache-coherent UMA systems, writes are flushed to the GPU when unmapping
-                    // or submitting work to the queue (driver dependent). Since Dawn doesn't
-                    // support submitting work to the queue while the buffer is mapped, it should be
-                    // safe to allow MapWrite on WRITE_BACK heaps. For reads, the data is guaranteed
-                    // to be available to the CPU after Map().
+                    // D3D12 allows resources to stay persistently mapped while in use by the GPU,
+                    // so data visibility doesn't depend on calling ID3D12Resource::Unmap(). CPU
+                    // writes are made visible to the GPU when ExecuteCommandLists() is called
+                    // (the driver handles any cache flushes needed on non-cache-coherent UMA
+                    // systems), and GPU writes are visible to the CPU once the fence that
+                    // MapAsync() waits on has completed. WebGPU also forbids using a buffer in a
+                    // submit while it is mapped, so it is safe to allow both MapRead and MapWrite
+                    // on WRITE_BACK heaps.
                     usages |= wgpu::BufferUsage::MapRead | wgpu::BufferUsage::MapWrite;
                 }
             }
@@ -379,6 +381,10 @@ ResultOrUnknownError<Ref<SharedBufferMemory>> SharedBufferMemory::Create(
     DAWN_TRY_ASSIGN(result, CreateFromHeap(device, label, std::move(d3d12Heap), descriptor->size,
                                            descriptor->pointer, wgpu::BufferUsage::None));
     result->mHostPointerDispose = descriptor->disposeCallbackInfo;
+    // SAFETY: The caller guarantees that `descriptor->pointer` points to at least
+    // `descriptor->size` bytes that stay valid until the dispose callback is called.
+    result->mHostMemory = DAWN_UNSAFE_BUFFERS(
+        {static_cast<std::byte*>(descriptor->pointer), checked_cast<size_t>(descriptor->size)});
     std::move(disposeOnFailure).Cancel();
     return result;
 }
@@ -390,6 +396,10 @@ ResultOrError<Ref<BufferBase>> SharedBufferMemory::CreateBufferImpl(
 
 ID3D12Resource* SharedBufferMemory::GetD3DResource() const {
     return mResource.Get();
+}
+
+Span<std::byte> SharedBufferMemory::GetHostMemory() const {
+    return mHostMemory;
 }
 
 MaybeValError SharedBufferMemory::BeginAccessImpl(
