@@ -703,14 +703,14 @@ void PhysicalDevice::SetupBackendAdapterToggles(dawn::platform::Platform* platfo
         gpu_info::IntelWindowsDriverVersion intelDriverVersion(GetDriverVersion());
         if (intelDriverVersion > gpu_info::IntelWindowsDriverVersion({27, 20, 100, 8935}) &&
             intelDriverVersion < gpu_info::IntelWindowsDriverVersion({27, 20, 100, 9684})) {
-            adapterToggles->ForceSet(Toggle::D3D12DontUseShaderModel66OrHigher, true);
+            adapterToggles->Default(Toggle::D3D12DontUseShaderModel66OrHigher, true);
         }
     }
 
     // On Intel Gen11 D3D12 GPUs using shader model 6.6 causes many unexpected issues.
     // See https://crbug.com/374606634 for more information.
     if (gpu_info::IsIntelGen11(vendorId, deviceId)) {
-        adapterToggles->ForceSet(Toggle::D3D12DontUseShaderModel66OrHigher, true);
+        adapterToggles->Default(Toggle::D3D12DontUseShaderModel66OrHigher, true);
     }
 
     // On Intel Gen12LP fragment shader is possible to run with wave lane count of 8
@@ -962,7 +962,7 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         if (gpu_info::IntelWindowsDriverVersion(GetDriverVersion()) < kFixedDriverVersion) {
             // We can add workaround when the blending operation is "Add", DstFactor is "Zero" and
             // SrcFactor is "DstAlpha".
-            deviceToggles->ForceSet(
+            deviceToggles->Default(
                 Toggle::D3D12ReplaceAddWithMinusWhenDstFactorIsZeroAndSrcFactorIsDstAlpha, true);
 
             // Unfortunately we cannot add workaround for other cases.
