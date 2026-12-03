@@ -57,13 +57,24 @@ MTLResourceUsage ToMTLResourceUsage(wgpu::BufferUsage usage) {
 }
 
 MTLResourceUsage ToMTLResourceUsage(wgpu::TextureUsage usage) {
+    MTLResourceUsage mtlUsage = 0;
     if (IsSubset(usage, kReadOnlyTextureUsages)) {
-        return MTLResourceUsageRead;
+        mtlUsage = MTLResourceUsageRead;
     } else {
         // Technically some of these usages could be write-only, but we can't tell from here.
         // Also it might not be safe to tell Metal those are write-only.
-        return MTLResourceUsageRead | MTLResourceUsageWrite;
+        mtlUsage = MTLResourceUsageRead | MTLResourceUsageWrite;
     }
+    if (usage & wgpu::TextureUsage::TextureBinding) {
+        // MTLResourceUsageSample is deprecated on macOS 13+ (replaced by MTLResourceUsageRead),
+        // but on Intel GPUs, Metal Shader Validation still checks for it.
+        // TODO(https://crbug.com/592744451): Remove when we no longer support Intel GPUs.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+        mtlUsage |= MTLResourceUsageSample;
+#pragma clang diagnostic pop
+    }
+    return mtlUsage;
 }
 
 MTLRenderStages ToMTLRenderStages(wgpu::ShaderStage visibility) {
