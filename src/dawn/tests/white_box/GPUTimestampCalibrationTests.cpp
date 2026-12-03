@@ -277,6 +277,10 @@ class GPUTimestampCalibrationTests : public DawnTestWithParams<GPUTimestampCalib
         // Separate resolve queryset to reduce the execution time of the queue with WriteTimestamp,
         // so that the timestamp in the querySet will be closer to both gpuTimestamps from
         // GetClockCalibration.
+        // Snapshot the timestamp period before ResolveQuerySet/Submit because ResolveQuerySet bakes
+        // the current period into its conversion params, while Submit() ticks the device and may
+        // update the estimated period on Metal.
+        float period = mBackend->GetTimestampPeriod();
         wgpu::CommandEncoder resolveEncoder = device.CreateCommandEncoder();
         resolveEncoder.ResolveQuerySet(querySet, 0, kQueryCount, destination, 0);
         wgpu::CommandBuffer resolveCommands = resolveEncoder.Finish();
@@ -288,7 +292,6 @@ class GPUTimestampCalibrationTests : public DawnTestWithParams<GPUTimestampCalib
         bool needsConversion = !HasToggleEnabled("disable_timestamp_query_conversion");
         bool needsQuantization = HasToggleEnabled("timestamp_quantization");
         if (needsConversion || needsQuantization) {
-            float period = mBackend->GetTimestampPeriod();
             gpuTimestamp0 = static_cast<uint64_t>(static_cast<double>(gpuTimestamp0 * period));
             gpuTimestamp1 = static_cast<uint64_t>(static_cast<double>(gpuTimestamp1 * period));
 

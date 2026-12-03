@@ -177,7 +177,7 @@ MaybeError Device::Initialize(const UnpackedPtr<DeviceDescriptor>& descriptor) {
         if (!IsToggleEnabled(Toggle::MetalDisableTimestampPeriodEstimation)) {
             // Initialize kalman filter parameters
             mKalmanInfo = std::make_unique<KalmanInfo>();
-            mKalmanInfo->filterValue = 0.0f;
+            mKalmanInfo->filterValue = mTimestampPeriod;
             mKalmanInfo->kalmanGain = 0.5f;
             mKalmanInfo->R =
                 0.0001f;  // The smaller this value is, the smaller the error of measured
