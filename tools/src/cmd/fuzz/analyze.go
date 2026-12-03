@@ -49,6 +49,7 @@ import (
 // Analyze mode path stems that get used multiple times
 const (
 	kAnalyzeResultsDir   = "results"
+	kAnalyzeCoverageDir  = "coverage"
 	kAnalyzeReportFile   = "experiment_report.md"
 	kAnalyzeCsvFile      = "raw_iteration_data.csv"
 	kAnalyzeStatsCsvFile = "calculated_statistics.csv"
@@ -127,6 +128,10 @@ func runAnalyze(t *taskConfig) error {
 		return err
 	}
 
+	if t.clean {
+		return cleanAnalyze(t)
+	}
+
 	resultsDir := filepath.Join(t.analyzePath, kAnalyzeResultsDir)
 	if !fileutils.IsDir(resultsDir, t.osWrapper) {
 		return fmt.Errorf("results directory '%s' not found", resultsDir)
@@ -139,6 +144,26 @@ func runAnalyze(t *taskConfig) error {
 		data:       make([]IterationData, 0),
 	}
 	return ac.run()
+}
+
+// cleanAnalyze removes all analysis-generated outputs under t.analyzePath,
+// leaving experiment.json, corpora, bin, crashes, and results intact so
+// analysis can be re-run cleanly.
+func cleanAnalyze(t *taskConfig) error {
+	targets := []string{
+		kAnalyzeCoverageDir,
+		kAnalyzeReportFile,
+		kAnalyzeCsvFile,
+		kAnalyzeStatsCsvFile,
+	}
+	for _, rel := range targets {
+		path := filepath.Join(t.analyzePath, rel)
+		if err := t.osWrapper.RemoveAll(path); err != nil {
+			return fmt.Errorf("failed to remove '%s': %w", path, err)
+		}
+	}
+	fmt.Printf("Cleaned analysis outputs in: %s\n", t.analyzePath)
+	return nil
 }
 
 // analyzeConfig holds the configuration and state for the analysis task.
@@ -691,7 +716,7 @@ func getOrRunCoverage(t *taskConfig, d *IterationData) error {
 	limitStr := fmt.Sprintf("%s_%d", d.LimitType, d.LimitValue)
 	iterDir := filepath.Join(t.analyzePath, kAnalyzeResultsDir, d.Machine, d.Fuzzer, d.Corpus, limitStr, fmt.Sprintf("iter_%d", d.Iteration))
 
-	coverageDir, err := filepath.Abs(filepath.Join(t.analyzePath, "coverage", d.Machine, d.Fuzzer, d.Corpus, limitStr, fmt.Sprintf("iter_%d", d.Iteration)))
+	coverageDir, err := filepath.Abs(filepath.Join(t.analyzePath, kAnalyzeCoverageDir, d.Machine, d.Fuzzer, d.Corpus, limitStr, fmt.Sprintf("iter_%d", d.Iteration)))
 	if err != nil {
 		return err
 	}
@@ -719,47 +744,48 @@ func getOrRunCoverage(t *taskConfig, d *IterationData) error {
 		return fmt.Errorf("failed to create coverage dir: %w", err)
 	}
 
-	binDir, err := filepath.Abs(filepath.Join(t.analyzePath, "bin"))
+	binDir, err := filepath.Abs(filepath.Join(t.analyzePath, kExperimentBinarySubDir))
 	if err != nil {
 		return err
 	}
 
-	// Find and validate .profraw files inside the original iteration directory
-	profrawFiles, err := findProfrawFiles(iterDir, t.osWrapper)
+	// Validate compressed profile data inside the original iteration directory
+	profdataGzPath := filepath.Join(iterDir, kExperimentProfdataGzFile)
+	profdataGzInfo, err := t.osWrapper.Stat(profdataGzPath)
 	if err != nil {
-		return fmt.Errorf("failed to scan for .profraw files inside %s: %w", iterDir, err)
+		return fmt.Errorf("compressed profile '%s' not found inside iteration directory '%s': %w", kExperimentProfdataGzFile, iterDir, err)
+	}
+	if profdataGzInfo.IsDir() || profdataGzInfo.Size() == 0 {
+		return fmt.Errorf("malformed (empty) profile '%s' inside iteration directory '%s'", profdataGzPath, iterDir)
 	}
 
-	if len(profrawFiles) == 0 {
-		return fmt.Errorf("no .profraw file found inside iteration directory '%s' (make sure the experiment ran with coverage enabled)", iterDir)
+	tmpDir, err := t.osWrapper.MkdirTemp("", "fuzz_cov_")
+	if err != nil {
+		return fmt.Errorf("failed to create temporary coverage directory: %w", err)
+	}
+	defer t.osWrapper.RemoveAll(tmpDir)
+
+	profdataPath := filepath.Join(tmpDir, kExperimentProfdataFile)
+	if err := decompressFileGzip(profdataPath, profdataGzPath, t.osWrapper); err != nil {
+		return err
 	}
 
-	for _, p := range profrawFiles {
-		info, err := t.osWrapper.Stat(p)
-		if err != nil {
-			return fmt.Errorf("failed to stat .profraw file '%s': %w", p, err)
+	lcovOutDir := filepath.Join(tmpDir, "lcov")
+	if t.keepLcov {
+		lcovOutDir = coverageDir
+	} else {
+		if err := t.osWrapper.MkdirAll(lcovOutDir, 0755); err != nil {
+			return fmt.Errorf("failed to create temporary lcov directory: %w", err)
 		}
-		if info.Size() == 0 {
-			return fmt.Errorf("malformed (empty) .profraw file '%s' inside iteration directory '%s'", p, iterDir)
-		}
-	}
-
-	profdataPath, err := filepath.Abs(filepath.Join(iterDir, "coverage.profdata"))
-	if err != nil {
-		return err
-	}
-
-	if err := mergeProfrawFiles(t, binDir, profrawFiles, profdataPath); err != nil {
-		return err
 	}
 
 	fmt.Printf("Generating coverage for %s/%s/%s (%s) iter %d...\n", d.Machine, d.Fuzzer, d.Corpus, limitStr, d.Iteration)
-	if err := generateLcovReport(t, d.Fuzzer, binDir, coverageDir, profdataPath); err != nil {
+	if err := generateLcovReport(t, d.Fuzzer, binDir, lcovOutDir, profdataPath); err != nil {
 		return err
 	}
 
 	// Parse generated LCOV file
-	lcovFile, err := findLcovFile(coverageDir, t.osWrapper)
+	lcovFile, err := findLcovFile(lcovOutDir, t.osWrapper)
 	if err != nil {
 		return fmt.Errorf("failed to find generated LCOV file: %w", err)
 	}

@@ -28,6 +28,7 @@
 package main
 
 import (
+	"path/filepath"
 	"testing"
 
 	"dawn.googlesource.com/dawn/tools/src/execwrapper"
@@ -293,4 +294,89 @@ func TestPrintStatsCSVAndReport(t *testing.T) {
 	require.Contains(t, reportStr, "| Samples (N) | Target Limit | Normalized CPU Seconds (Avg ± SEM) | Coverage % (Avg ± SEM) | Coverage Rate (%/sec) (Avg ± SEM) |")
 	require.Contains(t, reportStr, "| 5           | 10 seconds   | 9.50 ± 0.50                        | 55.00% ± 1.20%         | 5.780000 ± 0.100000               |")
 	require.Contains(t, reportStr, "| 5           | 20 seconds   | 19.50 ± 0.80                       | 65.00% ± 1.50%         | 3.330000 ± 0.120000               |")
+}
+
+func TestCleanAnalyze_RemovesAnalysisFilesPreservesExperimentResults(t *testing.T) {
+	fs := oswrapper.CreateFSTestOSWrapper()
+	require.NoError(t, fs.MkdirAll("/experiment/corpora/wgsl", 0755))
+	require.NoError(t, fs.WriteFile("/experiment/experiment.json", []byte(`{"name":"test"}`), 0644))
+	require.NoError(t, fs.MkdirAll("/experiment/bin", 0755))
+	require.NoError(t, fs.WriteFile("/experiment/bin/tint_wgsl_fuzzer", []byte("bin"), 0755))
+	require.NoError(t, fs.MkdirAll("/experiment/results/default", 0755))
+	require.NoError(t, fs.WriteFile("/experiment/results/default/normalization_scores.json", []byte("{}"), 0644))
+	require.NoError(t, fs.MkdirAll("/experiment/crashes/tint_wgsl_fuzzer", 0755))
+	require.NoError(t, fs.WriteFile("/experiment/crashes/tint_wgsl_fuzzer/crash-1", []byte("crash"), 0644))
+	require.NoError(t, fs.MkdirAll("/experiment/coverage/default", 0755))
+	require.NoError(t, fs.WriteFile("/experiment/experiment_report.md", []byte("# report"), 0644))
+	require.NoError(t, fs.WriteFile("/experiment/raw_iteration_data.csv", []byte("csv"), 0644))
+	require.NoError(t, fs.WriteFile("/experiment/calculated_statistics.csv", []byte("stats"), 0644))
+
+	cfg := &taskConfig{
+		mainConfig: mainConfig{
+			analyzePath: "/experiment",
+			osWrapper:   fs,
+		},
+	}
+
+	require.NoError(t, cleanAnalyze(cfg))
+	require.True(t, fileutils.IsFile("/experiment/experiment.json", fs))
+	require.True(t, fileutils.IsDir("/experiment/corpora/wgsl", fs))
+	require.True(t, fileutils.IsFile("/experiment/bin/tint_wgsl_fuzzer", fs))
+	require.True(t, fileutils.IsFile("/experiment/results/default/normalization_scores.json", fs))
+	require.True(t, fileutils.IsFile("/experiment/crashes/tint_wgsl_fuzzer/crash-1", fs))
+	require.False(t, fileutils.IsDir("/experiment/coverage", fs))
+	require.False(t, fileutils.IsFile("/experiment/experiment_report.md", fs))
+	require.False(t, fileutils.IsFile("/experiment/raw_iteration_data.csv", fs))
+	require.False(t, fileutils.IsFile("/experiment/calculated_statistics.csv", fs))
+}
+
+func TestGetOrRunCoverage_MissingProfdataGzReturnsError(t *testing.T) {
+	fs := oswrapper.CreateFSTestOSWrapper()
+	iterDir := "/experiment/results/default/tint_wgsl_fuzzer/wgsl_full/runs_5000/iter_1"
+	require.NoError(t, fs.MkdirAll(iterDir, 0755))
+
+	cfg := &taskConfig{
+		mainConfig: mainConfig{
+			analyzePath: "/experiment",
+			osWrapper:   fs,
+		},
+	}
+	d := &IterationData{
+		Machine:    "default",
+		Fuzzer:     "tint_wgsl_fuzzer",
+		Corpus:     "wgsl_full",
+		LimitType:  "runs",
+		LimitValue: 5000,
+		Iteration:  1,
+	}
+
+	err := getOrRunCoverage(cfg, d)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), kExperimentProfdataGzFile)
+}
+
+func TestGetOrRunCoverage_EmptyProfdataGzReturnsError(t *testing.T) {
+	fs := oswrapper.CreateFSTestOSWrapper()
+	iterDir := "/experiment/results/default/tint_wgsl_fuzzer/wgsl_full/runs_5000/iter_1"
+	require.NoError(t, fs.MkdirAll(iterDir, 0755))
+	require.NoError(t, fs.WriteFile(filepath.Join(iterDir, kExperimentProfdataGzFile), []byte{}, 0644))
+
+	cfg := &taskConfig{
+		mainConfig: mainConfig{
+			analyzePath: "/experiment",
+			osWrapper:   fs,
+		},
+	}
+	d := &IterationData{
+		Machine:    "default",
+		Fuzzer:     "tint_wgsl_fuzzer",
+		Corpus:     "wgsl_full",
+		LimitType:  "runs",
+		LimitValue: 5000,
+		Iteration:  1,
+	}
+
+	err := getOrRunCoverage(cfg, d)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "malformed (empty) profile")
 }

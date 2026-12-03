@@ -175,6 +175,9 @@ type mainConfig struct {
 	experimentPath     string
 	analyzePath        string
 	machineName        string
+	clean              bool
+	keepCorpora        bool
+	keepLcov           bool
 	osWrapper          oswrapper.OSWrapper
 	execWrapper        execwrapper.ExecWrapper
 	progressBuilder    progressbar.Build
@@ -363,6 +366,8 @@ var (
 		registerFlags: func(fs *flag.FlagSet, c *mainConfig, irMode *bool) {
 			fs.StringVar(&c.machineName, "machine", "", "machine name to identify results")
 			fs.IntVar(&c.numProcesses, "j", 0, "number of concurrent fuzzers to run (defaults to 1)")
+			fs.BoolVar(&c.clean, "clean", false, "remove all generated experiment and analysis files and exit")
+			fs.BoolVar(&c.keepCorpora, "keep-corpora", false, "retain per-iteration mutated corpus directories after profiling")
 		},
 		validate: func(fs *flag.FlagSet, c *mainConfig) error {
 			if len(fs.Args()) == 0 {
@@ -370,6 +375,9 @@ var (
 			}
 			if len(fs.Args()) > 1 {
 				return fmt.Errorf("experiment accepts only one experiment root directory\nusage: fuzz experiment [flags] <dir>")
+			}
+			if c.clean && c.machineName != "" {
+				return fmt.Errorf("cannot combine -clean with -machine")
 			}
 			c.experimentPath = fs.Arg(0)
 			if c.numProcesses < 1 {
@@ -387,6 +395,8 @@ var (
 		registerFlags: func(fs *flag.FlagSet, c *mainConfig, irMode *bool) {
 			fs.StringVar(&c.machineName, "machine", "", "machine name to identify results")
 			fs.IntVar(&c.numProcesses, "j", 0, "number of concurrent fuzzers to run (defaults to NumCPU)")
+			fs.BoolVar(&c.clean, "clean", false, "remove all generated analysis files and exit")
+			fs.BoolVar(&c.keepLcov, "keep-lcov", false, "retain generated .lcov and summary.json files in coverage/")
 		},
 		validate: func(fs *flag.FlagSet, c *mainConfig) error {
 			if len(fs.Args()) == 0 {
@@ -394,6 +404,9 @@ var (
 			}
 			if len(fs.Args()) > 1 {
 				return fmt.Errorf("analyze accepts only one experiment root directory\nusage: fuzz analyze [flags] <dir>")
+			}
+			if c.clean && c.machineName != "" {
+				return fmt.Errorf("cannot combine -clean with -machine")
 			}
 			c.analyzePath = fs.Arg(0)
 			if c.numProcesses < 1 {

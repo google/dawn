@@ -277,8 +277,23 @@ The framework guides execution through the following phases:
    concurrently across available CPU cores (configurable via
    `-j`). Results are saved directly under
    `my_experiment/results/`. Each task directory stores a `state.json`
-   file, captured logs, mutated corpus files, and `.profraw` coverage
-   profiles.
+   file, captured logs (`fuzzer.log`), and a sparse, gzip-compressed
+   profile (`coverage.profdata.gz`) produced by merging the iteration's
+   `.profraw` output with `llvm-profdata` and removing the raw files.
+   Per-iteration mutated `corpus/` directories are removed after
+   profiling to save disk space (pass `-keep-corpora` to retain them).
+   Any crashing/failing reproducer artifacts (`crash-*`, `timeout-*`,
+   `oom-*`, `leak-*`, `slow-unit-*`) are preserved in the task directory
+   and copied into a top-level `my_experiment/crashes/<fuzzer>/`
+   directory for easy inspection.
+
+To remove all generated experiment and analysis outputs (`bin/`,
+`results/`, `crashes/`, `coverage/`, and reports) and reset the
+experiment directory back to `experiment.json` and `corpora/`, run:
+
+```bash
+tools/run fuzz experiment -clean my_experiment/
+```
 
 ---
 
@@ -293,10 +308,13 @@ tools/run fuzz analyze my_experiment/
 
 ### Analysis Pipeline
 
-1. **Coverage Generation**: The analyzer locates the `.profraw` file
-   for each completed iteration, merges them using `llvm-profdata`,
-   and executes `coverage.py` to produce standard `.lcov` coverage
-   logs.
+1. **Coverage Generation**: The analyzer locates the compressed
+   `coverage.profdata.gz` file for each completed iteration, decompresses
+   it into a temporary directory, and executes `coverage.py` to produce
+   `.lcov` coverage data. Once parsed into `coverage.json`, the
+   temporary decompressed `.profdata`, `.lcov`, and `summary.json` files
+   are deleted automatically (pass `-keep-lcov` to retain `.lcov` and
+   `summary.json` under `coverage/`).
 2. **Component Mapping**: It parses the `.lcov` profiles and
    aggregates line coverage metrics separately for **Tint**
    (`src/tint/` and `src/utils/`), **Mesa** (`third_party/mesa/`), and
@@ -313,6 +331,14 @@ tools/run fuzz analyze my_experiment/
    - `calculated_statistics.csv`: A flat table of calculated
      statistics for every experiment category (Fuzzer × Corpus).
    - `experiment_report.md`: A human-readable Markdown summary report.
+
+To remove all analysis outputs (`coverage/`, `experiment_report.md`,
+`raw_iteration_data.csv`, and `calculated_statistics.csv`) while leaving
+`bin/`, `results/`, and `crashes/` intact so `analyze` can be re-run:
+
+```bash
+tools/run fuzz analyze -clean my_experiment/
+```
 
 ---
 

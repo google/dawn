@@ -749,3 +749,57 @@ func TestGenerateTaskConfig_CentipedeRunDoesNotRequireStandaloneCentipedeBinary(
 	require.Equal(t, FuzzEngineCentipede, tc.fuzzEngine)
 	require.Equal(t, "/build/tint_ir_fuzzer"+fileutils.ExeExt, tc.fuzzer)
 }
+
+func TestParseFlags_ExperimentClean(t *testing.T) {
+	cfg := newDefaultMainConfig()
+	var stdout, stderr bytes.Buffer
+	err := parseFlags([]string{"experiment", "-clean", "/path/to/exp"}, &cfg, &stdout, &stderr)
+	require.NoError(t, err)
+	require.Equal(t, TaskModeExperiment, cfg.cmdMode)
+	require.Equal(t, "/path/to/exp", cfg.experimentPath)
+	require.True(t, cfg.clean)
+}
+
+func TestParseFlags_ExperimentKeepCorpora(t *testing.T) {
+	cfg := newDefaultMainConfig()
+	var stdout, stderr bytes.Buffer
+	err := parseFlags([]string{"experiment", "-keep-corpora", "/path/to/exp"}, &cfg, &stdout, &stderr)
+	require.NoError(t, err)
+	require.Equal(t, TaskModeExperiment, cfg.cmdMode)
+	require.True(t, cfg.keepCorpora)
+}
+
+func TestParseFlags_ExperimentCleanWithMachineErrors(t *testing.T) {
+	cfg := newDefaultMainConfig()
+	var stdout, stderr bytes.Buffer
+	err := parseFlags([]string{"experiment", "-clean", "-machine", "hostA", "/path/to/exp"}, &cfg, &stdout, &stderr)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "cannot combine -clean with -machine")
+}
+
+func TestParseFlags_AnalyzeClean(t *testing.T) {
+	cfg := newDefaultMainConfig()
+	var stdout, stderr bytes.Buffer
+	err := parseFlags([]string{"analyze", "-clean", "/path/to/exp"}, &cfg, &stdout, &stderr)
+	require.NoError(t, err)
+	require.Equal(t, TaskModeAnalyze, cfg.cmdMode)
+	require.Equal(t, "/path/to/exp", cfg.analyzePath)
+	require.True(t, cfg.clean)
+}
+
+func TestParseFlags_AnalyzeKeepLcov(t *testing.T) {
+	cfg := newDefaultMainConfig()
+	var stdout, stderr bytes.Buffer
+	err := parseFlags([]string{"analyze", "-keep-lcov", "/path/to/exp"}, &cfg, &stdout, &stderr)
+	require.NoError(t, err)
+	require.Equal(t, TaskModeAnalyze, cfg.cmdMode)
+	require.True(t, cfg.keepLcov)
+}
+
+func TestParseFlags_AnalyzeCleanWithMachineErrors(t *testing.T) {
+	cfg := newDefaultMainConfig()
+	var stdout, stderr bytes.Buffer
+	err := parseFlags([]string{"analyze", "-clean", "-machine", "hostA", "/path/to/exp"}, &cfg, &stdout, &stderr)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "cannot combine -clean with -machine")
+}
