@@ -1,10 +1,10 @@
 Name: renderdoc
 Short Name: renderdoc
 URL: https://github.com/baldurk/renderdoc
-Update Mechanism: Manual
+Update Mechanism: Static (https://crbug.com/590341691)
 Version: 1.40
-License: MIT License
-License File: LICENSE
+License: MIT
+License File: LICENSE.md
 Security Critical: no
 Shipped: no
 
