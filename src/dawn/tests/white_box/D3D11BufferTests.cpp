@@ -25,11 +25,15 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 #include <vector>
 
 #include "dawn/native/D3D11Backend.h"
 #include "src/dawn/native/d3d11/BufferD3D11.h"
 #include "src/dawn/native/d3d11/DeviceD3D11.h"
+#include "src/dawn/native/d3d11/QueueD3D11.h"
 #include "src/dawn/tests/DawnTest.h"
 #include "src/dawn/utils/ComboRenderPipelineDescriptor.h"
 #include "src/dawn/utils/WGPUHelpers.h"
@@ -320,6 +324,70 @@ TEST_P(D3D11BufferTests, WriteUniformBufferWithComputeShader) {
         CheckBuffer(d3d11Buffer->GetD3D11NonConstantBufferForTesting(), expectedData);
         // The constant buffer should be updated too.
         CheckBuffer(d3d11Buffer->GetD3D11ConstantBufferForTesting(), expectedData);
+    }
+}
+
+// Regression test for crbug.com/590504072: destroying or releasing a mappedAtCreation buffer that
+// fell back to temporary shadow storage (when the queue's pending command context is busy) must
+// clear mMappedData before freeing the shadow storage.
+TEST_P(D3D11BufferTests, MappedAtCreationShadowStorageDestroyAndRelease) {
+    native::d3d11::Queue* d3d11Queue =
+        native::d3d11::ToBackend(native::FromAPI(device.Get())->GetQueue());
+
+    auto CreateWithShadowStorage = [&]() -> wgpu::Buffer {
+        std::mutex mutex;
+        std::condition_variable cv;
+        bool contextLocked = false;
+        bool releaseContext = false;
+
+        std::thread holder([&] {
+            auto commandContext =
+                d3d11Queue->GetScopedPendingCommandContext(native::QueueBase::SubmitMode::Passive);
+            {
+                std::lock_guard<std::mutex> lock(mutex);
+                contextLocked = true;
+            }
+            cv.notify_one();
+
+            std::unique_lock<std::mutex> lock(mutex);
+            cv.wait(lock, [&] { return releaseContext; });
+        });
+
+        {
+            std::unique_lock<std::mutex> lock(mutex);
+            cv.wait(lock, [&] { return contextLocked; });
+        }
+
+        // Use MapWrite | CopySrc larger than kMaxCPUUploadBufferSize (64 KiB) so it creates a
+        // GPUUsableBuffer rather than a CPU UploadBuffer, forcing the mMapAtCreationData fallback
+        // when the pending command context lock is held.
+        wgpu::BufferDescriptor desc = {};
+        desc.size = 64 * 1024 + 4;
+        desc.usage = wgpu::BufferUsage::MapWrite | wgpu::BufferUsage::CopySrc;
+        desc.mappedAtCreation = true;
+        wgpu::Buffer buffer = device.CreateBuffer(&desc);
+
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            releaseContext = true;
+        }
+        cv.notify_one();
+        holder.join();
+
+        return buffer;
+    };
+
+    for (bool unmapFirst : {false, true}) {
+        for (bool destroyExplicitly : {false, true}) {
+            wgpu::Buffer buffer = CreateWithShadowStorage();
+            ASSERT_NE(buffer.GetMappedRange(), nullptr);
+            if (unmapFirst) {
+                buffer.Unmap();
+            }
+            if (destroyExplicitly) {
+                buffer.Destroy();
+            }
+        }
     }
 }
 

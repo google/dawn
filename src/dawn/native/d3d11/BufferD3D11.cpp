@@ -622,8 +622,9 @@ void Buffer::DestroyImpl(DestroyReason reason) {
         // We don't need to unmap if the mapping was done on a shadow copy because no real
         // buffer is mapped yet.
         ToBackend(GetDevice())->DeferUnmapDestroyedBuffer(GetD3D11MappedBuffer());
-        mMappedData = {};
     }
+    mMappedData = {};
+    mMapAtCreationData = {};
 }
 
 std::optional<DeviceGuard> Buffer::UseDeviceGuardForDestroy() {
