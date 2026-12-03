@@ -1414,9 +1414,16 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
 
     // Enable the integer range analysis for shader robustness by default if the corresponding
     // platform feature is enabled.
-    deviceToggles->Default(
-        Toggle::EnableIntegerRangeAnalysisInRobustness,
-        platform->IsFeatureEnabled(platform::Features::kWebGPUEnableRangeAnalysisForRobustness));
+    // TODO(https://crbug.com/593073046): Disabled on AMD Mesa due to a driver bug when integer
+    // range analysis omits clamping on array accesses. Can be re-enabled when we have a driver
+    // version to gate against.
+    if (IsAmdMesa()) {
+        deviceToggles->ForceSet(Toggle::EnableIntegerRangeAnalysisInRobustness, false);
+    } else {
+        deviceToggles->Default(Toggle::EnableIntegerRangeAnalysisInRobustness,
+                               platform->IsFeatureEnabled(
+                                   platform::Features::kWebGPUEnableRangeAnalysisForRobustness));
+    }
 
     // TODO(https://issues.chromium.org/498659375): Re-enable on Android ARM.
     // Disable SPIR-V 1.4 on Adreno 7xx devices due to a driver bug with OpCopyLogical on structs

@@ -26,6 +26,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <algorithm>
+#include <array>
 #include <numeric>
 #include <string>
 #include <vector>
@@ -4179,6 +4180,61 @@ TEST_P(ShaderTests, NestedWideStorageStruct) {
     queue.Submit(1, &commands);
 
     EXPECT_PIXEL_RGBA8_EQ(utils::RGBA8::kRed, renderPass.color, 0, 0);
+}
+
+// Regression test for crbug.com/591582668: verify a constant store to a struct array member
+// inside an unreachable branch does not hit a driver bug on AMD Mesa.
+// To repro on AMD Linux (with range analysis enabled), run with:
+//   RADV_DEBUG=nocache LD_PRELOAD=libc_malloc_debug.so.0 GLIBC_TUNABLES=glibc.malloc.check=3
+TEST_P(ShaderTests, ConstantStoreToStructArrayInUnreachableBranch) {
+    // FXC fails with E_FAIL when compiling the large local struct array copy inside the loop.
+    DAWN_SUPPRESS_TEST_IF(IsD3D11() || (IsD3D12() && !IsDXC()));
+
+    const char* shader = R"(
+struct S {
+    a : vec3f,
+    v : array<vec4f, 64>,
+    b : f32,
+}
+struct U {
+    k : u32,
+}
+@group(0) @binding(0) var<uniform> u : U;
+@group(0) @binding(1) var<storage, read_write> o : vec4f;
+
+@compute @workgroup_size(1)
+fn main() {
+    for (var i = 0u; i < 64u; i++) {
+        if (i == 64u) {
+            var s : S;
+            s.v[i] = bitcast<vec4f>(vec4u(0x41414141u));
+            o = s.v[u.k];
+        }
+    }
+}
+)";
+
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(shader, "main");
+
+    wgpu::Buffer uniformBuffer = CreateBuffer(1, wgpu::BufferUsage::Uniform);
+    const std::array<float, 4> expected = {1.0f, 2.0f, 3.0f, 4.0f};
+    wgpu::Buffer outputBuffer =
+        utils::CreateBufferFromData(device, expected.data(), sizeof(expected),
+                                    wgpu::BufferUsage::Storage | wgpu::BufferUsage::CopySrc);
+
+    wgpu::BindGroup bindGroup = utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0),
+                                                     {{0, uniformBuffer}, {1, outputBuffer}});
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+    pass.SetPipeline(pipeline);
+    pass.SetBindGroup(0, bindGroup);
+    pass.DispatchWorkgroups(1);
+    pass.End();
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    EXPECT_BUFFER_FLOAT_RANGE_EQ(expected.data(), outputBuffer, 0, expected.size());
 }
 
 DAWN_INSTANTIATE_TEST(ShaderTests,
