@@ -153,6 +153,15 @@ void MetalComputePassMakeResourcesResident(DeviceBase* device,
                                            id<MTLComputeCommandEncoder> encoder,
                                            const SyncScopeResourceUsage& resourceUsage);
 
+void MakeTextureViewResident(id<MTLComputeCommandEncoder> encoder,
+                             id<MTLTexture> resource,
+                             wgpu::TextureUsage usage,
+                             wgpu::ShaderStage stages);
+void MakeTextureViewResident(id<MTLRenderCommandEncoder> encoder,
+                             id<MTLTexture> resource,
+                             wgpu::TextureUsage usage,
+                             wgpu::ShaderStage stages);
+
 id<MTLTexture> CreateTextureMtlForPlane(MTLTextureUsage mtlUsage,
                                         const Format& format,
                                         size_t plane,

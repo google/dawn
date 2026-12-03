@@ -78,11 +78,16 @@ MaybeError BindGroup::InitializeImpl() {
             const BindingInfo& bindingInfo = layout->GetBindingInfo(bindingIndex);
             uint32_t dstBinding = ToMTLArgumentBufferIndex(bindingIndex);
 
-            auto HandleTextureBinding = [&]() {
+            auto HandleTextureBinding = [&](wgpu::TextureUsage usage) {
                 auto textureView = ToBackend(GetBindingAsTextureView(bindingIndex));
+                Texture* baseTexture = ToBackend(textureView->GetTexture());
                 id<MTLTexture> texture =
-                    textureView->GetTexture()->IsDestroyed() ? nil : textureView->GetMTLTexture();
+                    baseTexture->IsDestroyed() ? nil : textureView->GetMTLTexture();
                 [**encoder setTexture:texture atIndex:dstBinding];
+                if (texture != nil &&
+                    texture != baseTexture->GetMTLTexture(textureView->GetAspects())) {
+                    mNonBaseTextureViews.push_back({texture, usage, bindingInfo.visibility});
+                }
             };
 
             // Note, if a resource is destroyed, we will write nil to that slot.
@@ -107,8 +112,14 @@ MaybeError BindGroup::InitializeImpl() {
                     // Metal backend.
                     DAWN_UNREACHABLE();
                 },
-                [&](const TextureBindingInfo&) { HandleTextureBinding(); },
-                [&](const StorageTextureBindingInfo&) { HandleTextureBinding(); },
+                [&](const TextureBindingInfo&) {
+                    HandleTextureBinding(wgpu::TextureUsage::TextureBinding);
+                },
+                [&](const StorageTextureBindingInfo& info) {
+                    HandleTextureBinding(info.access == wgpu::StorageTextureAccess::ReadOnly
+                                             ? kReadOnlyStorageTexture
+                                             : wgpu::TextureUsage::StorageBinding);
+                },
                 [&](const TexelBufferBindingInfo&) {
                     // Metal does not support texel buffers.
                     // TODO(crbug/382544164): Prototype texel buffer feature
@@ -133,6 +144,18 @@ void BindGroup::DeleteThis() {
 
 NSPRef<id<MTLBuffer>> BindGroup::GetArgumentBuffer() const {
     return mArgumentBuffer;
+}
+
+void BindGroup::UseTextureViews(id<MTLRenderCommandEncoder> encoder) const {
+    for (const auto& view : mNonBaseTextureViews) {
+        MakeTextureViewResident(encoder, view.texture, view.usage, view.stages);
+    }
+}
+
+void BindGroup::UseTextureViews(id<MTLComputeCommandEncoder> encoder) const {
+    for (const auto& view : mNonBaseTextureViews) {
+        MakeTextureViewResident(encoder, view.texture, view.usage, view.stages);
+    }
 }
 
 }  // namespace dawn::native::metal

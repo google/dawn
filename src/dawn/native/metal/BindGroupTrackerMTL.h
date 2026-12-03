@@ -242,6 +242,7 @@ class BindGroupTracker : public BindGroupTrackerBase<true> {
             MetalBufferIndex argumentBufferIdx = BindGroupIndexToArgumentBufferIndex(index);
 
             if (render) {
+                group->UseTextureViews(render);
                 [render setVertexBuffer:*(group->GetArgumentBuffer())
                                  offset:0
                                 atIndex:uint32_t{argumentBufferIdx}];
@@ -252,6 +253,7 @@ class BindGroupTracker : public BindGroupTrackerBase<true> {
             } else {
                 DAWN_ASSERT(compute != nullptr);
 
+                group->UseTextureViews(compute);
                 [compute setBuffer:*(group->GetArgumentBuffer())
                             offset:0
                            atIndex:uint32_t{argumentBufferIdx}];

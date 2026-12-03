@@ -987,6 +987,20 @@ void MetalComputePassMakeResourcesResident(DeviceBase* device,
     }
 }
 
+void MakeTextureViewResident(id<MTLComputeCommandEncoder> encoder,
+                             id<MTLTexture> texture,
+                             wgpu::TextureUsage usage,
+                             wgpu::ShaderStage stages) {
+    MakeResourceResident(encoder, texture, ToMTLResourceUsage(usage), stages);
+}
+
+void MakeTextureViewResident(id<MTLRenderCommandEncoder> encoder,
+                             id<MTLTexture> texture,
+                             wgpu::TextureUsage usage,
+                             wgpu::ShaderStage stages) {
+    MakeResourceResident(encoder, texture, ToMTLResourceUsage(usage), stages);
+}
+
 MaybeError EncodeEmptyMetalRenderPass(Device* device,
                                       CommandRecordingContext* commandContext,
                                       MTLRenderPassDescriptor* mtlRenderPass,

@@ -30,6 +30,8 @@
 
 #import <Metal/Metal.h>
 
+#include <vector>
+
 #include "src/dawn/common/NSRef.h"
 #include "src/dawn/common/PlacementAllocated.h"
 #include "src/dawn/native/BindGroup.h"
@@ -47,7 +49,16 @@ class BindGroup final : public BindGroupBase, public PlacementAllocated {
 
     NSPRef<id<MTLBuffer>> GetArgumentBuffer() const;
 
+    void UseTextureViews(id<MTLRenderCommandEncoder> encoder) const;
+    void UseTextureViews(id<MTLComputeCommandEncoder> encoder) const;
+
   private:
+    struct ResidentTextureView {
+        id<MTLTexture> texture;
+        wgpu::TextureUsage usage;
+        wgpu::ShaderStage stages;
+    };
+
     ~BindGroup() override;
 
     MaybeError InitializeImpl() override;
@@ -55,6 +66,18 @@ class BindGroup final : public BindGroupBase, public PlacementAllocated {
     void DeleteThis() override;
 
     NSPRef<id<MTLBuffer>> mArgumentBuffer;
+    // We call useResource elsewhere on all "parent" MTLTextures, but not for MTLTextures that are
+    // views. Store them here so we can call useResource before using them.
+    //
+    // This tracking adds overhead. Possible mitigations:
+    // - TODO(https://crbug.com/593155463): Remove it when using MTLResidencySet.
+    // - TODO(https://crbug.com/477654103): When we switch to manual hazard tracking, this *might*
+    //   become unnecessary.
+    // - Skip this when running on Apple GPUs because the validation layers there don't *seem* to
+    //   actually care about this. (And remove it when dropping Intel: https://crbug.com/592744451).
+    // - Take this array into account in the slab allocation, or by storing a bitset of which
+    //   additional views need to be handled (and rederiving the stage / usage).
+    std::vector<ResidentTextureView> mNonBaseTextureViews;
 };
 
 }  // namespace dawn::native::metal
