@@ -1087,6 +1087,11 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
      {"vulkan_pass_matrix_by_pointer",
       "Pass matrices to user functions by pointer instead of by value on Vulkan.",
       "https://crbug.com/tint/2045", ToggleStage::Device}},
+    {Toggle::PolyfillPow,
+     {"polyfill_pow",
+      "Polyfill pow(x, y) with exp2(y * log2(x)). Works around a shader compiler bug in "
+      "Qualcomm's proprietary Adreno driver.",
+      "https://crbug.com/592333142", ToggleStage::Device}},
 
     // Comment to separate the }} so it is clearer what to copy-paste to add a toggle.
 }};

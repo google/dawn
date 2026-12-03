@@ -727,6 +727,45 @@ TEST_P(PolyfillBuiltinSimpleTests, TextureSampleCompareLevelDepthCubeArrayComput
     EXPECT_BUFFER_FLOAT_RANGE_EQ(expected.data(), outputBuffer, 0, expected.size());
 }
 
+// Regression test for crbug.com/592333142.
+TEST_P(PolyfillBuiltinSimpleTests, Pow) {
+    std::string shader = R"(
+        @group(0) @binding(0) var<storage, read> input : array<vec4f, 2>;
+        @group(0) @binding(1) var<storage, read_write> output : vec4f;
+
+        @compute @workgroup_size(1) fn main() {
+            output = pow(input[0], input[1]);
+        }
+    )";
+
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(shader.c_str(), "main");
+
+    // x = (2, 3, 4, 0), y = (3, 2, -1, 2)
+    std::vector<float> inputData = {2.0f, 3.0f, 4.0f, 0.0f, 3.0f, 2.0f, -1.0f, 2.0f};
+    wgpu::Buffer inputBuffer = CreateBuffer(inputData, wgpu::BufferUsage::Storage);
+    wgpu::Buffer outputBuffer = CreateBuffer(4);
+
+    wgpu::BindGroup bindGroup = utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0),
+                                                     {{0, inputBuffer}, {1, outputBuffer}});
+
+    wgpu::CommandBuffer commands;
+    {
+        wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+        wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+        pass.SetPipeline(pipeline);
+        pass.SetBindGroup(0, bindGroup);
+        pass.DispatchWorkgroups(1);
+        pass.End();
+        commands = encoder.Finish();
+    }
+    queue.Submit(1, &commands);
+
+    // pow() of a zero base is indeterminate unless polyfilled.
+    std::vector<float> expected = {8.0f, 9.0f, 0.25f, 0.0f};
+    uint32_t count = HasToggleEnabled("polyfill_pow") ? 4 : 3;
+    EXPECT_BUFFER_FLOAT_RANGE_TOLERANCE_EQ(expected.data(), outputBuffer, 0, count, 1e-3f);
+}
+
 DAWN_INSTANTIATE_TEST(PolyfillBuiltinSimpleTests,
                       D3D12Backend(),
                       D3D11Backend(),
@@ -741,13 +780,15 @@ DAWN_INSTANTIATE_TEST(PolyfillBuiltinSimpleTests,
                       VulkanBackend({"scalarize_max_min_clamp"}),
                       VulkanBackend({"polyfill_bool_vec_dynamic_load"}),
                       VulkanBackend({"polyfill_bool_vec_dynamic_store"}),
+                      VulkanBackend({"polyfill_pow"}),
                       VulkanBackend({"vulkan_polyfill_switch_with_if"}),
                       VulkanBackend({"vulkan_sample_compare_depth_cube_array_workaround"}),
                       VulkanBackend({"spirv_polyfill_float_negation", "spirv_polyfill_float_abs"}),
                       D3D11Backend({"scalarize_max_min_clamp"}),
                       D3D11Backend({"polyfill_bool_vec_dynamic_load"}),
                       OpenGLESBackend(),
-                      OpenGLESBackend({"polyfill_bool_vec_dynamic_load"}));
+                      OpenGLESBackend({"polyfill_bool_vec_dynamic_load"}),
+                      OpenGLESBackend({"polyfill_pow"}));
 
 }  // anonymous namespace
 }  // namespace dawn

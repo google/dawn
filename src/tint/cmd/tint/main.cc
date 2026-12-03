@@ -153,6 +153,7 @@ struct Options {
     bool rename_all = false;
     bool enable_robustness = true;
     bool polyfill_bool_vec_dynamic_load = false;
+    bool polyfill_pow = false;
 
     bool dump_ir = false;
     bool enable_ir_validation_asserts = true;
@@ -361,6 +362,10 @@ If not provided, will be inferred from input filename extension:
         "polyfill-bool-vec-dynamic-load", "Polyfill dynamically indexed reads of boolean vectors",
         Default{false});
     TINT_DEFER(opts->polyfill_bool_vec_dynamic_load = *polyfill_bool_vec_dynamic_load.value);
+
+    auto& polyfill_pow = options.Add<BoolOption>(
+        "polyfill-pow", "Polyfill pow(x, y) with exp2(y * log2(x))", Default{false});
+    TINT_DEFER(opts->polyfill_pow = *polyfill_pow.value);
 
 #if TINT_BUILD_WGSL_WRITER
     auto& minify = options.Add<BoolOption>("minify", "Minify the output WGSL", Default{false});
@@ -1158,6 +1163,7 @@ std::string Disassemble(const std::vector<uint32_t>& data) {
     gen_options.workarounds.polyfill_bool_vec_dynamic_load = options.polyfill_bool_vec_dynamic_load;
     gen_options.workarounds.polyfill_nested_aggregate_construct =
         options.polyfill_nested_aggregate_construct;
+    gen_options.workarounds.polyfill_pow = options.polyfill_pow;
 
     auto entry_point = inspector.GetEntryPoint(options.ep_name);
 
@@ -1608,6 +1614,7 @@ tint::msl::writer::ArrayLengthOptions GenerateArrayLengthFromConstants(tint::cor
     gen_options.disable_robustness = !options.enable_robustness;
     gen_options.has_gl_ext_conservative_depth = options.glsl_has_conservative_depth;
     gen_options.workarounds.polyfill_bool_vec_dynamic_load = options.polyfill_bool_vec_dynamic_load;
+    gen_options.workarounds.polyfill_pow = options.polyfill_pow;
 
     // Run SubstituteOverrides to replace override instructions with constants.
     // This needs to run after SingleEntryPoint which removes unused overrides.

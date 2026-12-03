@@ -1,0 +1,11 @@
+#include <metal_stdlib>
+using namespace metal;
+
+[[max_total_threads_per_threadgroup(1)]]
+kernel void v() {
+  int const zero = 0;
+  float const v_1 = float(zero);
+  float const p = powr(v_1, float(zero));
+  float const q = powr(float(zero), 2.0f);
+  float const m = step(p, q);
+}

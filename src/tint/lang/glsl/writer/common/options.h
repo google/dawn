@@ -162,12 +162,17 @@ struct Options {
         /// PowerVR GLSL compiler (crbug.com/588864303).
         bool limit_storage_buffer_key_length = false;
 
+        /// Set to `true` to polyfill `pow(x, y)` with `exp2(y * log2(x))`.
+        /// Works around a shader compiler bug in Qualcomm's proprietary Adreno driver.
+        bool polyfill_pow = false;
+
         /// Reflect the fields of this class so that it can be used by tint::ForeachField()
         TINT_REFLECT(Workarounds,
                      hoist_constant_array_initializers,
                      polyfill_pack_unpack_4x8_norm,
                      polyfill_bool_vec_dynamic_load,
-                     limit_storage_buffer_key_length);
+                     limit_storage_buffer_key_length,
+                     polyfill_pow);
         TINT_REFLECT_HASH_CODE(Workarounds);
 
         bool operator==(const Workarounds&) const = default;

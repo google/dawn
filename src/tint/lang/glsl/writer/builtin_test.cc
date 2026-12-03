@@ -4460,5 +4460,35 @@ void main() {
 )");
 }
 
+TEST_F(GlslWriterTest, BuiltinPow_Polyfill) {
+    auto* x = b.FunctionParam("x", ty.vec3f());
+    auto* y = b.FunctionParam("y", ty.vec3f());
+    auto* func = b.Function("foo", ty.vec3f());
+    func->SetParams({x, y});
+    b.Append(func->Block(),
+             [&] { b.Return(func, b.Call(ty.vec3f(), core::BuiltinFn::kPow, x, y)); });
+
+    auto* eb = b.ComputeFunction("main");
+    b.Append(eb->Block(), [&] {
+        b.Call(func, b.Splat<vec3<f32>>(2.0_f), b.Splat<vec3<f32>>(3.0_f));
+        b.Return(eb);
+    });
+
+    Options options;
+    options.workarounds.polyfill_pow = true;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure() << output_.glsl;
+    EXPECT_EQ(output_.glsl, GlslHeader() + R"(
+vec3 foo(vec3 x, vec3 y) {
+  bvec3 v = lessThanEqual(x, vec3(0.0f));
+  return mix(exp2((y * log2(mix(x, vec3(1.0f), v)))), vec3(0.0f), v);
+}
+layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
+void main() {
+  foo(vec3(2.0f), vec3(3.0f));
+}
+)");
+}
+
 }  // namespace
 }  // namespace tint::glsl::writer

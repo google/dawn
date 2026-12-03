@@ -254,6 +254,7 @@ enum class Toggle {
     GLLimitStorageBufferKeyLength,
     MetalMaximizeConcurrentCompilation,
     VulkanPassMatrixByPointer,
+    PolyfillPow,
 
     EnumCount,
     InvalidEnum = EnumCount,

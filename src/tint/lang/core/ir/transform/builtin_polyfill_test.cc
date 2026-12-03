@@ -3688,5 +3688,153 @@ TEST_F(IR_BuiltinPolyfillTest, Absi32_ConstantFoldedIntoOOBVectorAccess) {
     EXPECT_EQ(expect, str());
 }
 
+TEST_F(IR_BuiltinPolyfillTest, Pow_NoPolyfill) {
+    Build(core::BuiltinFn::kPow, ty.f32(), Vector{ty.f32(), ty.f32()});
+    auto* src = R"(
+%foo = func(%arg:f32, %arg_1:f32):f32 {  # %arg_1: 'arg'
+  $B1: {
+    %result:f32 = pow %arg, %arg_1
+    ret %result
+  }
+}
+)";
+    auto* expect = src;
+
+    EXPECT_EQ(src, str());
+
+    BuiltinPolyfillConfig config;
+    config.pow = false;
+    Run(BuiltinPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BuiltinPolyfillTest, Pow_F32) {
+    Build(core::BuiltinFn::kPow, ty.f32(), Vector{ty.f32(), ty.f32()});
+    auto* src = R"(
+%foo = func(%arg:f32, %arg_1:f32):f32 {  # %arg_1: 'arg'
+  $B1: {
+    %result:f32 = pow %arg, %arg_1
+    ret %result
+  }
+}
+)";
+    auto* expect = R"(
+%foo = func(%arg:f32, %arg_1:f32):f32 {  # %arg_1: 'arg'
+  $B1: {
+    %4:bool = lte %arg, 0.0f
+    %5:f32 = select %arg, 1.0f, %4
+    %6:f32 = log2 %5
+    %7:f32 = mul %arg_1, %6
+    %8:f32 = exp2 %7
+    %result:f32 = select %8, 0.0f, %4
+    ret %result
+  }
+}
+)";
+
+    EXPECT_EQ(src, str());
+
+    BuiltinPolyfillConfig config;
+    config.pow = true;
+    Run(BuiltinPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BuiltinPolyfillTest, Pow_Vec3F32) {
+    Build(core::BuiltinFn::kPow, ty.vec3f(), Vector{ty.vec3f(), ty.vec3f()});
+    auto* src = R"(
+%foo = func(%arg:vec3<f32>, %arg_1:vec3<f32>):vec3<f32> {  # %arg_1: 'arg'
+  $B1: {
+    %result:vec3<f32> = pow %arg, %arg_1
+    ret %result
+  }
+}
+)";
+    auto* expect = R"(
+%foo = func(%arg:vec3<f32>, %arg_1:vec3<f32>):vec3<f32> {  # %arg_1: 'arg'
+  $B1: {
+    %4:vec3<bool> = lte %arg, vec3<f32>(0.0f)
+    %5:vec3<f32> = select %arg, vec3<f32>(1.0f), %4
+    %6:vec3<f32> = log2 %5
+    %7:vec3<f32> = mul %arg_1, %6
+    %8:vec3<f32> = exp2 %7
+    %result:vec3<f32> = select %8, vec3<f32>(0.0f), %4
+    ret %result
+  }
+}
+)";
+
+    EXPECT_EQ(src, str());
+
+    BuiltinPolyfillConfig config;
+    config.pow = true;
+    Run(BuiltinPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BuiltinPolyfillTest, Pow_F16) {
+    Build(core::BuiltinFn::kPow, ty.f16(), Vector{ty.f16(), ty.f16()});
+    auto* src = R"(
+%foo = func(%arg:f16, %arg_1:f16):f16 {  # %arg_1: 'arg'
+  $B1: {
+    %result:f16 = pow %arg, %arg_1
+    ret %result
+  }
+}
+)";
+    auto* expect = R"(
+%foo = func(%arg:f16, %arg_1:f16):f16 {  # %arg_1: 'arg'
+  $B1: {
+    %4:bool = lte %arg, 0.0h
+    %5:f16 = select %arg, 1.0h, %4
+    %6:f16 = log2 %5
+    %7:f16 = mul %arg_1, %6
+    %8:f16 = exp2 %7
+    %result:f16 = select %8, 0.0h, %4
+    ret %result
+  }
+}
+)";
+
+    EXPECT_EQ(src, str());
+
+    BuiltinPolyfillConfig config;
+    config.pow = true;
+    Run(BuiltinPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BuiltinPolyfillTest, Pow_Vec2F16) {
+    Build(core::BuiltinFn::kPow, ty.vec2h(), Vector{ty.vec2h(), ty.vec2h()});
+    auto* src = R"(
+%foo = func(%arg:vec2<f16>, %arg_1:vec2<f16>):vec2<f16> {  # %arg_1: 'arg'
+  $B1: {
+    %result:vec2<f16> = pow %arg, %arg_1
+    ret %result
+  }
+}
+)";
+    auto* expect = R"(
+%foo = func(%arg:vec2<f16>, %arg_1:vec2<f16>):vec2<f16> {  # %arg_1: 'arg'
+  $B1: {
+    %4:vec2<bool> = lte %arg, vec2<f16>(0.0h)
+    %5:vec2<f16> = select %arg, vec2<f16>(1.0h), %4
+    %6:vec2<f16> = log2 %5
+    %7:vec2<f16> = mul %arg_1, %6
+    %8:vec2<f16> = exp2 %7
+    %result:vec2<f16> = select %8, vec2<f16>(0.0h), %4
+    ret %result
+  }
+}
+)";
+
+    EXPECT_EQ(src, str());
+
+    BuiltinPolyfillConfig config;
+    config.pow = true;
+    Run(BuiltinPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
 }  // namespace
 }  // namespace tint::core::ir::transform

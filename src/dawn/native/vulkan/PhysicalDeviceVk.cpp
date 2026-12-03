@@ -1115,6 +1115,10 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         // OpCompositeConstruct instructions.
         // TODO(crbug.com/590811404): Gate this on driver version once a fixed driver is available.
         deviceToggles->Default(Toggle::VulkanPolyfillNestedAggregateConstruct, true);
+
+        // crbug.com/592333142: Qualcomm's shader compiler crashes on some pow() calls.
+        // TODO(crbug.com/593149887): Gate this on driver version once a fixed driver is available.
+        deviceToggles->Default(Toggle::PolyfillPow, true);
     }
 
     if (MayBeImaginationProprietary()) {

@@ -548,6 +548,10 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
     // TODO(crbug.com/587337006): Gate this on driver version once a fixed driver is available.
     deviceToggles->Default(Toggle::PolyfillBoolVecDynamicLoad, gpu_info::IsQualcommPCI(mVendorId));
 
+    // crbug.com/592333142: Qualcomm's shader compiler crashes on some pow() calls.
+    // TODO(crbug.com/593149887): Gate this on driver version once a fixed driver is available.
+    deviceToggles->Default(Toggle::PolyfillPow, gpu_info::IsQualcommPCI(mVendorId));
+
     // Enable the integer range analysis for shader robustness by default if the corresponding
     // platform feature is enabled.
     deviceToggles->Default(

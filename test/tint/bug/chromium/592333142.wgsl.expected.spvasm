@@ -1,0 +1,44 @@
+; SPIR-V
+; Version: 1.3
+; Generator: Google Tint Compiler; 1
+; Bound: 29
+; Schema: 0
+               OpCapability Shader
+         %16 = OpExtInstImport "GLSL.std.450"
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+               OpName %main "main"
+               OpName %zero "zero"
+               OpName %p "p"
+               OpName %q "q"
+               OpName %m "m"
+       %void = OpTypeVoid
+          %3 = OpTypeFunction %void
+        %int = OpTypeInt 32 1
+       %zero = OpConstant %int 0
+      %float = OpTypeFloat 32
+    %float_0 = OpConstant %float 0
+       %bool = OpTypeBool
+    %float_1 = OpConstant %float 1
+    %float_2 = OpConstant %float 2
+       %main = OpFunction %void None %3
+          %4 = OpLabel
+          %8 = OpConvertSToF %float %zero
+          %9 = OpConvertSToF %float %zero
+         %10 = OpFOrdLessThanEqual %bool %8 %float_0
+         %13 = OpSelect %float %10 %float_1 %8
+         %15 = OpExtInst %float %16 Log2 %13
+         %17 = OpFMul %float %9 %15
+         %18 = OpExtInst %float %16 Exp2 %17
+          %p = OpSelect %float %10 %float_0 %18
+         %20 = OpConvertSToF %float %zero
+         %21 = OpFOrdLessThanEqual %bool %20 %float_0
+         %22 = OpSelect %float %21 %float_1 %20
+         %23 = OpExtInst %float %16 Log2 %22
+         %24 = OpFMul %float %float_2 %23
+         %26 = OpExtInst %float %16 Exp2 %24
+          %q = OpSelect %float %21 %float_0 %26
+          %m = OpExtInst %float %16 Step %p %q
+               OpReturn
+               OpFunctionEnd

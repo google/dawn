@@ -118,6 +118,8 @@ struct BuiltinPolyfillConfig {
     bool subgroup_broadcast_f16 = false;
     /// Should 'saturate(f16)' be polyfilled with min and max.
     bool saturate_as_min_max = false;
+    /// Should `pow()` be polyfilled?
+    bool pow = false;
 
     /// Reflection for this class
     TINT_REFLECT(BuiltinPolyfillConfig,
@@ -143,7 +145,8 @@ struct BuiltinPolyfillConfig {
                  pack_4xu8_clamp,
                  pack_unpack_4x8_norm,
                  subgroup_broadcast_f16,
-                 saturate_as_min_max);
+                 saturate_as_min_max,
+                 pow);
 };
 
 /// BuiltinPolyfill is a transform that replaces calls to builtin functions and uses of other core

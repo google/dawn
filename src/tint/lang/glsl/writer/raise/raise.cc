@@ -160,6 +160,7 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
         // crbug.com/379551588: never hand the native pack/unpack 4x8 norm builtins to drivers
         // that miscompile them (ARM Mali). Mirrors the SPIR-V writer workaround.
         core_polyfills.pack_unpack_4x8_norm = options.workarounds.polyfill_pack_unpack_4x8_norm;
+        core_polyfills.pow = options.workarounds.polyfill_pow;
         TINT_CHECK_RESULT(core::ir::transform::BuiltinPolyfill(module, core_polyfills));
     }
 

@@ -143,6 +143,11 @@ struct State {
                             worklist.push_back([this, builtin] { LengthScalarFloat(builtin); });
                         }
                         break;
+                    case core::BuiltinFn::kPow:
+                        if (config.pow) {
+                            worklist.push_back([this, builtin] { Pow(builtin); });
+                        }
+                        break;
                     case core::BuiltinFn::kRadians:
                         if (config.radians) {
                             worklist.push_back([this, builtin] { Radians(builtin); });
@@ -838,6 +843,27 @@ struct State {
         // length(x) -> abs(x)
         b.InsertBefore(call, [&] {
             b.CallReplaceResult(call->DetachResult(), core::BuiltinFn::kAbs, call->Args()[0]);
+        });
+        call->Destroy();
+    }
+
+    /// Polyfill a `pow()` builtin call.
+    /// @param call the builtin call instruction
+    void Pow(ir::CoreBuiltinCall* call) {
+        // pow(x, y) -> select(exp2(y * log2(select(x, 1, x <= 0))), 0, x <= 0)
+        auto* type = call->Result()->Type();
+        auto* x = call->Args()[0];
+        auto* y = call->Args()[1];
+        b.InsertBefore(call, [&] {
+            auto* zero = b.Zero(type);
+            auto* one = type->DeepestElement()->Is<core::type::F16>() ? b.MatchWidth(1_h, type)
+                                                                      : b.MatchWidth(1_f, type);
+            auto* non_positive = b.LessThanEqual(x, zero);
+            auto* safe_x = b.Call(type, core::BuiltinFn::kSelect, x, one, non_positive);
+            auto* log2_x = b.Call(type, core::BuiltinFn::kLog2, safe_x);
+            auto* exp2 = b.Call(type, core::BuiltinFn::kExp2, b.Multiply(y, log2_x));
+            b.CallReplaceResult(call->DetachResult(), core::BuiltinFn::kSelect, exp2, zero,
+                                non_positive);
         });
         call->Destroy();
     }

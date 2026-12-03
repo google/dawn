@@ -378,6 +378,7 @@ ResultOrUnknownError<ShaderModule::ModuleAndSpirv> ShaderModule::GetHandleAndSpi
         GetDevice()->IsToggleEnabled(Toggle::PolyfillBoolVecDynamicStore);
     req.tintOptions.workarounds.polyfill_nested_aggregate_construct =
         GetDevice()->IsToggleEnabled(Toggle::VulkanPolyfillNestedAggregateConstruct);
+    req.tintOptions.workarounds.polyfill_pow = GetDevice()->IsToggleEnabled(Toggle::PolyfillPow);
 
     req.tintOptions.workarounds.pass_matrix_by_pointer =
         GetDevice()->IsToggleEnabled(Toggle::VulkanPassMatrixByPointer);
