@@ -184,8 +184,7 @@ class MultisampleStateTest {
   }
 
   @Test
-  // b/537525245: API 37 emulator software rendering uses the Null backend (emulator-only).
-  @ApiRequirement(minApi = EMULATOR_TESTS_MIN_API_LEVEL, maxApi = 36, onlySkipOnEmulator = true)
+  @ApiRequirement(minApi = EMULATOR_TESTS_MIN_API_LEVEL, onlySkipOnEmulator = true)
   fun verifyDefaultMaskEnablesAllSamplesInMSAARender() = runBlocking {
     webGpu.execute {
       // Default mask (0xFFFFFFFF or -1) should allow drawing.

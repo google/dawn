@@ -66,14 +66,50 @@ class AdapterTest {
   }
 
   @Test
-  // b/537525245: API 37 emulator software rendering uses the Null backend (emulator-only).
-  @ApiRequirement(minApi = EMULATOR_TESTS_MIN_API_LEVEL, maxApi = 36, onlySkipOnEmulator = true)
+  @ApiRequirement(minApi = EMULATOR_TESTS_MIN_API_LEVEL, onlySkipOnEmulator = true)
   fun adapterBackendTest() {
     val adapterInfo = adapter.getInfo()
     assertEquals(
       "The backend type should be Vulkan",
       BackendType.Vulkan, adapterInfo.backendType
     )
+  }
+
+  /**
+   * Verifies that requesting a low-power adapter selects Vulkan over the Null backend.
+   */
+  @Test
+  @ApiRequirement(minApi = EMULATOR_TESTS_MIN_API_LEVEL, onlySkipOnEmulator = true)
+  fun adapterBackendWithLowPowerPreferenceTest() {
+    assertAdapterBackendIsVulkan(
+      GPURequestAdapterOptions(powerPreference = PowerPreference.LowPower)
+    )
+  }
+
+  /**
+   * Verifies that requesting a high-performance adapter selects Vulkan over the Null backend.
+   */
+  @Test
+  @ApiRequirement(minApi = EMULATOR_TESTS_MIN_API_LEVEL, onlySkipOnEmulator = true)
+  fun adapterBackendWithHighPerformancePreferenceTest() {
+    assertAdapterBackendIsVulkan(
+      GPURequestAdapterOptions(powerPreference = PowerPreference.HighPerformance)
+    )
+  }
+
+  private fun assertAdapterBackendIsVulkan(options: GPURequestAdapterOptions) {
+    val powerPreferenceName = PowerPreference.toString(options.powerPreference)
+    runBlocking {
+      instance.requestAdapter(options).use { preferredAdapter ->
+        val actualBackend = preferredAdapter.getInfo().backendType
+        assertEquals(
+          "The backend type should be Vulkan for powerPreference=$powerPreferenceName, " +
+            "got ${BackendType.toString(actualBackend)}",
+          BackendType.Vulkan,
+          actualBackend,
+        )
+      }
+    }
   }
 
   private suspend fun requestTestDevice(

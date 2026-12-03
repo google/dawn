@@ -16,6 +16,7 @@
 package androidx.webgpu
 
 import androidx.test.filters.SmallTest
+import androidx.webgpu.WebGpuTestConstants.EMULATOR_TESTS_MIN_API_LEVEL
 import androidx.webgpu.helper.WebGpu
 import androidx.webgpu.helper.createWebGpu
 import java.nio.ByteOrder
@@ -458,8 +459,7 @@ class QuerySetTest {
    * and the triangle successfully draws, the query must return the exact sample count.
    */
   @Test
-  // b/537525245: API 37 emulator software rendering uses the Null backend (emulator-only).
-  @ApiRequirement(minApi = 35, maxApi = 36, onlySkipOnEmulator = true)
+  @ApiRequirement(minApi = EMULATOR_TESTS_MIN_API_LEVEL, onlySkipOnEmulator = true)
   fun testResolveQuerySetAndReadback() {
     runBlocking {
       val unused = webGpu.execute {
@@ -475,7 +475,7 @@ class QuerySetTest {
    * Perform no drawing, which should result in an occlusion query count of 0.
    */
   @Test
-  @ApiRequirement(minApi = 35, onlySkipOnEmulator = true)
+  @ApiRequirement(minApi = EMULATOR_TESTS_MIN_API_LEVEL, onlySkipOnEmulator = true)
   fun testResolveQuerySetWithZeroResult() {
     runBlocking {
       val unused = webGpu.execute {

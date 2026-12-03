@@ -41,12 +41,11 @@ class ApiLevelSkipRule : TestRule {
     val annotation = getAnnotation(description) ?: return base
 
     val minApi = annotation.minApi
-    val maxApi = annotation.maxApi
-    if (Build.VERSION.SDK_INT in minApi..maxApi) {
-      return base // API level is within range, do not skip.
+    if (Build.VERSION.SDK_INT >= minApi) {
+      return base // API level is sufficient, do not skip.
     }
 
-    // API level is outside [minApi, maxApi]. Check if we should still run.
+    // API level is less than minApi. Check if we should still run.
     // Physical devices still require at least API 28 (Android 9) for Vulkan 1.1,
     // which is Dawn's minimum required Vulkan version (kRequiredVulkanVersion).
     if (
@@ -54,14 +53,15 @@ class ApiLevelSkipRule : TestRule {
         !EmulatorUtils.isEmulator &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
     ) {
-      return base // Don't skip if onlySkipOnEmulator is true and we are on a Vulkan 1.1+ physical device.
+      // Don't skip if onlySkipOnEmulator is true and we are on a Vulkan 1.1+ physical device.
+      return base
     }
     // Otherwise, skip the test.
     return object : Statement() {
       override fun evaluate() {
         Assume.assumeTrue(
           "Skipping test due to API level requirement: " +
-            "minApi=${minApi}, maxApi=${maxApi}, deviceApi=${Build.VERSION.SDK_INT}",
+            "minApi=$minApi, deviceApi=${Build.VERSION.SDK_INT}",
           false,
         )
       }

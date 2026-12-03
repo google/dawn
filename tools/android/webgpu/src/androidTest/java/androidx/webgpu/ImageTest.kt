@@ -57,16 +57,14 @@ class ImageTest {
 
   @Test
   @MediumTest
-  // b/537525245: API 37 emulator software rendering uses the Null backend (emulator-only).
-  @ApiRequirement(minApi = EMULATOR_TESTS_MIN_API_LEVEL, maxApi = 36, onlySkipOnEmulator = true)
+  @ApiRequirement(minApi = EMULATOR_TESTS_MIN_API_LEVEL, onlySkipOnEmulator = true)
   fun imageCompareGreen() {
     triangleTest(GPUColor(0.2, 0.9, 0.1, 1.0), "green.png")
   }
 
   @Test
   @MediumTest
-  // b/537525245: API 37 emulator software rendering uses the Null backend (emulator-only).
-  @ApiRequirement(minApi = EMULATOR_TESTS_MIN_API_LEVEL, maxApi = 36, onlySkipOnEmulator = true)
+  @ApiRequirement(minApi = EMULATOR_TESTS_MIN_API_LEVEL, onlySkipOnEmulator = true)
   fun imageCompareRed() {
     triangleTest(GPUColor(0.9, 0.1, 0.2, 1.0), "red.png")
   }
