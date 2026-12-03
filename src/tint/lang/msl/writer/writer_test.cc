@@ -1060,6 +1060,26 @@ TEST_F(MslWriterTest, DynamicOffsetsFromImmediate_MissingOffset) {
               "dynamic offsets in argument buffers require a dynamic offsets offset");
 }
 
+TEST_F(MslWriterTest, DynamicOffsetsFromImmediate_ExceedsImmediateBlockSize) {
+    auto* entry = b.ComputeFunction("entry");
+    b.Append(entry->Block(), [&] { b.Return(entry); });
+
+    Options options;
+    options.use_argument_buffers = true;
+    options.argument_buffers_dynamic_offsets_immediate_data_offset = 4;
+    options.group_to_argument_buffer_info.emplace(
+        1, ArgumentBufferInfo{
+               .id = 26,
+               .binding_info_to_offset_index = {{0, 0x3FF}},
+               .struct_members = {{.id = 0, .placeholder_type = ResourceType::kUniformBuffer}},
+           });
+
+    auto result = Generate(options);
+    ASSERT_NE(result, Success);
+    EXPECT_EQ(result.Failure().reason,
+              "immediate 'tint_dynamic_offsets' exceeds maximum immediate block size");
+}
+
 TEST_F(MslWriterTest, DynamicOffsetsFromImmediate_OffsetIndexTooLarge) {
     auto* entry = b.ComputeFunction("entry");
     b.Append(entry->Block(), [&] { b.Return(entry); });
@@ -1076,8 +1096,26 @@ TEST_F(MslWriterTest, DynamicOffsetsFromImmediate_OffsetIndexTooLarge) {
 
     auto result = Generate(options);
     ASSERT_NE(result, Success);
-    EXPECT_EQ(result.Failure().reason,
-              "immediate 'tint_dynamic_offsets' exceeds maximum immediate block size");
+    EXPECT_EQ(result.Failure().reason, "dynamic offset index (1024) too large");
+}
+
+TEST_F(MslWriterTest, DynamicOffsetsFromImmediate_OffsetIndexArrayByteSizeOverflow) {
+    auto* entry = b.ComputeFunction("entry");
+    b.Append(entry->Block(), [&] { b.Return(entry); });
+
+    Options options;
+    options.use_argument_buffers = true;
+    options.argument_buffers_dynamic_offsets_immediate_data_offset = 4;
+    options.group_to_argument_buffer_info.emplace(
+        1, ArgumentBufferInfo{
+               .id = 26,
+               .binding_info_to_offset_index = {{0, 0x3FFFFFFF}},
+               .struct_members = {{.id = 0, .placeholder_type = ResourceType::kUniformBuffer}},
+           });
+
+    auto result = Generate(options);
+    ASSERT_NE(result, Success);
+    EXPECT_EQ(result.Failure().reason, "dynamic offset index (1073741823) too large");
 }
 
 TEST_F(MslWriterTest, DynamicOffsetsFromImmediate_MixedWithNonBufferAtBindingZero) {
