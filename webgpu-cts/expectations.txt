@@ -98,7 +98,7 @@
 # results: [ Failure RetryOnFailure Skip Slow ]
 # END TAG HEADER
 
-# Last rolled: 2026-12-01 05:39:49AM
+# Last rolled: 2026-12-03 05:05:22AM
 
 # conflicts_allowed: true
 # full_wildcard_support: true
@@ -482,6 +482,12 @@ crbug.com/518872395 [ android android-pixel-10 ] webgpu:web_platform,copyToTextu
 ################################################################################
 # Triaged or Manually-Added Flakes and Failures
 ################################################################################
+
+# Fragment depth failures when used with position
+crbug.com/571904613 [ win ] webgpu:api,operation,rendering,depth:fragment_depth_qualifiers_position_multisample:* [ Failure ]
+crbug.com/571904613 [ android android-Pixel-10 ] webgpu:api,operation,rendering,depth:fragment_depth_qualifiers_position_multisample:* [ Failure ]
+crbug.com/571904613 [ win ] webgpu:api,operation,rendering,depth:fragment_depth_qualifiers_with_position:* [ Failure ]
+crbug.com/571904613 [ android android-Pixel-10 ] webgpu:api,operation,rendering,depth:fragment_depth_qualifiers_with_position:* [ Failure ]
 
 # Flaky VUID-VkMemoryAllocateInfo-allocationSize-01742
 crbug.com/408556424 [ dawn-backend-validation linux ] webgpu:web_platform,external_texture,video:* [ RetryOnFailure ]
