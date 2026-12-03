@@ -348,8 +348,8 @@ void Validator::CheckVar(const Var* var) {
 
     if (var->Block() == ir_.root_block) {
         if (mv->AddressSpace() == AddressSpace::kIn || mv->AddressSpace() == AddressSpace::kOut) {
-            ValidateShaderIOAnnotations(var->Result(), var->Result()->Type(), var->BindingPoint(),
-                                        var->Attributes(), ShaderIOKind::kModuleScopeVar);
+            ValidateShaderIOAnnotations(var->Result(), var->Result()->Type(), var->Attributes(),
+                                        ShaderIOKind::kModuleScopeVar);
         }
     }
 

@@ -109,9 +109,12 @@ enum class IODirection : uint8_t {
 };
 std::string_view ToString(IODirection value);
 
-/// Annotations that can be associated with a value that are used for shader IO,
-/// e.g. binding_points, @location, being in workgroup address space, etc.
-/// These are a subset of IOAttributes.
+/// Shader IO interface annotations that identify how a value is bound or routed at an entry
+/// point boundary (e.g. `@location`, `@builtin`, `@color`, `@group`+`@binding`, or the
+/// synthetic `<workgroup>`).
+/// Non-void entry point IO values must have exactly one primary annotation; this is distinct
+/// from modifier `IOAttributes` such as `@invariant`, `@interpolate`, `@blend_src`,
+/// `@input_attachment_index`, and `depth_mode`.
 enum class IOAnnotation : uint8_t {
     kBindingPoint,
     kLocation,
@@ -459,9 +462,11 @@ class Validator {
                                   ShaderIOKind io_kind);
     void ValidateShaderIOAnnotations(const Value* msg_anchor,
                                      const core::type::Type* ty,
-                                     const std::optional<BindingPoint>& binding_point,
                                      const IOAttributes& attr,
                                      ShaderIOKind kind);
+    bool CheckLocationType(const core::type::Type* ty,
+                           FunctionRef<diag::Diagnostic&()> make_diag,
+                           std::string_view subject);
     bool CheckStructMemberAttributes(const core::type::StructMember* member,
                                      FunctionRef<diag::Diagnostic&()> make_diag);
 

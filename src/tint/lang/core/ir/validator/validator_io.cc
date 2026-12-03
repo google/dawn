@@ -105,6 +105,10 @@ IODirection IODirectionFor(AddressSpace address_space) {
     }
 }
 
+/// Adds primary IO annotations derived from @p attr to @p annotations.
+/// `attr.binding_point` is intentionally omitted here because MSL argument buffers set
+/// `binding_point` on both the entry-point parameter and its struct members (`[[id(N)]]`), so
+/// struct-member binding points must not conflict with a top-level `kBindingPoint` annotation.
 Result<SuccessType, IOAnnotation> AddIOAnnotationsFromIOAttributes(
     EnumSet<IOAnnotation>& annotations,
     const IOAttributes& attr) {
@@ -647,9 +651,54 @@ Vector<const Validator::IOAttributeChecker*, 4> Validator::IOAttributeCheckersFo
     return checkers;
 }
 
+bool Validator::CheckLocationType(const core::type::Type* ty,
+                                  FunctionRef<diag::Diagnostic&()> make_diag,
+                                  std::string_view subject) {
+    if (ir_.properties.Contains(Property::kAllowLocationForNumericComposites)) {
+        std::function<bool(const core::type::Type*)> is_numeric =
+            [&is_numeric](const core::type::Type* t) -> bool {
+            t = t->UnwrapPtrOrRef();
+            bool result = false;
+            tint::Switch(
+                t,
+                [&](const core::type::Struct* s) {
+                    for (auto* m : s->Members()) {
+                        if (!is_numeric(m->Type())) {
+                            return;
+                        }
+                    }
+                    result = true;
+                },
+                [&](Default) {
+                    auto* e = t->DeepestElement()->UnwrapPtrOrRef();
+                    tint::Switch(
+                        e,  //
+                        [&](const core::type::Struct* s) { result = is_numeric(s); },
+                        [&](Default) { result = e->IsNumericScalarOrVector(); });
+                });
+            return result;
+        };
+        if (!is_numeric(ty)) {
+            make_diag() << subject
+                        << " with a location attribute must contain only numeric elements "
+                        << ty->FriendlyName();
+            return false;
+        }
+        return true;
+    }
+
+    if (!ty->UnwrapPtrOrRef()->IsNumericScalarOrVector()) {
+        make_diag() << subject
+                    << " with a location attribute must be a numeric scalar or "
+                       "vector, but has type "
+                    << ty->FriendlyName();
+        return false;
+    }
+    return true;
+}
+
 void Validator::ValidateShaderIOAnnotations(const Value* msg_anchor,
                                             const core::type::Type* ty,
-                                            const std::optional<BindingPoint>& binding_point,
                                             const IOAttributes& attr,
                                             ShaderIOKind kind) {
     EnumSet<IOAnnotation> annotations;
@@ -657,7 +706,7 @@ void Validator::ValidateShaderIOAnnotations(const Value* msg_anchor,
     // Since there is no entries in the set at this point, this should never fail.
     TINT_ASSERT(AddIOAnnotationsFromIOAttributes(annotations, attr) == Success);
 
-    if (binding_point.has_value()) {
+    if (attr.binding_point.has_value()) {
         annotations.Add(IOAnnotation::kBindingPoint);
     }
 
@@ -675,45 +724,9 @@ void Validator::ValidateShaderIOAnnotations(const Value* msg_anchor,
     }
 
     if (attr.location.has_value()) {
-        if (ir_.properties.Contains(Property::kAllowLocationForNumericComposites)) {
-            std::function<bool(const core::type::Type*)> is_numeric =
-                [&is_numeric](const core::type::Type* t) -> bool {
-                t = t->UnwrapPtrOrRef();
-                bool result = false;
-                tint::Switch(
-                    t,
-                    [&](const core::type::Struct* s) {
-                        for (auto* m : s->Members()) {
-                            if (!is_numeric(m->Type())) {
-                                return;
-                            }
-                        }
-                        result = true;
-                    },
-                    [&](Default) {
-                        auto* e = t->DeepestElement()->UnwrapPtrOrRef();
-                        tint::Switch(
-                            e,  //
-                            [&](const core::type::Struct* s) { result = is_numeric(s); },
-                            [&](Default) { result = e->IsNumericScalarOrVector(); });
-                    });
-                return result;
-            };
-            if (!is_numeric(ty)) {
-                AddError(msg_anchor)
-                    << ToString(kind)
-                    << " with a location attribute must contain only numeric elements "
-                    << ty->FriendlyName();
-                return;
-            }
-        } else {
-            if (!ty->UnwrapPtrOrRef()->IsNumericScalarOrVector()) {
-                AddError(msg_anchor) << ToString(kind)
-                                     << " with a location attribute must be a numeric scalar or "
-                                        "vector, but has type "
-                                     << ty->FriendlyName();
-                return;
-            }
+        if (!CheckLocationType(
+                ty, [&]() -> diag::Diagnostic& { return AddError(msg_anchor); }, ToString(kind))) {
+            return;
         }
     }
 

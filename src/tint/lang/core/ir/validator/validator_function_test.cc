@@ -513,6 +513,64 @@ TEST_F(IR_ValidatorTest, ValidateShaderIOAnnotations_StructMember_Location_NonNu
         << res.Failure();
 }
 
+TEST_F(IR_ValidatorTest,
+       ValidateShaderIOAnnotations_StructMember_Location_NumericArray_WithProperty) {
+    auto* str_ty =
+        ty.Struct(mod.symbols.New("MyStruct"),
+                  {
+                      {mod.symbols.New("a"), ty.array<f32, 4>(), IOAttributes{.location = 0u}},
+                  });
+    auto* f = FragmentEntryPoint("my_func");
+    auto* p = b.FunctionParam("p", str_ty);
+    f->SetParams({p});
+
+    b.Append(f->Block(), [&] { b.Return(f); });
+
+    mod.properties.Add(Property::kAllowLocationForNumericComposites);
+    auto res = ir::Validate(mod);
+    ASSERT_EQ(res, Success) << res.Failure();
+}
+
+TEST_F(IR_ValidatorTest,
+       ValidateShaderIOAnnotations_StructMember_Location_NumericMatrix_WithProperty) {
+    auto* str_ty =
+        ty.Struct(mod.symbols.New("MyStruct"),
+                  {
+                      {mod.symbols.New("a"), ty.mat2x2<f32>(), IOAttributes{.location = 0u}},
+                  });
+    auto* f = FragmentEntryPoint("my_func");
+    auto* p = b.FunctionParam("p", str_ty);
+    f->SetParams({p});
+
+    b.Append(f->Block(), [&] { b.Return(f); });
+
+    mod.properties.Add(Property::kAllowLocationForNumericComposites);
+    auto res = ir::Validate(mod);
+    ASSERT_EQ(res, Success) << res.Failure();
+}
+
+TEST_F(IR_ValidatorTest,
+       ValidateShaderIOAnnotations_StructMember_Location_NonNumericArray_WithProperty) {
+    auto* str_ty =
+        ty.Struct(mod.symbols.New("MyStruct"),
+                  {
+                      {mod.symbols.New("a"), ty.array<bool, 4>(), IOAttributes{.location = 0u}},
+                  });
+    auto* f = FragmentEntryPoint("my_func");
+    auto* p = b.FunctionParam("p", str_ty);
+    f->SetParams({p});
+
+    b.Append(f->Block(), [&] { b.Return(f); });
+
+    mod.properties.Add(Property::kAllowLocationForNumericComposites);
+    auto res = ir::Validate(mod);
+    ASSERT_NE(res, Success);
+    EXPECT_THAT(res.Failure().reason,
+                testing::HasSubstr("error: struct member with a location attribute must contain "
+                                   "only numeric elements array<bool, 4>"))
+        << res.Failure();
+}
+
 TEST_F(IR_ValidatorTest, EntryPoint_InputLocation_Duplicate_InParams) {
     auto* f = FragmentEntryPoint("my_func");
 

@@ -79,7 +79,7 @@ void Validator::CheckEntryPoint(const Function* func) {
         }
     }
 
-    ValidateShaderIOAnnotations(func, func->ReturnType(), std::nullopt, func->ReturnAttributes(),
+    ValidateShaderIOAnnotations(func, func->ReturnType(), func->ReturnAttributes(),
                                 ShaderIOKind::kResultValue);
 
     WalkTypeAndMembers(func, func->ReturnType(), func->ReturnAttributes(),
@@ -294,8 +294,8 @@ bool Validator::CheckFunctionParam(const Function* func,
     }
 
     if (func->IsEntryPoint()) {
-        ValidateShaderIOAnnotations(param, param->Type(), param->BindingPoint(),
-                                    param->Attributes(), ShaderIOKind::kInputParam);
+        ValidateShaderIOAnnotations(param, param->Type(), param->Attributes(),
+                                    ShaderIOKind::kInputParam);
     } else {
         if (param->BindingPoint().has_value()) {
             AddError(param) << "input param to non-entry point function has a binding point set";
