@@ -28,6 +28,7 @@
 """Invokes the hermetic Bazelisk binary to build LiteRT-LM and copy the output
 binary to GN's output directory."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -202,12 +203,14 @@ def main():
         dest_dawn_path = platform_dest / dawn_lib_name
         dest_dawn_path.symlink_to(local_dawn_lib)
 
-        # Isolate Bazel's output_user_root to the GN output directory to prevent stale
-        # caches across checkouts, or filesystem inconsistencies. On Windows use a
-        # short path instead, as MSVC's link.exe fails with LNK1181 on paths beyond
-        # MAX_PATH even when long paths are enabled.
+        # Isolate Bazel caches per GN output directory. On Windows, use a short
+        # path under `<drive>:\_b\<hash>` to stay under MSVC's MAX_PATH limit.
+        bazel_output_base = None
         if platform_name.startswith('windows'):
             bazel_user_root = Path(dest_path.anchor) / '_b'
+            out_dir_hash = hashlib.sha256(
+                str(dest_path.parent).lower().encode()).hexdigest()[:8]
+            bazel_output_base = bazel_user_root / out_dir_hash
         else:
             bazel_user_root = dest_path.parent / '.bazel_root'
 
@@ -217,6 +220,8 @@ def main():
             str(bazelisk_path),
             f"--output_user_root={bazel_user_root}",
         ]
+        if bazel_output_base is not None:
+            bazel_startup_cmd.append(f"--output_base={bazel_output_base}")
 
         # Compile the target using Bazelisk inside LiteRT-LM's standalone
         # workspace.
