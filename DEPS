@@ -29,7 +29,7 @@ vars = {
   # ninja CIPD package version.
   # https://chrome-infra-packages.appspot.com/p/infra/3pp/tools/ninja
   'dawn_ninja_version': 'version:3@1.12.1.chromium.4',
-  'dawn_go_version': 'version:3@1.26.6',
+  'dawn_go_version': 'version:3@1.26.11',
   'dawn_node_version': 'version:3@26.13.1',
   'dawn_agility_sdk_version': 'version:2@1.722.0-preview',
   'dawn_direct3d_warp_version': 'version:3@1.0.21.chromium.1',
