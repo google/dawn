@@ -98,6 +98,10 @@ void PhysicalDevice::InitializeSupportedFeaturesImpl() {
 MaybeError PhysicalDevice::InitializeSupportedLimitsImpl(CombinedLimits* limits) {
     GetDefaultLimitsForSupportedFeatureLevel(limits);
     limits->v1.maxImmediateSize = kMaxImmediateDataBytes;
+    // TODO(crbug.com/593297959): Set to 1 once DawnTexelCopyBufferRowAlignmentLimits is
+    // supported in requiredLimits.
+    limits->texelCopyBufferRowAlignmentLimits.minTexelCopyBufferRowAlignment =
+        kTextureBytesPerRowAlignment / 2;
     return {};
 }
 

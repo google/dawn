@@ -2903,5 +2903,35 @@ TEST_F(CopyCommandTest_ClearBuffer, BuffersInErrorState) {
     ASSERT_DEVICE_ERROR(encoder.Finish());
 }
 
+class CopyCommandTest_TexelCopyBufferRowAlignment : public CopyCommandTest {
+  protected:
+    std::vector<wgpu::FeatureName> GetRequiredFeatures() override {
+        return {wgpu::FeatureName::DawnTexelCopyBufferRowAlignment};
+    }
+};
+
+// Test that enabling DawnTexelCopyBufferRowAlignment exposes a valid alignment limit and relaxes
+// bytesPerRow validation accordingly.
+// TODO(crbug.com/593297959): Once DawnTexelCopyBufferRowAlignmentLimits is supported in
+// requiredLimits, request a custom alignment (e.g. kTextureBytesPerRowAlignment / 2) instead of
+// relying on the Null backend's default.
+TEST_F(CopyCommandTest_TexelCopyBufferRowAlignment, CopyAlignedToLimit) {
+    wgpu::DawnTexelCopyBufferRowAlignmentLimits alignmentLimits = {};
+    wgpu::Limits limits = {};
+    limits.nextInChain = &alignmentLimits;
+    ASSERT_EQ(device.GetLimits(&limits), wgpu::Status::Success);
+    ASSERT_EQ(alignmentLimits.minTexelCopyBufferRowAlignment, kTextureBytesPerRowAlignment / 2);
+
+    uint32_t alignment = alignmentLimits.minTexelCopyBufferRowAlignment;
+    wgpu::Buffer buffer = CreateBuffer(uint64_t{alignment} * 4, wgpu::BufferUsage::CopySrc);
+    wgpu::Texture texture =
+        Create2DTexture(4, 4, 1, 1, wgpu::TextureFormat::RGBA8Unorm, wgpu::TextureUsage::CopyDst);
+
+    TestB2TCopy(utils::Expectation::Success, buffer, 0, alignment, 4, texture, 0, {0, 0, 0},
+                {4, 4, 1});
+    TestB2TCopy(utils::Expectation::Failure, buffer, 0, alignment / 2, 4, texture, 0, {0, 0, 0},
+                {4, 4, 1});
+}
+
 }  // anonymous namespace
 }  // namespace dawn
