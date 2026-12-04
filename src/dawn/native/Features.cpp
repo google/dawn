@@ -501,6 +501,12 @@ static constexpr auto kFeatureInfo = std::to_array<FeatureEnumAndInfo>({
       "https://dawn.googlesource.com/dawn/+/refs/heads/main/docs/dawn/features/"
       "shared_texture_memory.md",
       FeatureInfo::FeatureSafety::Unsafe}},
+    {Feature::SharedTextureMemoryDXGIY210,
+     {"Support importing DXGI_FORMAT_Y210 textures as half-width RGBA16Unorm shared texture memory "
+      "that can be sampled and rendered to.",
+      "https://dawn.googlesource.com/dawn/+/refs/heads/main/docs/dawn/features/"
+      "shared_texture_memory.md",
+      FeatureInfo::FeatureSafety::Unsafe}},
 
     // Comment to separate the } so it is clearer what to copy-paste to add a feature.
 });

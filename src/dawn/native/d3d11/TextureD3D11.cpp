@@ -867,7 +867,11 @@ MaybeError Texture::WriteInternal(const ScopedCommandRecordingContext* commandCo
             uint32_t subresource =
                 GetSubresourceIndex(subresources.baseMipLevel, subresources.baseArrayLayer + layer,
                                     D3D11Aspect(subresources.aspects));
-            D3D11_BOX* pDstBox = GetFormat().HasDepthOrStencil() ? nullptr : &dstBox;
+            // The box is in texels of the Dawn texture, which are not those of the D3D11 resource
+            // for Y210, so let D3D11 write the whole subresource when that is what is written.
+            D3D11_BOX* pDstBox = (GetFormat().HasDepthOrStencil() || isCompleteSubresourceCopiedTo)
+                                     ? nullptr
+                                     : &dstBox;
             UINT copyFlag = (writeCompleteTexture && layer == 0) ? D3D11_COPY_DISCARD : 0;
             Span<const std::byte> layerData = data.subspan(layer * bytesPerImage);
             commandContext->UpdateSubresource1(GetD3D11Resource(), subresource, pDstBox,

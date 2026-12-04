@@ -33,6 +33,7 @@
 #include <wrl/client.h>
 
 #include <algorithm>
+#include <array>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -212,14 +213,31 @@ class Backend : public SharedTextureMemoryTestBackend {
     // Creates a 16x16 Y410 texture on the D3D11 device used for `device`'s shared texture memory,
     // or returns nullptr if that D3D11 device can't create one with `bindFlags`.
     ComPtr<ID3D11Texture2D> CreateY410Texture(const wgpu::Device& device, UINT bindFlags) {
+        return CreatePackedYuvTexture(device, DXGI_FORMAT_Y410, bindFlags);
+    }
+
+    // Same as CreateY410Texture, but for a Y210 texture, which is half as many texels wide as
+    // `width` pixels. It is filled with non-zero data if `fillNonZero` is true.
+    ComPtr<ID3D11Texture2D> CreateY210Texture(const wgpu::Device& device,
+                                              UINT bindFlags,
+                                              UINT width = 16,
+                                              bool fillNonZero = false) {
+        return CreatePackedYuvTexture(device, DXGI_FORMAT_Y210, bindFlags, width, fillNonZero);
+    }
+
+    ComPtr<ID3D11Texture2D> CreatePackedYuvTexture(const wgpu::Device& device,
+                                                   DXGI_FORMAT format,
+                                                   UINT bindFlags,
+                                                   UINT width = 16,
+                                                   bool fillNonZero = false) {
         ComPtr<ID3D11Device> d3d11Device = MakeD3D11Device(device);
 
         D3D11_TEXTURE2D_DESC d3dDescriptor;
-        d3dDescriptor.Width = 16;
+        d3dDescriptor.Width = width;
         d3dDescriptor.Height = 16;
         d3dDescriptor.MipLevels = 1;
         d3dDescriptor.ArraySize = 1;
-        d3dDescriptor.Format = DXGI_FORMAT_Y410;
+        d3dDescriptor.Format = format;
         d3dDescriptor.SampleDesc.Count = 1;
         d3dDescriptor.SampleDesc.Quality = 0;
         d3dDescriptor.Usage = D3D11_USAGE_DEFAULT;
@@ -229,8 +247,18 @@ class Backend : public SharedTextureMemoryTestBackend {
             D3D11_RESOURCE_MISC_SHARED_NTHANDLE |
             (mUseKeyedMutex ? D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX : D3D11_RESOURCE_MISC_SHARED);
 
+        // Both Y410 and Y210 take 4 bytes per pixel.
+        std::vector<uint8_t> initialData;
+        D3D11_SUBRESOURCE_DATA subresourceData = {};
+        if (fillNonZero) {
+            initialData.assign(size_t{width} * 4 * d3dDescriptor.Height, 0xFF);
+            subresourceData.pSysMem = initialData.data();
+            subresourceData.SysMemPitch = width * 4;
+        }
+
         ComPtr<ID3D11Texture2D> d3d11Texture;
-        if (FAILED(d3d11Device->CreateTexture2D(&d3dDescriptor, nullptr, &d3d11Texture))) {
+        if (FAILED(d3d11Device->CreateTexture2D(
+                &d3dDescriptor, fillNonZero ? &subresourceData : nullptr, &d3d11Texture))) {
             return nullptr;
         }
         return d3d11Texture;
@@ -823,6 +851,305 @@ TEST_P(SharedTextureMemoryY410Tests, ResolveTargetIsInvalid) {
     ASSERT_DEVICE_ERROR_MSG(encoder.Finish(), HasSubstr("is backed by memory"));
 }
 
+constexpr UINT kY210BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+
+// Returns the four 16-bit components (Y0, U, Y1, V) of the texel at (`x`, `y`) of a single-level
+// Y210 `texture`, read through D3D11. A texel holds two pixels.
+std::array<uint16_t, 4> ReadY210Texel(ID3D11Device* d3d11Device,
+                                      ID3D11Texture2D* texture,
+                                      UINT x,
+                                      UINT y) {
+    D3D11_TEXTURE2D_DESC stagingDesc;
+    texture->GetDesc(&stagingDesc);
+    stagingDesc.BindFlags = 0;
+    stagingDesc.MiscFlags = 0;
+    stagingDesc.Usage = D3D11_USAGE_STAGING;
+    stagingDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    ComPtr<ID3D11Texture2D> stagingTexture;
+    if (FAILED(d3d11Device->CreateTexture2D(&stagingDesc, nullptr, &stagingTexture))) {
+        ADD_FAILURE() << "Failed to create the Y210 staging texture.";
+        return {};
+    }
+
+    ComPtr<ID3D11DeviceContext> context;
+    d3d11Device->GetImmediateContext(&context);
+    context->CopyResource(stagingTexture.Get(), texture);
+
+    D3D11_MAPPED_SUBRESOURCE mapped;
+    if (FAILED(context->Map(stagingTexture.Get(), 0, D3D11_MAP_READ, 0, &mapped))) {
+        ADD_FAILURE() << "Failed to map the Y210 staging texture.";
+        return {};
+    }
+    constexpr size_t kComponentsPerTexel = 4;
+    const size_t rowComponents = mapped.RowPitch / sizeof(uint16_t);
+    // SAFETY: The mapped texture has Height rows, starting RowPitch bytes apart, each holding
+    // Width / 2 texels of four 16-bit components, and RowPitch is a multiple of the texel size.
+    Span<const uint16_t> components = DAWN_UNSAFE_BUFFERS(Span<const uint16_t>(
+        static_cast<const uint16_t*>(mapped.pData),
+        (stagingDesc.Height - 1) * rowComponents + stagingDesc.Width / 2 * kComponentsPerTexel));
+    std::array<uint16_t, 4> texel;
+    for (size_t i = 0; i < kComponentsPerTexel; ++i) {
+        texel[i] = components[y * rowComponents + x * kComponentsPerTexel + i];
+    }
+    context->Unmap(stagingTexture.Get(), 0);
+    return texel;
+}
+
+// Test that importing a Y210 texture is an error without the SharedTextureMemoryDXGIY210 feature.
+TEST_P(SharedTextureMemoryTests, Y210ImportWithoutFeature) {
+    DAWN_TEST_UNSUPPORTED_IF(!IsD3D11());
+
+    auto backend = static_cast<Backend*>(GetParam().mBackend);
+    ComPtr<ID3D11Texture2D> d3d11Texture = backend->CreateY210Texture(device, kY210BindFlags);
+    DAWN_TEST_UNSUPPORTED_IF(!d3d11Texture);
+
+    ASSERT_DEVICE_ERROR_MSG(backend->ImportD3D11Texture(device, std::move(d3d11Texture)),
+                            HasSubstr("is not enabled"));
+}
+
+class SharedTextureMemoryY210Tests : public SharedTextureMemoryTests {
+  protected:
+    std::vector<wgpu::FeatureName> GetRequiredFeatures() override {
+        std::vector<wgpu::FeatureName> features = SharedTextureMemoryTests::GetRequiredFeatures();
+        for (wgpu::FeatureName feature : {wgpu::FeatureName::SharedTextureMemoryDXGIY210,
+                                          wgpu::FeatureName::Unorm16TextureFormats}) {
+            if (SupportsFeatures({feature})) {
+                features.push_back(feature);
+            }
+        }
+        return features;
+    }
+
+    void SetUp() override {
+        SharedTextureMemoryTests::SetUp();
+        if (IsSkipped() || HasFatalFailure()) {
+            return;
+        }
+        DAWN_TEST_UNSUPPORTED_IF(
+            !device.HasFeature(wgpu::FeatureName::SharedTextureMemoryDXGIY210) ||
+            !device.HasFeature(wgpu::FeatureName::Unorm16TextureFormats));
+    }
+
+    // Imports a Y210 texture that can only be sampled, is `d3d11Width` pixels wide and is filled
+    // with non-zero data, and checks that lazily clearing it zeroes all of it.
+    void ExpectUninitializedSampleOnlyTextureIsZero(UINT d3d11Width) {
+        auto backend = static_cast<Backend*>(GetParam().mBackend);
+        ComPtr<ID3D11Texture2D> d3d11Texture =
+            backend->CreateY210Texture(device, D3D11_BIND_SHADER_RESOURCE, d3d11Width,
+                                       /*fillNonZero=*/true);
+        DAWN_TEST_UNSUPPORTED_IF(!d3d11Texture);
+        wgpu::SharedTextureMemory memory = backend->ImportD3D11Texture(device, d3d11Texture);
+        wgpu::Texture texture = memory.CreateTexture();
+        ASSERT_EQ(texture.GetWidth(), d3d11Width / 2);
+
+        wgpu::SharedTextureMemoryBeginAccessDescriptor beginDesc = {};
+        beginDesc.initialized = false;
+        auto backendBeginState = backend->ChainInitialBeginState(&beginDesc);
+        memory.BeginAccess(texture, &beginDesc);
+
+        auto [commandBuffer, colorTarget] = MakeCheckBySamplingCommandBuffer(device, texture);
+        device.GetQueue().Submit(1, &commandBuffer);
+
+        wgpu::SharedTextureMemoryEndAccessState endState = {};
+        auto backendEndState = backend->ChainEndState(&endState);
+        memory.EndAccess(texture, &endState);
+
+        std::vector<utils::RGBA8> expected(texture.GetWidth() * texture.GetHeight(),
+                                           utils::RGBA8::kZero);
+        EXPECT_TEXTURE_EQ(device, expected.data(), colorTarget, {0, 0},
+                          {texture.GetWidth(), texture.GetHeight()});
+    }
+};
+
+// Test that a Y210 texture is imported as RGBA16Unorm at half its width, without the copy usages.
+TEST_P(SharedTextureMemoryY210Tests, Properties) {
+    auto backend = static_cast<Backend*>(GetParam().mBackend);
+    ComPtr<ID3D11Texture2D> d3d11Texture = backend->CreateY210Texture(device, kY210BindFlags);
+    DAWN_TEST_UNSUPPORTED_IF(!d3d11Texture);
+    wgpu::SharedTextureMemory memory = backend->ImportD3D11Texture(device, d3d11Texture);
+
+    wgpu::SharedTextureMemoryProperties properties;
+    memory.GetProperties(&properties);
+    EXPECT_EQ(properties.format, wgpu::TextureFormat::RGBA16Unorm);
+    EXPECT_EQ(properties.size.width, 8u);
+    EXPECT_EQ(properties.size.height, 16u);
+    EXPECT_EQ(properties.usage,
+              wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::RenderAttachment);
+}
+
+// Test that textures created from Y210 memory can't have the copy usages, since D3D11 can't copy
+// between Y210 and R16G16B16A16_UNORM resources.
+TEST_P(SharedTextureMemoryY210Tests, CopyUsagesAreInvalid) {
+    auto backend = static_cast<Backend*>(GetParam().mBackend);
+    ComPtr<ID3D11Texture2D> d3d11Texture = backend->CreateY210Texture(device, kY210BindFlags);
+    DAWN_TEST_UNSUPPORTED_IF(!d3d11Texture);
+    wgpu::SharedTextureMemory memory = backend->ImportD3D11Texture(device, d3d11Texture);
+
+    wgpu::TextureDescriptor textureDesc;
+    textureDesc.format = wgpu::TextureFormat::RGBA16Unorm;
+    textureDesc.size = {8, 16};
+    for (wgpu::TextureUsage copyUsage :
+         {wgpu::TextureUsage::CopySrc, wgpu::TextureUsage::CopyDst}) {
+        textureDesc.usage = wgpu::TextureUsage::TextureBinding | copyUsage;
+        ASSERT_DEVICE_ERROR(memory.CreateTexture(&textureDesc));
+    }
+}
+
+// Test that rendering to a Y210 texture writes R, G, B and A to the Y0, U, Y1 and V components of
+// its texels, and that sampling it reads them back.
+TEST_P(SharedTextureMemoryY210Tests, RenderThenSample) {
+    auto backend = static_cast<Backend*>(GetParam().mBackend);
+    ComPtr<ID3D11Texture2D> d3d11Texture = backend->CreateY210Texture(device, kY210BindFlags);
+    DAWN_TEST_UNSUPPORTED_IF(!d3d11Texture);
+    wgpu::SharedTextureMemory memory = backend->ImportD3D11Texture(device, d3d11Texture);
+    wgpu::Texture texture = memory.CreateTexture();
+    EXPECT_EQ(texture.GetWidth(), 8u);
+    EXPECT_EQ(texture.GetHeight(), 16u);
+
+    wgpu::SharedTextureMemoryBeginAccessDescriptor beginDesc = {};
+    beginDesc.initialized = false;
+    auto backendBeginState = backend->ChainInitialBeginState(&beginDesc);
+    memory.BeginAccess(texture, &beginDesc);
+
+    wgpu::CommandBuffer clearCommandBuffer = MakeFourColorsClearCommandBuffer(device, texture);
+    auto [checkCommandBuffer, colorTarget] = MakeCheckBySamplingCommandBuffer(device, texture);
+    wgpu::CommandBuffer commandBuffers[] = {clearCommandBuffer, checkCommandBuffer};
+    device.GetQueue().Submit(2, commandBuffers);
+
+    wgpu::SharedTextureMemoryEndAccessState endState = {};
+    auto backendEndState = backend->ChainEndState(&endState);
+    memory.EndAccess(texture, &endState);
+
+    CheckFourColors(device, wgpu::TextureFormat::RGBA16Unorm, colorTarget);
+
+    // Read the Y210 texels directly when the texture is on Dawn's D3D11 device and has no keyed
+    // mutex. The top-left quadrant is green and the top-right one is blue, both with alpha 0.5.
+    if (!backend->UseSharedHandle() && !backend->UseKeyedMutex()) {
+        ComPtr<ID3D11Device> d3d11Device = backend->MakeD3D11Device(device);
+        auto green = ReadY210Texel(d3d11Device.Get(), d3d11Texture.Get(), 2, 4);
+        EXPECT_EQ(green[0], 0u);
+        EXPECT_EQ(green[1], 0xFFFFu);
+        EXPECT_EQ(green[2], 0u);
+        EXPECT_NEAR(green[3], 0x8000, 0x100);
+        auto blue = ReadY210Texel(d3d11Device.Get(), d3d11Texture.Get(), 6, 4);
+        EXPECT_EQ(blue[0], 0u);
+        EXPECT_EQ(blue[1], 0u);
+        EXPECT_EQ(blue[2], 0xFFFFu);
+        EXPECT_NEAR(blue[3], 0x8000, 0x100);
+    }
+}
+
+// Test that a Y210 texture can't be a resolve target, since D3D11 can't resolve into it.
+TEST_P(SharedTextureMemoryY210Tests, ResolveTargetIsInvalid) {
+    DAWN_TEST_UNSUPPORTED_IF(HasToggleEnabled("skip_validation"));
+
+    auto backend = static_cast<Backend*>(GetParam().mBackend);
+    ComPtr<ID3D11Texture2D> d3d11Texture = backend->CreateY210Texture(device, kY210BindFlags);
+    DAWN_TEST_UNSUPPORTED_IF(!d3d11Texture);
+    wgpu::SharedTextureMemory memory = backend->ImportD3D11Texture(device, d3d11Texture);
+    wgpu::Texture texture = memory.CreateTexture();
+
+    wgpu::TextureDescriptor msaaDesc;
+    msaaDesc.format = wgpu::TextureFormat::RGBA16Unorm;
+    msaaDesc.size = {8, 16};
+    msaaDesc.sampleCount = 4;
+    msaaDesc.usage = wgpu::TextureUsage::RenderAttachment;
+    wgpu::Texture msaaTexture = device.CreateTexture(&msaaDesc);
+
+    utils::ComboRenderPassDescriptor passDesc({msaaTexture.CreateView()});
+    passDesc.cColorAttachments[0].resolveTarget = texture.CreateView();
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&passDesc);
+    pass.End();
+    ASSERT_DEVICE_ERROR_MSG(encoder.Finish(), HasSubstr("is backed by memory"));
+}
+
+// Test that lazily clearing an uninitialized Y210 texture that can only be sampled zeroes all of
+// it. The D3D11 texture is 16 pixels wide, a multiple of 4, so that the half of the texture that
+// a box in the units of the half width texture would miss is covered.
+TEST_P(SharedTextureMemoryY210Tests, UninitializedSampleOnlyTextureIsZero) {
+    ExpectUninitializedSampleOnlyTextureIsZero(16);
+}
+
+// Same as above, with a D3D11 texture 10 pixels wide, for which a box in the units of the half
+// width texture is not even valid for D3D11.
+TEST_P(SharedTextureMemoryY210Tests, UninitializedSampleOnlyTextureIsZeroWithWidth10) {
+    ExpectUninitializedSampleOnlyTextureIsZero(10);
+}
+
+// Tests with TextureFormatsTier1, which enables RGBA16Unorm, but without Unorm16TextureFormats.
+class SharedTextureMemoryY210Tier1Tests : public SharedTextureMemoryTests {
+  protected:
+    std::vector<wgpu::FeatureName> GetRequiredFeatures() override {
+        std::vector<wgpu::FeatureName> features = SharedTextureMemoryTests::GetRequiredFeatures();
+        if (SupportsFeatures({wgpu::FeatureName::SharedTextureMemoryDXGIY210})) {
+            features.push_back(wgpu::FeatureName::SharedTextureMemoryDXGIY210);
+        }
+        return features;
+    }
+
+    void SetUp() override {
+        SharedTextureMemoryTests::SetUp();
+        if (IsSkipped() || HasFatalFailure()) {
+            return;
+        }
+        DAWN_TEST_UNSUPPORTED_IF(
+            !device.HasFeature(wgpu::FeatureName::SharedTextureMemoryDXGIY210) ||
+            !device.HasFeature(wgpu::FeatureName::TextureFormatsTier1));
+        ASSERT_FALSE(device.HasFeature(wgpu::FeatureName::Unorm16TextureFormats));
+    }
+};
+
+// Test that a Y210 texture can be imported when RGBA16Unorm is enabled by TextureFormatsTier1.
+TEST_P(SharedTextureMemoryY210Tier1Tests, Import) {
+    auto backend = static_cast<Backend*>(GetParam().mBackend);
+    ComPtr<ID3D11Texture2D> d3d11Texture = backend->CreateY210Texture(device, kY210BindFlags);
+    DAWN_TEST_UNSUPPORTED_IF(!d3d11Texture);
+    wgpu::SharedTextureMemory memory = backend->ImportD3D11Texture(device, d3d11Texture);
+
+    wgpu::SharedTextureMemoryProperties properties;
+    memory.GetProperties(&properties);
+    EXPECT_EQ(properties.format, wgpu::TextureFormat::RGBA16Unorm);
+}
+
+// Tests without any feature that enables RGBA16Unorm.
+class SharedTextureMemoryY210WithoutRGBA16UnormTests : public SharedTextureMemoryTests {
+  protected:
+    std::vector<wgpu::FeatureName> GetRequiredFeatures() override {
+        // Don't take the optional features of the base class, since TextureFormatsTier1 enables
+        // RGBA16Unorm.
+        auto features = GetParam().mBackend->RequiredFeatures(GetAdapter().Get());
+        if (!SupportsFeatures(features) ||
+            !SupportsFeatures({wgpu::FeatureName::SharedTextureMemoryDXGIY210})) {
+            return {};
+        }
+        features.push_back(wgpu::FeatureName::SharedTextureMemoryDXGIY210);
+        return features;
+    }
+
+    void SetUp() override {
+        SharedTextureMemoryTests::SetUp();
+        if (IsSkipped() || HasFatalFailure()) {
+            return;
+        }
+        DAWN_TEST_UNSUPPORTED_IF(
+            !device.HasFeature(wgpu::FeatureName::SharedTextureMemoryDXGIY210));
+        ASSERT_FALSE(device.HasFeature(wgpu::FeatureName::Unorm16TextureFormats));
+        ASSERT_FALSE(device.HasFeature(wgpu::FeatureName::TextureFormatsTier1));
+    }
+};
+
+// Test that importing a Y210 texture is an error when RGBA16Unorm is not enabled.
+TEST_P(SharedTextureMemoryY210WithoutRGBA16UnormTests, ImportIsError) {
+    auto backend = static_cast<Backend*>(GetParam().mBackend);
+    ComPtr<ID3D11Texture2D> d3d11Texture = backend->CreateY210Texture(device, kY210BindFlags);
+    DAWN_TEST_UNSUPPORTED_IF(!d3d11Texture);
+
+    ASSERT_DEVICE_ERROR_MSG(backend->ImportD3D11Texture(device, std::move(d3d11Texture)),
+                            HasSubstr("Unsupported texture format"));
+}
+
 DAWN_INSTANTIATE_PREFIXED_TEST_P(D3D,
                                  SharedTextureMemoryNoFeatureTests,
                                  {D3D11Backend(), D3D11Backend({"d3d11_disable_fence"}),
@@ -875,8 +1202,34 @@ DAWN_INSTANTIATE_PREFIXED_TEST_P(D3D11,
                                   Backend::GetKeyedMutexInstance<Mode::DXGISharedHandle>()},
                                  {1});
 
+DAWN_INSTANTIATE_PREFIXED_TEST_P(D3D11,
+                                 SharedTextureMemoryY210Tests,
+                                 {D3D11Backend(), D3D11Backend({"d3d11_disable_fence"})},
+                                 {Backend::GetInstance<Mode::D3D11Texture2D>(),
+                                  Backend::GetKeyedMutexInstance<Mode::D3D11Texture2D>(),
+                                  Backend::GetInstance<Mode::DXGISharedHandle>(),
+                                  Backend::GetKeyedMutexInstance<Mode::DXGISharedHandle>()},
+                                 {1});
+
+DAWN_INSTANTIATE_PREFIXED_TEST_P(D3D11,
+                                 SharedTextureMemoryY210Tier1Tests,
+                                 {D3D11Backend()},
+                                 {Backend::GetInstance<Mode::D3D11Texture2D>(),
+                                  Backend::GetInstance<Mode::DXGISharedHandle>()},
+                                 {1});
+
+DAWN_INSTANTIATE_PREFIXED_TEST_P(D3D11,
+                                 SharedTextureMemoryY210WithoutRGBA16UnormTests,
+                                 {D3D11Backend()},
+                                 {Backend::GetInstance<Mode::D3D11Texture2D>(),
+                                  Backend::GetInstance<Mode::DXGISharedHandle>()},
+                                 {1});
+
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(SharedTextureMemoryWithFenceDisabledTests);
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(SharedTextureMemoryY410Tests);
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(SharedTextureMemoryY210Tests);
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(SharedTextureMemoryY210Tier1Tests);
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(SharedTextureMemoryY210WithoutRGBA16UnormTests);
 
 }  // anonymous namespace
 }  // namespace dawn

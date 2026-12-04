@@ -106,6 +106,12 @@ as R, G, B and A. D3D11 can't copy or resolve between Y410 and `DXGI_FORMAT_R10G
 resources, so the memory doesn't support the `CopySrc` and `CopyDst` usages, and textures created
 from it can't be used as resolve targets.
 
+## Y210 on D3D11
+
+`wgpu::FeatureName::SharedTextureMemoryDXGIY210` allows importing `DXGI_FORMAT_Y210` textures through `wgpu::SharedTextureMemoryD3D11Texture2DDescriptor` or `wgpu::SharedTextureMemoryDXGISharedHandleDescriptor` on the D3D11 backend. It also requires `wgpu::TextureFormat::RGBA16Unorm` to be supported, which `wgpu::FeatureName::Unorm16TextureFormats` or `wgpu::FeatureName::TextureFormatsTier1` enables.
+
+Y210 stores two horizontally adjacent pixels in each texel, as Y0, U, Y1 and V in 16 bits each, and can only be accessed through its `DXGI_FORMAT_R16G16B16A16_UNORM` view alias. The memory's format is therefore `wgpu::TextureFormat::RGBA16Unorm`, its width is half the width of the `DXGI_FORMAT_Y210` texture (which must be even), and Y0, U, Y1 and V are read and written as R, G, B and A. D3D11 can't copy or resolve between Y210 and `DXGI_FORMAT_R16G16B16A16_UNORM` resources, so the memory doesn't support the `CopySrc` and `CopyDst` usages, and textures created from it can't be used as resolve targets.
+
 TODO(crbug.com/dawn/1745): additional documentation
 
 Work-in-progress: https://docs.google.com/document/d/1uRGL6vE1mSbpWd2v_KU5--RT5EjTXtruwiC7Ri3ZKz4/edit
