@@ -85,6 +85,11 @@ class DepthStencilLoadOpTests : public DawnTestWithParams<DepthStencilLoadOpTest
         // TODO(crbug.com/473870505): [Capture] support depth/stencil and multi-planar textures.
         DAWN_SUPPRESS_TEST_IF(IsCaptureReplayCheckingEnabled());
 
+        // TODO(crbug.com/363031535): Broken with argument buffers on Intel.
+        DAWN_SUPPRESS_TEST_IF(IsMetal() && IsIntel() &&
+                              HasToggleEnabled("metal_use_argument_buffers") &&
+                              GetParam().mCheck == Check::SampleDepth);
+
         wgpu::TextureDescriptor descriptor;
         descriptor.size = {kRTSize, kRTSize};
         descriptor.format = GetParam().mFormat;

@@ -94,6 +94,15 @@ class TierArchInfoTest_TieredMaxLimits : public TierArchInfoTestBase {
         DawnTestBase::PrintToStringParamName param_printer{""};
         std::string full_param =
             param_printer.SanitizeParamName(param_names_all.str(), this->GetAdapterProperties(), 0);
+        // TODO(crbug.com/363031535): Argument buffers will enable us to raise limits but we won't
+        // do so until it's safely shipped. In the meantime it shouldn't affect limits, so strip it
+        // from the device name. Remove this once we stop testing both modes (in DawnTest).
+        for (std::string_view suffix :
+             {"__e_metal_use_argument_buffers", "__d_metal_use_argument_buffers"}) {
+            if (size_t pos = full_param.find(suffix); pos != std::string::npos) {
+                full_param.erase(pos, suffix.size());
+            }
+        }
         if (alternate != 0) {
             full_param += "_alt";
             full_param += std::to_string(alternate);

@@ -54,6 +54,8 @@ void VideoViewsTestsBase::SetUp() {
     DAWN_TEST_UNSUPPORTED_IF(!IsMultiPlanarFormatsSupported());
     // TODO(crbug.com/342213634): Crashes on ChromeOS volteer devices.
     DAWN_SUPPRESS_TEST_IF(IsChromeOS() && IsVulkan() && IsIntel() && IsBackendValidationEnabled());
+    // TODO(crbug.com/363031535): Broken with argument buffers on Intel.
+    DAWN_SUPPRESS_TEST_IF(IsMetal() && IsIntel() && HasToggleEnabled("metal_use_argument_buffers"));
 }
 
 std::vector<wgpu::FeatureName> VideoViewsTestsBase::GetRequiredFeatures() {

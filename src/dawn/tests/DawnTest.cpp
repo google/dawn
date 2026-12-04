@@ -816,6 +816,14 @@ void DawnTestEnvironment::SelectPreferredAdapterProperties(const native::Instanc
     }
 }
 
+constexpr const char* kArgBufToggle = "metal_use_argument_buffers";
+
+template <typename T>
+bool HasArgBufToggle(const std::vector<T>& toggles) {
+    return std::ranges::any_of(
+        toggles, [](const T& toggle) { return std::string_view(toggle) == kArgBufToggle; });
+}
+
 std::vector<AdapterTestParam> DawnTestEnvironment::GetAvailableAdapterTestParamsForBackends(
     Span<const BackendTestConfig> params) {
     std::vector<AdapterTestParam> testParams;
@@ -824,6 +832,22 @@ std::vector<AdapterTestParam> DawnTestEnvironment::GetAvailableAdapterTestParams
             if (backendTestParams.backendType == adapterProperties.backendType &&
                 adapterProperties.selected) {
                 testParams.push_back(AdapterTestParam(backendTestParams, adapterProperties));
+
+                bool duplicateParamWithInvertedArgBufs =
+                    // If the backend is Metal
+                    backendTestParams.backendType == wgpu::BackendType::Metal &&
+                    // And the command line hasn't explicitly enabled or disabled ArgBufs
+                    !HasArgBufToggle(GetEnabledToggles()) &&
+                    !HasArgBufToggle(GetDisabledToggles()) &&
+                    // And the test itself doesn't explicitly enable or disable ArgBufs
+                    !HasArgBufToggle(backendTestParams.forceEnabledWorkarounds) &&
+                    !HasArgBufToggle(backendTestParams.forceDisabledWorkarounds);
+                if (duplicateParamWithInvertedArgBufs) {
+                    BackendTestConfig alternateConfig = backendTestParams;
+                    // TODO(crbug.com/363031535): Update or remove this when we change the default.
+                    alternateConfig.forceEnabledWorkarounds.push_back(kArgBufToggle);
+                    testParams.push_back(AdapterTestParam(alternateConfig, adapterProperties));
+                }
             }
         }
     }

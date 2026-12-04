@@ -433,7 +433,9 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         // TODO(crbug.com/dawn/342): Investigate emulation -- possibly expensive.
         deviceToggles->Default(Toggle::MetalDisableSamplerCompare, !haveSamplerCompare);
 
-        // TODO(crbug.com/363031535): Enable by default when possible
+        // TODO(crbug.com/363031535): Enable by default when possible.
+        // IMPORTANT: When changing this, update DawnTest: either invert the secondary
+        // AdapterTestParam, or just get rid of it entirely.
         deviceToggles->Default(Toggle::MetalUseArgumentBuffers, false);
 
         bool haveBaseVertexBaseInstance = true;

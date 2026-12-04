@@ -978,6 +978,9 @@ TEST_P(DepthSamplingTest, CompareFunctionsRender) {
     // TODO(crbug.com/473870505): [Capture] support depth/stencil and multi-planar textures.
     DAWN_SUPPRESS_TEST_IF(IsCaptureReplayCheckingEnabled());
 
+    // TODO(crbug.com/363031535): Broken with argument buffers.
+    DAWN_SUPPRESS_TEST_IF(IsMetal() && HasToggleEnabled("metal_use_argument_buffers"));
+
     wgpu::TextureFormat format = GetParam().mTextureFormat;
     wgpu::RenderPipeline pipeline = CreateComparisonRenderPipeline();
 

@@ -1983,6 +1983,9 @@ class DawnLoadResolveTextureTest : public MultisampledRenderingTest {
 
         // Skip all tests if the DawnLoadResolveTexture feature is not supported.
         DAWN_TEST_UNSUPPORTED_IF(!SupportsFeatures({wgpu::FeatureName::DawnLoadResolveTexture}));
+
+        // TODO(crbug.com/363031535): Broken with argument buffers.
+        DAWN_SUPPRESS_TEST_IF(IsMetal() && HasToggleEnabled("metal_use_argument_buffers"));
     }
 
     std::vector<wgpu::FeatureName> GetRequiredFeatures() override {

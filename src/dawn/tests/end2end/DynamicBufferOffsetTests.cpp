@@ -505,6 +505,9 @@ TEST_P(DynamicBufferOffsetTests, InheritDynamicOffsetsRenderPipeline) {
     // TODO(crbug.com/522869941): Produces incorrect result on Pixel 10.
     DAWN_SUPPRESS_TEST_IF(IsAndroid() && IsImgTec() && IsVulkan());
 
+    // TODO(crbug.com/363031535): Broken with argument buffers.
+    DAWN_SUPPRESS_TEST_IF(IsMetal() && HasToggleEnabled("metal_use_argument_buffers"));
+
     // Using default pipeline and setting dynamic offsets
     wgpu::RenderPipeline pipeline = CreateRenderPipeline();
     wgpu::RenderPipeline testPipeline = CreateRenderPipeline(true);

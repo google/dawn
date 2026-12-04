@@ -233,6 +233,9 @@ class SamplerTest : public DawnTest {
 
 // Test drawing a rect with a checkerboard texture with different address modes.
 TEST_P(SamplerTest, AddressMode) {
+    // TODO(crbug.com/363031535): Broken with argument buffers.
+    DAWN_SUPPRESS_TEST_IF(IsMetal() && HasToggleEnabled("metal_use_argument_buffers"));
+
     InitShaders(kBasicFS);
     for (auto u : addressModes) {
         for (auto v : addressModes) {
@@ -245,6 +248,9 @@ TEST_P(SamplerTest, AddressMode) {
 
 // Test that passing texture and sampler objects through user-defined functions works correctly.
 TEST_P(SamplerTest, PassThroughUserFunctionParameters) {
+    // TODO(crbug.com/363031535): Broken with argument buffers.
+    DAWN_SUPPRESS_TEST_IF(IsMetal() && HasToggleEnabled("metal_use_argument_buffers"));
+
     InitShaders(kPassThroughUserFunctionsFS);
     for (auto u : addressModes) {
         for (auto v : addressModes) {

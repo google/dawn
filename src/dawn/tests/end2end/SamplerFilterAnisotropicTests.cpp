@@ -297,6 +297,9 @@ TEST_P(SamplerFilterAnisotropicTest, SlantedPlaneMipmap) {
     // Fails on Xclipse with ANGLE Vulkan.
     DAWN_SUPPRESS_TEST_IF(IsSamsung() && IsOpenGLES() && IsANGLE());
 
+    // TODO(crbug.com/363031535): Broken with argument buffers.
+    DAWN_SUPPRESS_TEST_IF(IsMetal() && HasToggleEnabled("metal_use_argument_buffers"));
+
     const uint16_t maxAnisotropyLists[] = {1, 2, 16, 128};
     for (uint16_t t : maxAnisotropyLists) {
         TestFilterAnisotropic(t);

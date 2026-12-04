@@ -1903,6 +1903,9 @@ TEST_P(DepthStencilCopyTests_RegressionDawn1083, Run) {
     // TODO(crbug.com/519296891): Produces incorrect result on Pixel 10.
     DAWN_SUPPRESS_TEST_IF(IsAndroid() && IsImgTec() && IsVulkan());
 
+    // TODO(crbug.com/363031535): Broken with argument buffers on Intel.
+    DAWN_SUPPRESS_TEST_IF(IsMetal() && IsIntel() && HasToggleEnabled("metal_use_argument_buffers"));
+
     uint32_t mipLevelCount = 3;
     uint32_t arrayLayerCount = 3;
     wgpu::TextureDescriptor texDesc = {};

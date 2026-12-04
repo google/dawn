@@ -316,6 +316,8 @@ TEST_P(NonzeroDepthStencilTextureCreationTests, TextureCreationClears) {
     DAWN_SUPPRESS_TEST_IF(IsCaptureReplayCheckingEnabled());
     // TODO(crbug.com/477645284): Fails on Mac Intel with Metal Shader Validation.
     DAWN_SUPPRESS_TEST_IF(IsMetal() && IsIntel() && IsFullBackendValidationEnabled());
+    // TODO(crbug.com/363031535): Broken with argument buffers on Intel.
+    DAWN_SUPPRESS_TEST_IF(IsMetal() && IsIntel() && HasToggleEnabled("metal_use_argument_buffers"));
 
     DoRun();
 }

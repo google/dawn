@@ -4877,6 +4877,12 @@ TEST_P(CopyToDepthStencilTextureAfterDestroyingBigBufferTests, DoTest) {
     DAWN_SUPPRESS_TEST_IF(GetParam().mTextureFormat == wgpu::TextureFormat::Stencil8 &&
                           IsWindows11() && IsAMD() && IsD3D12() && IsBackendValidationEnabled());
 
+    // TODO(crbug.com/363031535): Crashes in MTLLegacySVReadReportBuffer on Mac Intel with
+    // argument buffers and Metal Shader Validation.
+    DAWN_SUPPRESS_TEST_IF(GetParam().mTextureFormat == wgpu::TextureFormat::Stencil8 && IsMetal() &&
+                          IsIntel() && IsFullBackendValidationEnabled() &&
+                          HasToggleEnabled("metal_use_argument_buffers"));
+
     wgpu::TextureFormat format = GetParam().mTextureFormat;
 
     const uint32_t texelBlockSize = utils::GetTexelBlockSizeInBytes(format);

@@ -2657,6 +2657,9 @@ class TextureZeroInitExpandResolveTest : public TextureZeroInitTest {
 // is not, the readback returns the nonzero "garbage" fill value, indicating
 // Dawn marked the subresource initialized without ever clearing it.
 TEST_P(TextureZeroInitExpandResolveTest, ExpandResolveOnUninitializedResolveTarget) {
+    // TODO(crbug.com/363031535): Broken with argument buffers.
+    DAWN_SUPPRESS_TEST_IF(IsMetal() && HasToggleEnabled("metal_use_argument_buffers"));
+
     constexpr uint32_t kTexSize = 64;
 
     // MSAA color attachment.

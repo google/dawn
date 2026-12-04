@@ -1926,6 +1926,9 @@ TEST_P(BindGroupTests, ReadonlyStorage) {
 // This is a regression test for crbug.com/dawn/319 where creating a bind group with a
 // destroyed resource would crash the backend.
 TEST_P(BindGroupTests, CreateWithDestroyedResource) {
+    // TODO(crbug.com/363031535): Broken with argument buffers.
+    DAWN_SUPPRESS_TEST_IF(IsMetal() && HasToggleEnabled("metal_use_argument_buffers"));
+
     auto doBufferTest = [&](wgpu::BufferBindingType bindingType, wgpu::BufferUsage usage) {
         wgpu::BindGroupLayout bgl =
             utils::MakeBindGroupLayout(device, {{0, wgpu::ShaderStage::Fragment, bindingType}});
