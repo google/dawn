@@ -354,10 +354,14 @@ MaybeError Device::CreateZeroBuffer() {
 
         DAWN_TRY(GetDynamicUploader()->WithUploadReservation(
             kZeroBufferSize, kCopyBufferToBufferOffsetAlignment,
-            [&](UploadReservation reservation) -> MaybeError {
-                reservation.mappedData.FillBytes(std::byte{0u});
-                CopyFromStagingToBufferHelper(commandContext, reservation.buffer.Get(),
-                                              reservation.offsetInBuffer, zeroBufferBase.Get(), 0,
+            [&](UploadReservation& reservation) -> MaybeError {
+                reservation.GetMappedData().FillBytes(std::byte{0u});
+
+                StagingBuffer staging;
+                DAWN_TRY_ASSIGN(staging, reservation.FinishWrite());
+
+                CopyFromStagingToBufferHelper(commandContext, staging.buffer,
+                                              staging.offsetInBuffer, zeroBufferBase.Get(), 0,
                                               kZeroBufferSize);
 
                 zeroBufferBase->SetInitialized(true);

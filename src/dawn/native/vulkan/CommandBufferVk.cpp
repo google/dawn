@@ -1522,20 +1522,22 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* recordingConte
 
                 DAWN_TRY(device->GetDynamicUploader()->WithUploadReservation(
                     data.size(), kCopyBufferToBufferOffsetAlignment,
-                    [&](UploadReservation reservation) -> MaybeError {
-                        reservation.mappedData.CopyFrom(data);
+                    [&](UploadReservation& reservation) -> MaybeError {
+                        reservation.GetMappedData().CopyFrom(data);
+
+                        StagingBuffer staging;
+                        DAWN_TRY_ASSIGN(staging, reservation.FinishWrite());
 
                         dstBuffer->EnsureDataInitializedAsDestination(recordingContext, offset,
                                                                       data.size());
                         dstBuffer->TransitionUsageNow(recordingContext, wgpu::BufferUsage::CopyDst);
 
                         VkBufferCopy copy;
-                        copy.srcOffset = reservation.offsetInBuffer;
+                        copy.srcOffset = staging.offsetInBuffer;
                         copy.dstOffset = offset;
                         copy.size = data.size();
 
-                        device->fn.CmdCopyBuffer(commands,
-                                                 ToBackend(reservation.buffer)->GetHandle(),
+                        device->fn.CmdCopyBuffer(commands, ToBackend(staging.buffer)->GetHandle(),
                                                  dstBuffer->GetHandle(), 1, &copy);
                         return {};
                     }));

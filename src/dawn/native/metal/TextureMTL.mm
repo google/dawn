@@ -689,10 +689,12 @@ MaybeError Texture::ClearTexture(CommandRecordingContext* commandContext,
             uint64_t uploadSize = blockInfo.ToBytes(uploadBlocks);
 
             DAWN_TRY(device->GetDynamicUploader()->WithUploadReservation(
-                uploadSize, blockInfo.byteSize, [&](UploadReservation reservation) -> MaybeError {
-                    std::ranges::fill(reservation.mappedData, std::byte(clearColor));
+                uploadSize, blockInfo.byteSize, [&](UploadReservation& reservation) -> MaybeError {
+                    std::ranges::fill(reservation.GetMappedData(), std::byte(clearColor));
 
-                    id<MTLBuffer> buffer = ToBackend(reservation.buffer)->GetMTLBuffer();
+                    StagingBuffer staging;
+                    DAWN_TRY_ASSIGN(staging, reservation.FinishWrite());
+                    id<MTLBuffer> buffer = ToBackend(staging.buffer)->GetMTLBuffer();
                     for (uint32_t level = range.baseMipLevel;
                          level < range.baseMipLevel + range.levelCount; ++level) {
                         Extent3D virtualSize =
@@ -710,7 +712,7 @@ MaybeError Texture::ClearTexture(CommandRecordingContext* commandContext,
                             MTLBlitOption blitOption = ComputeMTLBlitOption(aspect);
                             [commandContext->EnsureBlit()
                                      copyFromBuffer:buffer
-                                       sourceOffset:reservation.offsetInBuffer
+                                       sourceOffset:staging.offsetInBuffer
                                   sourceBytesPerRow:largestMipBytesPerRow
                                 sourceBytesPerImage:largestMipBytesPerImage
                                          sourceSize:MTLSizeMake(virtualSize.width,

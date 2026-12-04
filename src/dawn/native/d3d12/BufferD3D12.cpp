@@ -836,11 +836,14 @@ MaybeError Buffer::ClearBuffer(CommandRecordingContext* commandContext,
         // includes STORAGE.
         DAWN_TRY(device->GetDynamicUploader()->WithUploadReservation(
             size, kCopyBufferToBufferOffsetAlignment,
-            [&](UploadReservation reservation) -> MaybeError {
-                reservation.mappedData.FillBytes(std::byte(clearValue));
-                device->CopyFromStagingToBufferHelper(commandContext, reservation.buffer.Get(),
-                                                      reservation.offsetInBuffer, this, offset,
-                                                      size);
+            [&](UploadReservation& reservation) -> MaybeError {
+                reservation.GetMappedData().FillBytes(std::byte(clearValue));
+
+                StagingBuffer staging;
+                DAWN_TRY_ASSIGN(staging, reservation.FinishWrite());
+
+                device->CopyFromStagingToBufferHelper(commandContext, staging.buffer,
+                                                      staging.offsetInBuffer, this, offset, size);
                 return {};
             }));
     }

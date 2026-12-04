@@ -889,8 +889,12 @@ MaybeError Texture::ClearTexture(CommandRecordingContext* commandContext,
             uint64_t uploadSize = blockInfo.ToBytes(uploadBlocks);
 
             DAWN_TRY(device->GetDynamicUploader()->WithUploadReservation(
-                uploadSize, blockInfo.byteSize, [&](UploadReservation reservation) -> MaybeError {
-                    reservation.mappedData.FillBytes(std::byte(clearColor));
+                uploadSize, blockInfo.byteSize, [&](UploadReservation& reservation) -> MaybeError {
+                    reservation.GetMappedData().FillBytes(std::byte(clearColor));
+
+                    StagingBuffer staging;
+                    DAWN_TRY_ASSIGN(staging, reservation.FinishWrite());
+                    ID3D12Resource* uploadResource = ToBackend(staging.buffer)->GetD3D12Resource();
 
                     for (uint32_t level = range.baseMipLevel;
                          level < range.baseMipLevel + range.levelCount; ++level) {
@@ -917,9 +921,8 @@ MaybeError Texture::ClearTexture(CommandRecordingContext* commandContext,
                             textureCopy.mipLevel = level;
                             textureCopy.aspect = aspect;
                             RecordBufferTextureCopyWithBufferHandle(
-                                BufferTextureCopyDirection::B2T, commandList,
-                                ToBackend(reservation.buffer)->GetD3D12Resource(),
-                                reservation.offsetInBuffer, blocksPerRow, rowsPerImage, textureCopy,
+                                BufferTextureCopyDirection::B2T, commandList, uploadResource,
+                                staging.offsetInBuffer, blocksPerRow, rowsPerImage, textureCopy,
                                 copySize);
                         }
                     }

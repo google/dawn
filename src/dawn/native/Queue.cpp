@@ -441,14 +441,17 @@ MaybeError QueueBase::WriteTextureUsingStagingBuffer(const TexelCopyTextureInfo&
     }
 
     return GetDevice()->GetDynamicUploader()->WithUploadReservation(
-        packedDataSize, offsetAlignment, [&](UploadReservation reservation) -> MaybeError {
+        packedDataSize, offsetAlignment, [&](UploadReservation& reservation) -> MaybeError {
             CopyTextureData(
-                reservation.mappedData, data.subspan(checked_cast<size_t>(dataLayout.offset)),
+                reservation.GetMappedData(), data.subspan(checked_cast<size_t>(dataLayout.offset)),
                 writeSizePixel.depthOrArrayLayers, dchecked_cast<uint32_t>(rowsPerImage),
                 dataLayout.rowsPerImage, bytesPerRow, alignedBytesPerRow, dataLayout.bytesPerRow);
 
+            StagingBuffer staging;
+            DAWN_TRY_ASSIGN(staging, reservation.FinishWrite());
+
             TexelCopyBufferLayout passDataLayout = dataLayout;
-            passDataLayout.offset = reservation.offsetInBuffer;
+            passDataLayout.offset = staging.offsetInBuffer;
             passDataLayout.bytesPerRow = alignedBytesPerRow;
             passDataLayout.rowsPerImage = dchecked_cast<uint32_t>(rowsPerImage);
 
@@ -458,7 +461,7 @@ MaybeError QueueBase::WriteTextureUsingStagingBuffer(const TexelCopyTextureInfo&
             textureCopy.origin = destination.origin;
             textureCopy.aspect = ConvertAspect(format, destination.aspect);
 
-            return GetDevice()->CopyFromStagingToTexture(reservation.buffer.Get(), passDataLayout,
+            return GetDevice()->CopyFromStagingToTexture(staging.buffer, passDataLayout,
                                                          textureCopy, writeSizePixel);
         });
 }

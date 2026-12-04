@@ -38,7 +38,6 @@
 #include "src/dawn/native/ChainUtils.h"
 #include "src/dawn/native/CommandBuffer.h"
 #include "src/dawn/native/CommandEncoder.h"
-#include "src/dawn/native/CommandValidation.h"
 #include "src/dawn/native/ErrorData.h"
 #include "src/dawn/native/Instance.h"
 #include "src/dawn/native/PhysicalDevice.h"
@@ -399,40 +398,50 @@ MaybeError Device::CopyFromStagingToBuffer(BufferBase* source,
                                            BufferBase* destination,
                                            uint64_t destinationOffset,
                                            uint64_t size) {
-    wgpu->queueWriteBuffer(
-        ToBackend(GetQueue())->GetInnerHandle(), ToBackend(destination)->GetInnerHandle(),
-        sourceOffset,
-        // The staging buffers in the DynamicUploader are assumed in Dawn to be persistently mapped
-        // buffers that always have the mapped pointer accessible. n the WebGPU backend, to use the
-        // buffers in a copyB2B we would need to unmap them but the DynamicUploader doesn't support
-        // that. Instead keep the buffers mapped and use queueWriteBuffer to read directly from the
-        // mapped staging memory.
-        wgpu->bufferGetConstMappedRange(ToBackend(source)->GetInnerHandle(), 0,
-                                        checked_cast<size_t>(source->GetSize())),
-        checked_cast<size_t>(size));
-    return {};
+    Ref<CommandEncoder> encoder;
+    DAWN_TRY_ASSIGN(encoder, CreateCommandEncoder());
+    {
+        auto internalScope = encoder->MakeInternalUsageScope();
+        encoder->InternalCopyBufferToBufferWithAllocatedSize(source, sourceOffset, destination,
+                                                             destinationOffset, size);
+    }
+
+    Ref<CommandBufferBase> commandBuffer;
+    DAWN_TRY_ASSIGN(commandBuffer, encoder->Finish());
+    CommandBufferBase* submitCommandBuffer = commandBuffer.Get();
+    MaybeError err = ToBackend(GetQueue())->SubmitImpl(SpanFromRef(submitCommandBuffer));
+    commandBuffer->Destroy();
+    return err;
 }
 
 MaybeError Device::CopyFromStagingToTextureImpl(BufferBase* source,
                                                 const TexelCopyBufferLayout& src,
                                                 const TextureCopy& dst,
                                                 const Extent3D& copySizePixels) {
-    const TypedTexelBlockInfo& blockInfo = GetBlockInfo(dst);
-    const uint64_t requiredBytes = ComputeRequiredBytesInCopy(
-        blockInfo, blockInfo.ToBlock(copySizePixels), blockInfo.BytesToBlocks(src.bytesPerRow),
-        BlockCount{src.rowsPerImage});
+    Ref<CommandEncoder> encoder;
+    DAWN_TRY_ASSIGN(encoder, CreateCommandEncoder());
 
-    TexelCopyTextureInfo destination = {};
-    destination.texture = dst.texture.Get();
-    destination.mipLevel = dst.mipLevel;
-    destination.origin = dst.origin.ToOrigin3D();
-    destination.aspect = FromAPI(ToWGPU(dst.aspect));
+    TexelCopyBufferInfo copySrc = {};
+    copySrc.buffer = source;
+    copySrc.layout = src;
 
-    TexelCopyBufferLayout trimmedSrc = src;
-    trimmedSrc.offset = 0;
-    Span<const std::byte> data = source->GetMappedRange().subspan(
-        checked_cast<size_t>(src.offset), checked_cast<size_t>(requiredBytes));
-    return ToBackend(GetQueue())->WriteTextureImpl(destination, data, trimmedSrc, copySizePixels);
+    TexelCopyTextureInfo copyDst = {};
+    copyDst.texture = dst.texture.Get();
+    copyDst.mipLevel = dst.mipLevel;
+    copyDst.origin = dst.origin.ToOrigin3D();
+    copyDst.aspect = FromAPI(ToWGPU(dst.aspect));
+
+    {
+        auto internalScope = encoder->MakeInternalUsageScope();
+        encoder->APICopyBufferToTexture(&copySrc, &copyDst, &copySizePixels);
+    }
+
+    Ref<CommandBufferBase> commandBuffer;
+    DAWN_TRY_ASSIGN(commandBuffer, encoder->Finish());
+    CommandBufferBase* submitCommandBuffer = commandBuffer.Get();
+    MaybeError err = ToBackend(GetQueue())->SubmitImpl(SpanFromRef(submitCommandBuffer));
+    commandBuffer->Destroy();
+    return err;
 }
 
 MaybeError Device::TickImpl() {

@@ -1342,8 +1342,11 @@ MaybeError Texture::ClearTexture(CommandRecordingContext* recordingContext,
         uint64_t uploadSize = blockInfo.ToBytes(uploadBlocks);
 
         DAWN_TRY(device->GetDynamicUploader()->WithUploadReservation(
-            uploadSize, blockInfo.byteSize, [&](UploadReservation reservation) -> MaybeError {
-                reservation.mappedData.FillBytes(std::byte(uClearColor));
+            uploadSize, blockInfo.byteSize, [&](UploadReservation& reservation) -> MaybeError {
+                reservation.GetMappedData().FillBytes(std::byte(uClearColor));
+
+                StagingBuffer staging;
+                DAWN_TRY_ASSIGN(staging, reservation.FinishWrite());
 
                 std::vector<VkBufferImageCopy> regions;
                 for (uint32_t level = range.baseMipLevel;
@@ -1361,7 +1364,7 @@ MaybeError Texture::ClearTexture(CommandRecordingContext* recordingContext,
                         }
 
                         BufferCopy bufferCopy;
-                        bufferCopy.offset = reservation.offsetInBuffer;
+                        bufferCopy.offset = staging.offsetInBuffer;
                         bufferCopy.blocksPerRow = blocksPerRow;
                         bufferCopy.rowsPerImage = copySize.height;
 
@@ -1377,7 +1380,7 @@ MaybeError Texture::ClearTexture(CommandRecordingContext* recordingContext,
                 }
 
                 device->fn.CmdCopyBufferToImage(
-                    recordingContext->commandBuffer, ToBackend(reservation.buffer)->GetHandle(),
+                    recordingContext->commandBuffer, ToBackend(staging.buffer)->GetHandle(),
                     GetHandle(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                     checked_cast<uint32_t>(regions.size()), regions.data());
                 return {};

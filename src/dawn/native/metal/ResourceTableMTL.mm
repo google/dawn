@@ -128,20 +128,23 @@ MaybeError ResourceTable::UpdateMetadataBuffer(CommandRecordingContext* recordin
 
         return GetDevice()->GetDynamicUploader()->WithUploadReservation(
             sizeof(uint32_t) * updates.size(), kCopyBufferToBufferOffsetAlignment,
-            [&](UploadReservation reservation) -> MaybeError {
-                Span<uint32_t> stagedData = ReinterpretSpan<uint32_t>(reservation.mappedData);
-                id<MTLBuffer> uploadBuffer = ToBackend(reservation.buffer)->GetMTLBuffer();
+            [&](UploadReservation& reservation) -> MaybeError {
+                Span<uint32_t> stagedData = ReinterpretSpan<uint32_t>(reservation.GetMappedData());
+                for (auto [i, update] : Enumerate(updates)) {
+                    DAWN_ASSERT((update.data & 0xFFFF0000) ==
+                                0);  // Only low 16 bits used for type id
+                    stagedData[i] = update.data;
+                }
+
+                StagingBuffer staging;
+                DAWN_TRY_ASSIGN(staging, reservation.FinishWrite());
+                id<MTLBuffer> uploadBuffer = ToBackend(staging.buffer)->GetMTLBuffer();
                 id<MTLBuffer> dstBuffer = metadataBuffer->GetMTLBuffer();
                 id<MTLBlitCommandEncoder> blit = recordingContext->EnsureBlit();
 
                 for (auto [i, update] : Enumerate(updates)) {
-                    DAWN_ASSERT((update.data & 0xFFFF0000) ==
-                                0);  // Only low 16 bits used for type id
-
-                    stagedData[i] = update.data;
-
                     [blit copyFromBuffer:uploadBuffer
-                             sourceOffset:reservation.offsetInBuffer + i * sizeof(uint32_t)
+                             sourceOffset:staging.offsetInBuffer + i * sizeof(uint32_t)
                                  toBuffer:dstBuffer
                         destinationOffset:update.offset
                                      size:sizeof(uint32_t)];

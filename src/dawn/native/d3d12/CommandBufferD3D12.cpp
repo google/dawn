@@ -1459,17 +1459,20 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* commandContext
 
                 DAWN_TRY(device->GetDynamicUploader()->WithUploadReservation(
                     data.size(), kCopyBufferToBufferOffsetAlignment,
-                    [&](UploadReservation reservation) -> MaybeError {
-                        reservation.mappedData.CopyFrom(data);
+                    [&](UploadReservation& reservation) -> MaybeError {
+                        reservation.GetMappedData().CopyFrom(data);
+
+                        StagingBuffer staging;
+                        DAWN_TRY_ASSIGN(staging, reservation.FinishWrite());
+
                         DAWN_TRY_ASSIGN(std::ignore, dstBuffer->EnsureDataInitializedAsDestination(
                                                          commandContext, offset, data.size()));
 
                         dstBuffer->TrackUsageAndTransitionNow(commandContext,
                                                               wgpu::BufferUsage::CopyDst);
-                        commandList->CopyBufferRegion(
-                            dstBuffer->GetD3D12Resource(), offset,
-                            ToBackend(reservation.buffer.Get())->GetD3D12Resource(),
-                            reservation.offsetInBuffer, data.size());
+                        commandList->CopyBufferRegion(dstBuffer->GetD3D12Resource(), offset,
+                                                      ToBackend(staging.buffer)->GetD3D12Resource(),
+                                                      staging.offsetInBuffer, data.size());
                         return {};
                     }));
                 break;

@@ -507,9 +507,6 @@ MaybeError Device::CopyFromStagingToTextureImpl(BufferBase* source,
                                                 const TexelCopyBufferLayout& src,
                                                 const TextureCopy& dst,
                                                 const Extent3D& copySizePixels) {
-    // TODO(crbug.com/586941722): Make Unmap/UseInternal happen automatically.
-    DAWN_TRY(source->Unmap());
-    auto scopedUseBuffer = source->UseInternal();
     ToBackend(source)->TrackUsage();
 
     Texture* texture = ToBackend(dst.texture.Get());

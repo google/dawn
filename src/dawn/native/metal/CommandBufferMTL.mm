@@ -1692,17 +1692,20 @@ MaybeError CommandBuffer::RecordWriteBuffer(CommandRecordingContext* commandCont
 
     DAWN_TRY(device->GetDynamicUploader()->WithUploadReservation(
         data.size(), kCopyBufferToBufferOffsetAlignment,
-        [&](UploadReservation reservation) -> MaybeError {
-            reservation.mappedData.CopyFrom(data);
+        [&](UploadReservation& reservation) -> MaybeError {
+            reservation.GetMappedData().CopyFrom(data);
+
+            StagingBuffer staging;
+            DAWN_TRY_ASSIGN(staging, reservation.FinishWrite());
+
             dstBuffer->EnsureDataInitializedAsDestination(commandContext, offset, data.size());
 
             dstBuffer->TrackUsage();
-            [commandContext->EnsureBlit()
-                   copyFromBuffer:ToBackend(reservation.buffer)->GetMTLBuffer()
-                     sourceOffset:reservation.offsetInBuffer
-                         toBuffer:dstBuffer->GetMTLBuffer()
-                destinationOffset:offset
-                             size:data.size()];
+            [commandContext->EnsureBlit() copyFromBuffer:ToBackend(staging.buffer)->GetMTLBuffer()
+                                            sourceOffset:staging.offsetInBuffer
+                                                toBuffer:dstBuffer->GetMTLBuffer()
+                                       destinationOffset:offset
+                                                    size:data.size()];
             return {};
         }));
     return {};
