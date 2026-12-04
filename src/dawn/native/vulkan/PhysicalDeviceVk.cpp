@@ -62,7 +62,18 @@ namespace dawn::native::vulkan {
 
 namespace {
 
-gpu_info::DriverVersion DecodeVulkanDriverVersion(uint32_t vendorID, uint32_t versionRaw) {
+gpu_info::DriverVersion DecodeVulkanDriverVersion(const VulkanDeviceInfo& deviceInfo) {
+    const uint32_t vendorID = deviceInfo.properties.vendorID;
+    const uint32_t versionRaw = deviceInfo.properties.driverVersion;
+
+    // Check Mesa first. It can cover many GPUs including the exceptional
+    // cases below.
+    if (deviceInfo.IsMesaDriver()) {
+        return {static_cast<uint16_t>(versionRaw >> 22),
+                static_cast<uint16_t>((versionRaw >> 12) & 0x3FF),
+                static_cast<uint16_t>(versionRaw & 0xFFF)};
+    }
+
     gpu_info::DriverVersion driverVersion;
     switch (vendorID) {
         case gpu_info::kVendorID_Nvidia:
@@ -183,14 +194,13 @@ bool PhysicalDevice::IsTextureCompressionASTCSliced3DSupported(VkFormat format) 
 MaybeError PhysicalDevice::InitializeImpl() {
     DAWN_TRY_ASSIGN(mDeviceInfo, GatherDeviceInfo(*this));
 
-    mDriverVersion = DecodeVulkanDriverVersion(mDeviceInfo.properties.vendorID,
-                                               mDeviceInfo.properties.driverVersion);
+    mDriverVersion = DecodeVulkanDriverVersion(mDeviceInfo);
     const std::string driverVersionStr = mDriverVersion.ToString();
 
     // Disable Vulkan adapter on Windows Intel driver < 30.0.101.2111 due to flaky
     // issues.
     const gpu_info::IntelWindowsDriverVersion kDriverVersion({30, 0, 101, 2111});
-    if (IsWindows() && gpu_info::IsIntel(mDeviceInfo.properties.vendorID) &&
+    if (IsWindows() && !IsMesaDriver() && gpu_info::IsIntel(mDeviceInfo.properties.vendorID) &&
         gpu_info::IntelWindowsDriverVersion(mDriverVersion) < kDriverVersion) {
         return DAWN_UNRECOVERABLE_ERROR(
             "Disable Intel Vulkan adapter on Windows driver version %s. See "
@@ -1552,6 +1562,12 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
     } else {
         deviceToggles->Default(Toggle::VulkanUseRasterizationOrderAttachmentAccess, true);
     }
+
+    // Work around a Mesa SPIR-V to NIR bug where it incorrectly lowers some
+    // matrix multiply operations.  TODO(crbug.com/591905810)
+    if (IsMesaDriver() && GetDriverVersion() < gpu_info::DriverVersion({27, 0, 0})) {
+        deviceToggles->Default(Toggle::VulkanDisguiseTransposeMatrixMultiply, true);
+    }
 }
 
 ResultOrError<Ref<DeviceBase>> PhysicalDevice::CreateDeviceImpl(
@@ -1673,6 +1689,10 @@ bool PhysicalDevice::IsPixel10() const {
 
 bool PhysicalDevice::IsNvidia() const {
     return gpu_info::IsNvidia(GetVendorId());
+}
+
+bool PhysicalDevice::IsMesaDriver() const {
+    return mDeviceInfo.IsMesaDriver();
 }
 
 bool PhysicalDevice::IsIntelMesa() const {

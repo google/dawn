@@ -176,6 +176,7 @@ struct Options {
     bool use_float_controls_32bit = false;
     bool use_float_controls_16bit = false;
     bool polyfill_nested_aggregate_construct = false;
+    bool disguise_transpose_matrix_multiply = false;
     tint::spirv::writer::SpvVersion spirv_version = tint::spirv::writer::SpvVersion::kSpv13;
 
     std::unordered_set<tint::BindingPoint> ycbcr_bindings;
@@ -534,6 +535,13 @@ subgroup uniformity violations that may be produced)",
         Default{false});
     TINT_DEFER(opts->polyfill_nested_aggregate_construct =
                    *polyfill_nested_aggregate_construct.value);
+
+    auto& disguise_transpose_matrix_multiply = options.Add<BoolOption>(
+        "disguise-transpose-matrix-multiply",
+        "Disguise non-square matrix multiplications with a transposed matrix operand (SPIR-V only)",
+        Default{false});
+    TINT_DEFER(opts->disguise_transpose_matrix_multiply =
+                   *disguise_transpose_matrix_multiply.value);
 
     tint::Vector<EnumName<tint::spirv::writer::SpvVersion>, 2> version_enum_names{
         EnumName(tint::spirv::writer::SpvVersion::kSpv13, "1.3"),
@@ -1164,6 +1172,8 @@ std::string Disassemble(const std::vector<uint32_t>& data) {
     gen_options.workarounds.polyfill_nested_aggregate_construct =
         options.polyfill_nested_aggregate_construct;
     gen_options.workarounds.polyfill_pow = options.polyfill_pow;
+    gen_options.workarounds.disguise_transpose_matrix_multiply =
+        options.disguise_transpose_matrix_multiply;
 
     auto entry_point = inspector.GetEntryPoint(options.ep_name);
 

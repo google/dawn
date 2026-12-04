@@ -28,6 +28,7 @@
 #ifndef SRC_DAWN_NATIVE_VULKAN_VULKANINFO_H_
 #define SRC_DAWN_NATIVE_VULKAN_VULKANINFO_H_
 
+#include <cstdint>
 #include <vector>
 
 #include "src/dawn/common/ityp_array.h"
@@ -119,6 +120,10 @@ struct VulkanDeviceInfo : VulkanDeviceKnobs {
 
     std::vector<VkLayerProperties> layers;
     // TODO(cwallez@chromium.org): layer instance extensions
+
+    // Checks using VkDriverId (or Mesa's software vendor ID when driver properties are
+    // unavailable) whether this device uses a Mesa driver.
+    bool IsMesaDriver() const;
 };
 
 struct VulkanSurfaceInfo {

@@ -306,6 +306,95 @@ TEST_F(SpirvWriterTest, Binary_MatrixTimesMatrix_F32) {
     EXPECT_INST("%result = OpMatrixTimesMatrix %mat3v3float %mat1 %mat2");
 }
 
+TEST_F(SpirvWriterTest, Binary_MatrixTimesMatrix_DisguiseTransposeMatrixMultiply_SquareUnchanged) {
+    auto* mat1 = b.FunctionParam("mat1", ty.mat3x3<f32>());
+    auto* mat2 = b.FunctionParam("mat2", ty.mat3x3<f32>());
+    auto* func = b.Function("foo", ty.void_());
+    func->SetParams({mat1, mat2});
+    b.Append(func->Block(), [&] {
+        auto* result = b.Multiply(mat1, mat2);
+        b.Return(func);
+        mod.SetName(result, "result");
+    });
+
+    auto* eb = b.ComputeFunction("main");
+    b.Append(eb->Block(), [&] {
+        b.Call(func, b.Zero(ty.mat3x3<f32>()), b.Zero(ty.mat3x3<f32>()));
+        b.Return(eb);
+    });
+
+    Options options;
+    options.workarounds.disguise_transpose_matrix_multiply = true;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure() << output_;
+    EXPECT_INST("%result = OpMatrixTimesMatrix %mat3v3float %mat1 %mat2");
+}
+
+TEST_F(SpirvWriterTest, Binary_MatrixTimesMatrix_DisguiseTransposeMatrixMultiply_F32) {
+    auto* mat1 = b.FunctionParam("mat1", ty.mat4x3<f32>());
+    auto* mat2 = b.FunctionParam("mat2", ty.mat3x4<f32>());
+    auto* func = b.Function("foo", ty.void_());
+    func->SetParams({mat1, mat2});
+    b.Append(func->Block(), [&] {
+        auto* result = b.Multiply(mat1, mat2);
+        b.Return(func);
+        mod.SetName(result, "result");
+    });
+
+    auto* eb = b.ComputeFunction("main");
+    b.Append(eb->Block(), [&] {
+        b.Call(func, b.Zero(ty.mat4x3<f32>()), b.Zero(ty.mat3x4<f32>()));
+        b.Return(eb);
+    });
+
+    Options options;
+    options.workarounds.disguise_transpose_matrix_multiply = true;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure() << output_;
+    EXPECT_INST(R"(
+         %12 = OpCompositeExtract %v3float %mat1 0
+         %13 = OpCompositeExtract %v3float %mat1 1
+         %14 = OpCompositeExtract %v3float %mat1 2
+         %15 = OpCompositeExtract %v3float %mat1 3
+         %16 = OpCompositeConstruct %mat4v3float %12 %13 %14 %15
+     %result = OpMatrixTimesMatrix %mat3v3float %16 %mat2
+)");
+}
+
+TEST_F(SpirvWriterTest, Binary_TransposeMatrixTimesMatrix_DisguiseTransposeMatrixMultiply_F16) {
+    auto* mat1 = b.FunctionParam("mat1", ty.mat3x4<f16>());
+    auto* mat2 = b.FunctionParam("mat2", ty.mat3x4<f16>());
+    auto* func = b.Function("foo", ty.void_());
+    func->SetParams({mat1, mat2});
+    b.Append(func->Block(), [&] {
+        auto* transposed = b.Call(ty.mat4x3<f16>(), core::BuiltinFn::kTranspose, mat1);
+        mod.SetName(transposed, "transposed");
+        auto* result = b.Multiply(transposed, mat2);
+        mod.SetName(result, "result");
+        b.Return(func);
+    });
+
+    auto* eb = b.ComputeFunction("main");
+    b.Append(eb->Block(), [&] {
+        b.Call(func, b.Zero(ty.mat3x4<f16>()), b.Zero(ty.mat3x4<f16>()));
+        b.Return(eb);
+    });
+
+    Options options;
+    options.workarounds.disguise_transpose_matrix_multiply = true;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure() << output_;
+    EXPECT_INST(R"(
+ %transposed = OpTranspose %mat4v3half %mat1
+         %13 = OpCompositeExtract %v3half %transposed 0
+         %14 = OpCompositeExtract %v3half %transposed 1
+         %15 = OpCompositeExtract %v3half %transposed 2
+         %16 = OpCompositeExtract %v3half %transposed 3
+         %17 = OpCompositeConstruct %mat4v3half %13 %14 %15 %16
+     %result = OpMatrixTimesMatrix %mat3v3half %17 %mat2
+)");
+}
+
 using Comparison = SpirvWriterTestWithParam<BinaryTestCase>;
 TEST_P(Comparison, Scalar) {
     auto params = GetParam();

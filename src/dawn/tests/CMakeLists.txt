@@ -194,6 +194,7 @@ set(end2end_sources
     "end2end/ShaderBuiltinPartialConstArgsErrorTests.cpp"
     "end2end/ShaderF16Tests.cpp"
     "end2end/ShaderIOPolyfillTests.cpp"
+    "end2end/ShaderMatrixLowering.cpp"
     "end2end/ShaderModuleCachingTests.cpp"
     "end2end/ShaderPoisonTests.cpp"
     "end2end/ShaderPrintTests.cpp"
@@ -759,6 +760,7 @@ if (DAWN_ENABLE_VULKAN)
     list(APPEND unittest_sources
         "unittests/validation/YCbCrValidationTests.cpp"
         "unittests/vulkan/MemoryTypeSelectorTests.cpp"
+        "unittests/vulkan/VulkanInfoTests.cpp"
     )
     list(APPEND unittest_conditional_private_depends Vulkan::Headers)
 

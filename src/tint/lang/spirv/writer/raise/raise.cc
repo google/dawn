@@ -58,6 +58,7 @@
 #include "src/tint/lang/spirv/writer/common/option_helpers.h"
 #include "src/tint/lang/spirv/writer/raise/builtin_polyfill.h"
 #include "src/tint/lang/spirv/writer/raise/case_switch_to_if_else.h"
+#include "src/tint/lang/spirv/writer/raise/disguise_transpose_matrix_multiply.h"
 #include "src/tint/lang/spirv/writer/raise/expand_implicit_splats.h"
 #include "src/tint/lang/spirv/writer/raise/fork_explicit_layout_types.h"
 #include "src/tint/lang/spirv/writer/raise/guard_control_flow_conditions.h"
@@ -280,6 +281,10 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
         .polyfill_float_abs = options.workarounds.polyfill_float_abs};
 
     TINT_CHECK_RESULT(raise::UnaryPolyfill(module, unary_polyfill_cfg));
+
+    if (options.workarounds.disguise_transpose_matrix_multiply) {
+        TINT_CHECK_RESULT(raise::DisguiseTransposeMatrixMultiply(module));
+    }
 
     // kAllowAnyInputAttachmentIndexType required after ExpandImplicitSplats
     TINT_CHECK_RESULT(raise::HandleMatrixArithmetic(module));

@@ -49,6 +49,8 @@ if (tint_build_spv_writer) {
       "builtin_polyfill.h",
       "case_switch_to_if_else.cc",
       "case_switch_to_if_else.h",
+      "disguise_transpose_matrix_multiply.cc",
+      "disguise_transpose_matrix_multiply.h",
       "expand_implicit_splats.cc",
       "expand_implicit_splats.h",
       "fork_explicit_layout_types.cc",
@@ -116,6 +118,7 @@ if (tint_build_unittests) {
       sources = [
         "builtin_polyfill_test.cc",
         "case_switch_to_if_else_test.cc",
+        "disguise_transpose_matrix_multiply_test.cc",
         "expand_implicit_splats_test.cc",
         "fork_explicit_layout_types_test.cc",
         "guard_control_flow_conditions_test.cc",

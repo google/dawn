@@ -379,6 +379,8 @@ ResultOrUnknownError<ShaderModule::ModuleAndSpirv> ShaderModule::GetHandleAndSpi
     req.tintOptions.workarounds.polyfill_nested_aggregate_construct =
         GetDevice()->IsToggleEnabled(Toggle::VulkanPolyfillNestedAggregateConstruct);
     req.tintOptions.workarounds.polyfill_pow = GetDevice()->IsToggleEnabled(Toggle::PolyfillPow);
+    req.tintOptions.workarounds.disguise_transpose_matrix_multiply =
+        GetDevice()->IsToggleEnabled(Toggle::VulkanDisguiseTransposeMatrixMultiply);
 
     req.tintOptions.workarounds.pass_matrix_by_pointer =
         GetDevice()->IsToggleEnabled(Toggle::VulkanPassMatrixByPointer);

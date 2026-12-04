@@ -29,9 +29,11 @@
 
 #include <cstring>
 #include <string>
+#include <tuple>
 #include <utility>
 
 #include "absl/container/flat_hash_map.h"
+#include "src/dawn/common/GPUInfo.h"
 #include "src/dawn/native/vulkan/BackendVk.h"
 #include "src/dawn/native/vulkan/PhysicalDeviceVk.h"
 #include "src/dawn/native/vulkan/UtilsVulkan.h"
@@ -76,6 +78,59 @@ bool VulkanGlobalKnobs::HasExt(InstanceExt ext) const {
 
 bool VulkanDeviceKnobs::HasExt(DeviceExt ext) const {
     return extensions[ext];
+}
+
+bool VulkanDeviceInfo::IsMesaDriver() const {
+    if (HasExt(DeviceExt::DriverProperties)) {
+        switch (driverProperties.driverID) {
+            case VK_DRIVER_ID_MESA_RADV:
+            case VK_DRIVER_ID_INTEL_OPEN_SOURCE_MESA:
+            case VK_DRIVER_ID_MESA_LLVMPIPE:
+            case VK_DRIVER_ID_MESA_TURNIP:
+            case VK_DRIVER_ID_MESA_V3DV:
+            case VK_DRIVER_ID_MESA_PANVK:
+            case VK_DRIVER_ID_MESA_VENUS:
+            case VK_DRIVER_ID_MESA_DOZEN:
+            case VK_DRIVER_ID_MESA_NVK:
+            case VK_DRIVER_ID_IMAGINATION_OPEN_SOURCE_MESA:
+            case VK_DRIVER_ID_MESA_HONEYKRISP:
+            case VK_DRIVER_ID_MESA_KOSMICKRISP:
+            case VK_DRIVER_ID_MESA_GFXSTREAM:
+                return true;
+
+            // Exhaustively cover all other driver IDs.
+            // This may need to be updated when vulkan/vulkan_core.h
+            // is updated.
+            // MAX_ENUM is not a driver, but must be covered.
+            case VK_DRIVER_ID_MAX_ENUM:
+            case VK_DRIVER_ID_AMD_PROPRIETARY:
+            case VK_DRIVER_ID_AMD_OPEN_SOURCE:
+            case VK_DRIVER_ID_NVIDIA_PROPRIETARY:
+            case VK_DRIVER_ID_INTEL_PROPRIETARY_WINDOWS:
+            case VK_DRIVER_ID_IMAGINATION_PROPRIETARY:
+            case VK_DRIVER_ID_QUALCOMM_PROPRIETARY:
+            case VK_DRIVER_ID_ARM_PROPRIETARY:
+            case VK_DRIVER_ID_GOOGLE_SWIFTSHADER:
+            case VK_DRIVER_ID_GGP_PROPRIETARY:
+            case VK_DRIVER_ID_BROADCOM_PROPRIETARY:
+            case VK_DRIVER_ID_MOLTENVK:
+            case VK_DRIVER_ID_COREAVI_PROPRIETARY:
+            case VK_DRIVER_ID_JUICE_PROPRIETARY:
+            case VK_DRIVER_ID_VERISILICON_PROPRIETARY:
+            case VK_DRIVER_ID_SAMSUNG_PROPRIETARY:
+            case VK_DRIVER_ID_VULKAN_SC_EMULATION_ON_VULKAN:
+            case VK_DRIVER_ID_APE_SOFT:
+            case VK_DRIVER_ID_RESERVED_31:
+            case VK_DRIVER_ID_APEX:
+            case VK_DRIVER_ID_NIKKI:
+            case VK_DRIVER_ID_MOMOTEN:
+            case VK_DRIVER_ID_AURORA_BOREALIS:
+                return false;
+        }
+    }
+    // gpu_info::IsMesa returns true for Mesa software
+    // implementation, i.e. lavapipe.
+    return gpu_info::IsMesa(properties.vendorID);
 }
 
 ResultOrError<VulkanGlobalInfo> GatherGlobalInfo(const VulkanFunctions& vkFunctions) {

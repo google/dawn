@@ -975,6 +975,11 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
       "Allows the GL backend to defer GL commands until Queue::Submit is called. This includes "
       "backend resource creations which will also be deferred.",
       "https://crbug.com/dawn/451928481", ToggleStage::Device}},
+    {Toggle::VulkanDisguiseTransposeMatrixMultiply,
+     {"vulkan_disguise_transpose_matrix_multiply",
+      "Disguise matrix multiplications with a transposed matrix operand to work around a "
+      "shader compiler bug in Mesa Vulkan drivers.",
+      "https://crbug.com/591811902", ToggleStage::Device}},
     {Toggle::DisableTransientAttachment,
      {"disable_transient_attachment", "Disable TextureUsage TransientAttachment usage.",
       "https://crbug.com/dawn/462620664", ToggleStage::Device}},
