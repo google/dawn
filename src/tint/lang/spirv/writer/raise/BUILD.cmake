@@ -49,6 +49,8 @@ tint_add_target(tint_lang_spirv_writer_raise lib
   lang/spirv/writer/raise/expand_implicit_splats.h
   lang/spirv/writer/raise/fork_explicit_layout_types.cc
   lang/spirv/writer/raise/fork_explicit_layout_types.h
+  lang/spirv/writer/raise/guard_control_flow_conditions.cc
+  lang/spirv/writer/raise/guard_control_flow_conditions.h
   lang/spirv/writer/raise/handle_matrix_arithmetic.cc
   lang/spirv/writer/raise/handle_matrix_arithmetic.h
   lang/spirv/writer/raise/keep_binding_array_as_pointer.cc
@@ -119,6 +121,7 @@ tint_add_target(tint_lang_spirv_writer_raise_test test
   lang/spirv/writer/raise/case_switch_to_if_else_test.cc
   lang/spirv/writer/raise/expand_implicit_splats_test.cc
   lang/spirv/writer/raise/fork_explicit_layout_types_test.cc
+  lang/spirv/writer/raise/guard_control_flow_conditions_test.cc
   lang/spirv/writer/raise/handle_matrix_arithmetic_test.cc
   lang/spirv/writer/raise/keep_binding_array_as_pointer_test.cc
   lang/spirv/writer/raise/merge_return_test.cc

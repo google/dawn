@@ -1103,6 +1103,11 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
       "host-shareable address spaces to work around a matrix layout bug in Imagination/PowerVR "
       "drivers.",
       "https://crbug.com/591192563", ToggleStage::Device}},
+    {Toggle::VulkanGuardControlFlowConditions,
+     {"vulkan_guard_control_flow_conditions",
+      "Guard dynamic control-flow conditions (If, BreakIf, Switch) with a non-constant zero "
+      "immediate to work around a Mali CodeGenPrepare bug.",
+      "https://crbug.com/589368929", ToggleStage::Device}},
 
     // Comment to separate the }} so it is clearer what to copy-paste to add a toggle.
 }};

@@ -25,6 +25,7 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+#include <algorithm>
 #include <mutex>
 #include <span>
 #include <string>
@@ -34,9 +35,12 @@
 #include "src/tint/cmd/fuzz/common/ir_fuzzer.h"
 #include "src/tint/lang/core/ir/disassembler.h"
 #include "src/tint/lang/core/ir/referenced_module_vars.h"
+#include "src/tint/lang/core/ir/var.h"
+#include "src/tint/lang/core/type/pointer.h"
 #include "src/tint/lang/spirv/validate/validate.h"
 #include "src/tint/lang/spirv/writer/printer/printer.h"
 #include "src/tint/lang/spirv/writer/writer.h"
+#include "src/tint/utils/math/math.h"
 
 #if TINT_BUILD_FUZZER_VULKAN_SUPPORT
 #include <vulkan/vulkan.h>
@@ -97,6 +101,7 @@ struct FuzzedOptions {
     bool polyfill_nested_aggregate_construct;
     bool polyfill_pow;
     bool fork_explicit_layout_matrix_structs;
+    bool guard_control_flow_conditions;
 
     /// Reflect the fields of this class so that it can be used by tint::ForeachField()
     TINT_REFLECT(FuzzedOptions,
@@ -143,7 +148,8 @@ struct FuzzedOptions {
                  guard_sample_rate_fragment_shaders,
                  polyfill_nested_aggregate_construct,
                  polyfill_pow,
-                 fork_explicit_layout_matrix_structs);
+                 fork_explicit_layout_matrix_structs,
+                 guard_control_flow_conditions);
     TINT_REFLECT_HASH_CODE(FuzzedOptions);
 };
 
@@ -428,7 +434,33 @@ Result<SuccessType> IRFuzzer(core::ir::Module& module,
     options.workarounds.polyfill_pow = fuzzed_options.polyfill_pow;
     options.workarounds.fork_explicit_layout_matrix_structs =
         fuzzed_options.fork_explicit_layout_matrix_structs;
+    options.workarounds.guard_control_flow_conditions =
+        fuzzed_options.guard_control_flow_conditions;
     options.multisampled_framebuffer_fetch = fuzzed_options.multisampled_framebuffer_fetch;
+
+    // Find the next available immediate offset for the non-constant zero value if needed.
+    if (fuzzed_options.guard_control_flow_conditions) {
+        uint64_t offset = 0;
+        for (auto* inst : *module.root_block) {
+            if (auto* var = inst->As<core::ir::Var>()) {
+                auto* ptr = var->Result()->Type()->As<core::type::Pointer>();
+                if (ptr && ptr->AddressSpace() == core::AddressSpace::kImmediate) {
+                    offset = std::max<uint64_t>(
+                        offset, tint::RoundUp<uint64_t>(4u, uint64_t{ptr->StoreType()->Size()}));
+                }
+            }
+        }
+        if (options.depth_range_offsets.has_value()) {
+            offset = std::max<uint64_t>(
+                offset,
+                tint::RoundUp<uint64_t>(4u, uint64_t{options.depth_range_offsets->min} + 4u));
+            offset = std::max<uint64_t>(
+                offset,
+                tint::RoundUp<uint64_t>(4u, uint64_t{options.depth_range_offsets->max} + 4u));
+        }
+        options.non_constant_zero_offset =
+            static_cast<uint32_t>(std::min<uint64_t>(offset, 0x0FFCu));
+    }
 
     TINT_CHECK_RESULT_UNWRAP(output, Generate(module, options));
 

@@ -43,10 +43,7 @@ struct RenderImmediateTestConstants {
     UserImmediates userImmediates;
 
     ClampFragDepthArgs clampFragDepth;
-
-    // first index offset
-    uint32_t firstVertex = 0;
-    uint32_t firstInstance = 0;
+    NonConstantZero nonConstantZero;
 };
 DAWN_DISABLE_STRUCT_PADDING_WARNINGS
 
@@ -91,6 +88,10 @@ TEST_P(ImmediateOffsetTest, ClampFragDepth) {
     expectedImmediateMask |=
         1u << (offsetof(RenderImmediateTestConstants, clampFragDepth) / kImmediateElementByteSize +
                1u);
+    if (HasToggleEnabled("vulkan_guard_control_flow_conditions")) {
+        expectedImmediateMask |= 1u << (offsetof(RenderImmediateTestConstants, nonConstantZero) /
+                                        kImmediateElementByteSize);
+    }
 
     // Check dirty bits are set correctly.
     EXPECT_TRUE(FromAPI(MakeTestRenderPipelineWithClampingFragDepth().Get())->GetImmediateMask() ==

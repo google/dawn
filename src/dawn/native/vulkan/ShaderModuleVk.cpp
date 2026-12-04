@@ -390,11 +390,22 @@ ResultOrUnknownError<ShaderModule::ModuleAndSpirv> ShaderModule::GetHandleAndSpi
     // push constant range reserved by the pipeline layout (see ToPushConstantBytes).
     req.tintOptions.minimum_immediate_size =
         checked_cast<uint32_t>(in.immediateMask.count() * kImmediateElementByteSize);
-    if (HasImmediates(&RenderImmediates::clampFragDepth, in.immediateMask)) {
+    if (req.stage != SingleShaderStage::Compute &&
+        HasImmediates(&RenderImmediates::clampFragDepth, in.immediateMask)) {
         uint32_t offsetStartBytes =
             GetImmediateByteOffsetInPipeline(&RenderImmediates::clampFragDepth, in.immediateMask);
         req.tintOptions.depth_range_offsets = {offsetStartBytes,
                                                offsetStartBytes + kImmediateElementByteSize};
+    }
+    if (GetDevice()->IsToggleEnabled(Toggle::VulkanGuardControlFlowConditions)) {
+        req.tintOptions.workarounds.guard_control_flow_conditions = true;
+        if (req.stage == SingleShaderStage::Compute) {
+            req.tintOptions.non_constant_zero_offset = GetImmediateByteOffsetInPipeline(
+                &ComputeImmediates::nonConstantZero, in.immediateMask);
+        } else {
+            req.tintOptions.non_constant_zero_offset = GetImmediateByteOffsetInPipeline(
+                &RenderImmediates::nonConstantZero, in.immediateMask);
+        }
     }
 
     req.limits = LimitsForCompilationRequest::Create(GetDevice()->GetLimits().v1);

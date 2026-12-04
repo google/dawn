@@ -257,6 +257,7 @@ enum class Toggle {
     VulkanPassMatrixByPointer,
     PolyfillPow,
     VulkanForkExplicitLayoutMatrixStructs,
+    VulkanGuardControlFlowConditions,
 
     EnumCount,
     InvalidEnum = EnumCount,

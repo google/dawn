@@ -555,6 +555,95 @@ TEST_P(ImmediateDataTests, UsingImmediateDataDontAffectClampFragDepth) {
     EXPECT_PIXEL_FLOAT_EQ(0.5f, depthTexture, 0, 0);
 }
 
+// Test that a render pipeline using user immediate data, @builtin(frag_depth), and dynamic control
+// flow works properly alongside internal immediate slots (clampFragDepth + nonConstantZero).
+// See https://crbug.com/589368929.
+TEST_P(ImmediateDataTests, FragDepthWithUserImmediateAndControlFlow) {
+    // TODO(crbug.com/473870505): [Capture] support depth/stencil and multi-planar textures.
+    DAWN_SUPPRESS_TEST_IF(IsCaptureReplayCheckingEnabled());
+
+    wgpu::ShaderModule module = utils::CreateShaderModule(device, R"(
+        var<immediate> mode: u32;
+
+        struct FsOut {
+            @location(0) color: vec4f,
+            @builtin(frag_depth) depth: f32,
+        }
+
+        @vertex fn vs() -> @builtin(position) vec4f {
+            return vec4f(0.0, 0.0, 0.5, 1.0);
+        }
+
+        @fragment fn fs() -> FsOut {
+            var out: FsOut;
+            if (mode != 0u) {
+                out.color = vec4f(0.0, 1.0, 0.0, 1.0);
+            } else {
+                out.color = vec4f(1.0, 0.0, 0.0, 1.0);
+            }
+            switch (mode) {
+                case 1u: {
+                    out.depth = 1.0;
+                }
+                default: {
+                    out.depth = 0.25;
+                }
+            }
+            return out;
+        }
+    )");
+
+    wgpu::PipelineLayoutDescriptor plDesc = {};
+    plDesc.immediateSize = 4;
+    wgpu::PipelineLayout layout = device.CreatePipelineLayout(&plDesc);
+
+    constexpr wgpu::TextureFormat kDepthFormat = wgpu::TextureFormat::Depth32Float;
+    utils::ComboRenderPipelineDescriptor pDesc;
+    pDesc.layout = layout;
+    pDesc.vertex.module = module;
+    pDesc.primitive.topology = wgpu::PrimitiveTopology::PointList;
+    pDesc.cFragment.module = module;
+    pDesc.cFragment.targetCount = 1;
+    pDesc.cTargets[0].format = wgpu::TextureFormat::RGBA8Unorm;
+
+    wgpu::DepthStencilState* pDescDS = pDesc.EnableDepthStencil(kDepthFormat);
+    pDescDS->depthWriteEnabled = wgpu::OptionalBool::True;
+    pDescDS->depthCompare = wgpu::CompareFunction::Always;
+    wgpu::RenderPipeline pipeline = device.CreateRenderPipeline(&pDesc);
+
+    wgpu::TextureDescriptor colorDesc = {};
+    colorDesc.size = {1, 1};
+    colorDesc.usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::CopySrc;
+    colorDesc.format = wgpu::TextureFormat::RGBA8Unorm;
+    wgpu::Texture colorTexture = device.CreateTexture(&colorDesc);
+
+    wgpu::TextureDescriptor depthDesc = {};
+    depthDesc.size = {1, 1};
+    depthDesc.usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::CopySrc;
+    depthDesc.format = kDepthFormat;
+    wgpu::Texture depthTexture = device.CreateTexture(&depthDesc);
+
+    utils::ComboRenderPassDescriptor renderPassDesc({colorTexture.CreateView()},
+                                                    depthTexture.CreateView());
+    renderPassDesc.cDepthStencilAttachmentInfo.stencilLoadOp = wgpu::LoadOp::Undefined;
+    renderPassDesc.cDepthStencilAttachmentInfo.stencilStoreOp = wgpu::StoreOp::Undefined;
+
+    uint32_t mode = 1u;
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&renderPassDesc);
+    pass.SetViewport(0, 0, 1, 1, 0.0, 0.5);
+    pass.SetPipeline(pipeline);
+    pass.SetImmediates(0, &mode, sizeof(mode));
+    pass.Draw(1);
+    pass.End();
+
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    EXPECT_PIXEL_RGBA8_EQ(utils::RGBA8::kGreen, colorTexture, 0, 0);
+    EXPECT_PIXEL_FLOAT_EQ(0.5f, depthTexture, 0, 0);
+}
+
 // Test that vertex_index (supported by internal immediates)
 // works fine when the immediates are unused and optimized out by the driver.
 TEST_P(ImmediateDataTests, VertexIndexOptimizedOut) {

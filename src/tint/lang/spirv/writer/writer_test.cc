@@ -802,5 +802,95 @@ TEST_F(SpirvWriterTest, FloatControls2) {
     EXPECT_INST("OpExecutionModeId %main FPFastMathDefault %half %uint_458764");
 }
 
+TEST_F(SpirvWriterTest, GuardControlFlowConditions_IfBreakIfSwitch) {
+    auto* user_imm = b.Var("user_imm", ty.ptr<immediate, u32>());
+    mod.root_block->Append(user_imm);
+
+    auto* cond = b.FunctionParam<bool>("cond");
+    auto* sel_u = b.FunctionParam<u32>("sel_u");
+    auto* sel_i = b.FunctionParam<i32>("sel_i");
+    auto* helper = b.Function("helper", ty.u32());
+    helper->SetParams({cond, sel_u, sel_i});
+    b.Append(helper->Block(), [&] {
+        auto* i = b.If(cond);
+        b.Append(i->True(), [&] { b.Return(helper, b.Load(user_imm)); });
+
+        auto* s_u = b.Switch(sel_u);
+        auto* def_u = b.DefaultCase(s_u);
+        b.Append(def_u, [&] { b.ExitSwitch(s_u); });
+
+        auto* s_i = b.Switch(sel_i);
+        auto* def_i = b.DefaultCase(s_i);
+        b.Append(def_i, [&] { b.ExitSwitch(s_i); });
+
+        auto* loop = b.Loop();
+        b.Append(loop->Body(), [&] {
+            b.Continue(loop);
+            b.Append(loop->Continuing(), [&] { b.BreakIf(loop, cond); });
+        });
+
+        b.Return(helper, 0_u);
+    });
+
+    auto* ep = b.ComputeFunction("main", 1_u, 1_u, 1_u);
+    b.Append(ep->Block(), [&] {
+        b.Let("res", b.Call(helper, true, 1_u, 2_i));
+        b.Return(ep);
+    });
+
+    Options options;
+    options.workarounds.guard_control_flow_conditions = true;
+    options.non_constant_zero_offset = 4u;
+    options.minimum_immediate_size = 8u;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure() << output_;
+    EXPECT_INST(
+        "OpVariable %_ptr_PushConstant_tint_immediate_data_block_tint_explicit_layout "
+        "PushConstant");
+    EXPECT_INST("%28 = OpINotEqual %bool %27 %uint_0");
+    EXPECT_INST("OpLogicalNotEqual %bool %cond %28");
+    EXPECT_INST("OpBitwiseXor %uint %sel_u %27");
+    EXPECT_INST("%43 = OpBitcast %int %27");
+    EXPECT_INST("OpBitwiseXor %int %sel_i %43");
+}
+
+TEST_F(SpirvWriterTest, GuardControlFlowConditions_DoesNotGuardDecomposeAccessLoop) {
+    auto* arr_ty = ty.array<vec4<u32>, 4>();
+    auto* u = b.Var("u", ty.ptr<uniform>(arr_ty));
+    u->SetBindingPoint(0, 0);
+    mod.root_block->Append(u);
+
+    auto* s = b.Var("s", ty.ptr<storage, read_write>(arr_ty));
+    s->SetBindingPoint(0, 1);
+    mod.root_block->Append(s);
+
+    auto* ep = b.ComputeFunction("main", 1_u, 1_u, 1_u);
+    b.Append(ep->Block(), [&] {
+        b.Store(s, b.Load(u));
+        b.Return(ep);
+    });
+
+    Options options;
+    options.workarounds.guard_control_flow_conditions = true;
+    options.non_constant_zero_offset = 0u;
+    options.minimum_immediate_size = 4u;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure() << output_;
+    EXPECT_INST("OpLoopMerge");
+    EXPECT_EQ(output_.find("OpLogicalNotEqual"), std::string::npos) << output_;
+}
+
+TEST_F(SpirvWriterTest, GuardControlFlowConditions_MissingOffsetFails) {
+    auto* ep = b.ComputeFunction("main", 1_u, 1_u, 1_u);
+    b.Append(ep->Block(), [&] { b.Return(ep); });
+
+    Options options;
+    options.workarounds.guard_control_flow_conditions = true;
+    auto result = Generate(options);
+    ASSERT_NE(result, Success);
+    EXPECT_EQ(result.Failure().reason,
+              "guard_control_flow_conditions requires non_constant_zero_offset");
+}
+
 }  // namespace
 }  // namespace tint::spirv::writer

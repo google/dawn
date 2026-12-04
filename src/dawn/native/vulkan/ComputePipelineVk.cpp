@@ -35,6 +35,7 @@
 #include "src/dawn/native/ImmediatesLayout.h"
 #include "src/dawn/native/vulkan/DeviceVk.h"
 #include "src/dawn/native/vulkan/FencedDeleter.h"
+#include "src/dawn/native/vulkan/ImmediatesLayoutVk.h"
 #include "src/dawn/native/vulkan/PipelineCacheVk.h"
 #include "src/dawn/native/vulkan/PipelineLayoutVk.h"
 #include "src/dawn/native/vulkan/ShaderModuleVk.h"
@@ -52,6 +53,11 @@ Ref<ComputePipeline> ComputePipeline::CreateUninitialized(
 }
 
 ResultOrUnknownError<Extent3D> ComputePipeline::InitializeImpl() {
+    if (GetDevice()->IsToggleEnabled(Toggle::VulkanGuardControlFlowConditions)) {
+        mImmediateMask |= GetImmediateBlockBits(offsetof(ComputeImmediates, nonConstantZero),
+                                                sizeof(NonConstantZero));
+    }
+
     if (GetDevice()->NeedsStaticSamplerForExternalTexture() && GetLayout()->HasExternalTextures()) {
         DAWN_ASSERT(!GetLayout()->HasAPIStaticSamplers());
         mRequiresSpecialization = true;

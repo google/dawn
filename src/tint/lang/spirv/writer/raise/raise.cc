@@ -60,6 +60,7 @@
 #include "src/tint/lang/spirv/writer/raise/case_switch_to_if_else.h"
 #include "src/tint/lang/spirv/writer/raise/expand_implicit_splats.h"
 #include "src/tint/lang/spirv/writer/raise/fork_explicit_layout_types.h"
+#include "src/tint/lang/spirv/writer/raise/guard_control_flow_conditions.h"
 #include "src/tint/lang/spirv/writer/raise/handle_matrix_arithmetic.h"
 #include "src/tint/lang/spirv/writer/raise/keep_binding_array_as_pointer.h"
 #include "src/tint/lang/spirv/writer/raise/merge_return.h"
@@ -119,8 +120,24 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
             core::InternalImmediate::kFragDepthMax, options.depth_range_offsets.value().max,
             module.symbols.New("tint_frag_depth_max"), module.Types().f32()));
     }
+    if (options.workarounds.guard_control_flow_conditions) {
+        if (!options.non_constant_zero_offset.has_value()) {
+            return Failure("guard_control_flow_conditions requires non_constant_zero_offset");
+        }
+        TINT_CHECK_RESULT(immediate_data_config.AddInternalImmediateData(
+            core::InternalImmediate::kNonConstantZero, options.non_constant_zero_offset.value(),
+            module.symbols.New("tint_non_constant_zero"), module.Types().u32()));
+    }
     TINT_CHECK_RESULT_UNWRAP(immediate_data_layout, core::ir::transform::PrepareImmediateData(
                                                         module, immediate_data_config));
+
+    // GuardControlFlowConditions runs right after PrepareImmediateData so it guards user control
+    // flow without guarding synthetic fixed-count loops introduced by later transforms such as
+    // ZeroInitWorkgroupMemory, PreservePadding, and DecomposeAccess (which should remain
+    // unrollable).
+    if (options.workarounds.guard_control_flow_conditions) {
+        TINT_CHECK_RESULT(raise::GuardControlFlowConditions(module, {immediate_data_layout}));
+    }
 
     core::ir::transform::BinaryPolyfillConfig binary_polyfills;
     binary_polyfills.bitshift_modulo = true;
