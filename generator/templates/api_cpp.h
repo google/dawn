@@ -524,6 +524,24 @@ using UncapturedErrorCallback = detail::CallbackTypeBase<void, std::tuple<const 
         {% for arg in method.arguments if arg.type.has_free_members_function and arg.annotation == '*' %}
             *{{as_varName(arg.name)}} = {{as_cppType(arg.type.name)}}();
         {% endfor %}
+        //* Release the objects owned by out-structs without a FreeMembers function, otherwise the C
+        //* call overwrites (and leaks) them. Preserve nextInChain when resetting extensible
+        //* structs. Only single-struct pointers are reset: array arguments such as the futures of
+        //* `Instance::WaitAny` are inputs as well as outputs, so they must not be cleared.
+        //* TODO(crbug.com/42241264): This only releases the objects owned directly by the
+        //* out-struct. If chained out-structs that hold object members are added, they will leak in
+        //* the same way, and this will need to walk nextInChain and release their members as well.
+        //* This is not done yet because no chained out-struct currently has object members, so the
+        //* code would be unused and could not be tested with real WebGPU structures.
+        {% for arg in method.arguments if arg.type.category == 'structure' and arg.annotation == '*' and arg.constant_length == 1 and not arg.type.has_free_members_function %}
+            {% if arg.type.members | selectattr('type.category', 'equalto', 'object') | selectattr('annotation', 'equalto', 'value') | list %}
+                {% if arg.type.extensible %}
+                    *{{as_varName(arg.name)}} = { .nextInChain = {{as_varName(arg.name)}}->nextInChain };
+                {% else %}
+                    *{{as_varName(arg.name)}} = {{as_cppType(arg.type.name)}}();
+                {% endif %}
+            {% endif %}
+        {% endfor %}
         {% if not method.returns %}
             {{render_cpp_to_c_method_call(type, method)}};
         {% else %}

@@ -294,6 +294,46 @@ TEST_F(WireInjectSurfaceTests, GetCurrentTextureErrorServerSide) {
     FlushClient();
 }
 
+// Test that reusing a SurfaceTexture for another GetCurrentTexture call releases the previous
+// texture instead of leaking it. Note that this is a test for the C++ bindings for webgpu.h instead
+// of a wire test.
+TEST_F(WireInjectSurfaceTests, GetCurrentTextureReleasesPreviousTexture) {
+    auto [reservation, surface] = ReserveSurface(&mCapabilities);
+
+    WGPUSurface apiSurface = api.GetNewSurface();
+    EXPECT_CALL(api, SurfaceAddRef(apiSurface));
+    ASSERT_TRUE(
+        GetWireServer()->InjectSurface(apiSurface, reservation.handle, reservation.instanceHandle));
+
+    surface.Configure(&mConfiguration);
+    EXPECT_CALL(api, SurfaceConfigure(apiSurface, _));
+
+    wgpu::SurfaceTexture texture;
+    surface.GetCurrentTexture(&texture);
+
+    WGPUTexture apiTexture1 = api.GetNewTexture();
+    EXPECT_CALL(api, SurfaceGetCurrentTexture(apiSurface, _))
+        .WillOnce(WithArgs<1>([&](WGPUSurfaceTexture* out) {
+            out->texture = apiTexture1;
+            out->status = WGPUSurfaceGetCurrentTextureStatus_SuccessOptimal;
+        }));
+    FlushClient();
+
+    // Reuse the same struct. The first texture must be released by webgpu_cpp.h before it is
+    // overwritten. Note that the release call isn't produced by the wire itself.
+    surface.GetCurrentTexture(&texture);
+
+    WGPUTexture apiTexture2 = api.GetNewTexture();
+    EXPECT_CALL(api, SurfaceGetCurrentTexture(apiSurface, _))
+        .WillOnce(WithArgs<1>([&](WGPUSurfaceTexture* out) {
+            out->texture = apiTexture2;
+            out->status = WGPUSurfaceGetCurrentTextureStatus_SuccessOptimal;
+        }));
+    EXPECT_CALL(api, TextureRelease(apiTexture1));
+    FlushClient();
+    Mock::VerifyAndClearExpectations(&api);
+}
+
 // Test calling GetCurrentTexture while unconfigured.
 TEST_F(WireInjectSurfaceTests, GetCurrentTextureUnconfigured) {
     auto [reservation, surface] = ReserveSurface(&mCapabilities);
