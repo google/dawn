@@ -32,6 +32,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstring>
 #include <limits>
 #include <span>
@@ -815,25 +816,29 @@ class BufferMappingCallbackTests : public BufferMappingTests {
         queue.Submit(1, &commandBuffer);
     }
 
-    void WaitAll(std::vector<bool>& done, std::vector<wgpu::Future> futures) {
+    void WaitAll(std::span<const std::atomic<bool>> done, std::vector<wgpu::Future> futures) {
         if (GetParam().mFutureCallbackMode == wgpu::CallbackMode::WaitAnyOnly) {
             std::vector<wgpu::FutureWaitInfo> waitInfos;
             waitInfos.reserve(futures.size());
             for (wgpu::Future f : futures) {
                 waitInfos.push_back({f});
             }
-            size_t count = waitInfos.size();
-            do {
-                GetInstance().WaitAny(count, waitInfos.data(), UINT64_MAX);
-                auto it = std::partition(waitInfos.begin(), waitInfos.end(),
-                                         [](const auto& info) { return !info.completed; });
-                count = std::distance(waitInfos.begin(), it);
-            } while (count > 0);
+            while (!waitInfos.empty()) {
+                ASSERT_EQ(GetInstance().WaitAny(waitInfos.size(), waitInfos.data(), UINT64_MAX),
+                          wgpu::WaitStatus::Success);
+                std::erase_if(waitInfos, [](const auto& info) { return info.completed; });
+            }
         } else {
-            do {
+            while (std::ranges::any_of(done, [](const std::atomic<bool>& d) { return !d; })) {
                 WaitABit();
-            } while (std::any_of(done.begin(), done.end(), [](bool done) { return !done; }));
+            }
         }
+    }
+
+    void ExpectMapReadyImmediately(wgpu::Future future, const std::atomic<bool>& done) {
+        FlushWire();
+        EXPECT_EQ(GetInstance().WaitAny(future, 0), wgpu::WaitStatus::Success);
+        EXPECT_TRUE(done);
     }
 };
 
@@ -842,34 +847,23 @@ TEST_P(BufferMappingCallbackTests, EmptySubmissionAndThenMap) {
     MapAsyncAndWait(buffer, wgpu::MapMode::Write, 0, wgpu::kWholeMapSize);
     buffer.Unmap();
 
-    std::vector<bool> done = {false, false};
+    std::atomic<bool> done = false;
 
     // 1. submission without using buffer.
     SubmitCommandBuffer({});
-    wgpu::Future f1 = queue.OnSubmittedWorkDone(
-        GetParam().mFutureCallbackMode, [&](wgpu::QueueWorkDoneStatus status, wgpu::StringView) {
-            ASSERT_EQ(status, wgpu::QueueWorkDoneStatus::Success);
-            done[0] = true;
 
-            // Step 2 callback should be called first, this is the second.
-            const std::vector<bool> kExpected = {true, true};
-            EXPECT_EQ(done, kExpected);
-        });
+    // 2. The buffer is not used by step 1, so MapAsync is ready immediately without waiting for
+    // the unrelated submission.
+    wgpu::Future f = buffer.MapAsync(wgpu::MapMode::Write, 0, wgpu::kWholeMapSize,
+                                     GetParam().mFutureCallbackMode,
+                                     [&done](wgpu::MapAsyncStatus status, wgpu::StringView) {
+                                         EXPECT_EQ(status, wgpu::MapAsyncStatus::Success);
+                                         done = true;
+                                     });
 
-    // 2.
-    wgpu::Future f2 = buffer.MapAsync(wgpu::MapMode::Write, 0, wgpu::kWholeMapSize,
-                                      GetParam().mFutureCallbackMode,
-                                      [&](wgpu::MapAsyncStatus status, wgpu::StringView) {
-                                          ASSERT_EQ(status, wgpu::MapAsyncStatus::Success);
-                                          done[1] = true;
+    ExpectMapReadyImmediately(f, done);
 
-                                          // The buffer is not used by step 1, so this callback is
-                                          // called first.
-                                          const std::vector<bool> kExpected = {false, true};
-                                          EXPECT_EQ(done, kExpected);
-                                      });
-
-    WaitAll(done, {f1, f2});
+    buffer.Unmap();
 }
 
 // Test the spec's promise ordering guarantee that a buffer mapping promise created before a
@@ -879,7 +873,7 @@ TEST_P(BufferMappingCallbackTests, MapThenWaitWorkDone) {
     MapAsyncAndWait(buffer, wgpu::MapMode::Write, 0, wgpu::kWholeMapSize);
     buffer.Unmap();
 
-    std::vector<bool> done = {false, false};
+    std::array<std::atomic<bool>, 2> done = {false, false};
 
     // 0. Submit a command buffer which uses the buffer
     SubmitCommandBuffer(buffer);
@@ -887,25 +881,25 @@ TEST_P(BufferMappingCallbackTests, MapThenWaitWorkDone) {
     // 1. Map the buffer.
     wgpu::Future f1 = buffer.MapAsync(wgpu::MapMode::Write, 0, wgpu::kWholeMapSize,
                                       GetParam().mFutureCallbackMode,
-                                      [&](wgpu::MapAsyncStatus status, wgpu::StringView) {
-                                          ASSERT_EQ(status, wgpu::MapAsyncStatus::Success);
-                                          done[0] = true;
+                                      [&done](wgpu::MapAsyncStatus status, wgpu::StringView) {
+                                          EXPECT_EQ(status, wgpu::MapAsyncStatus::Success);
 
                                           // This callback must be called first.
-                                          const std::vector<bool> kExpected = {true, false};
-                                          EXPECT_EQ(done, kExpected);
+                                          EXPECT_FALSE(done[1]);
+                                          done[0] = true;
                                       });
 
     // 2. Wait for command completion.
-    wgpu::Future f2 = queue.OnSubmittedWorkDone(
-        GetParam().mFutureCallbackMode, [&](wgpu::QueueWorkDoneStatus status, wgpu::StringView) {
-            ASSERT_EQ(status, wgpu::QueueWorkDoneStatus::Success);
-            done[1] = true;
+    wgpu::Future f2 =
+        queue.OnSubmittedWorkDone(GetParam().mFutureCallbackMode,
+                                  [&done](wgpu::QueueWorkDoneStatus status, wgpu::StringView) {
+                                      EXPECT_EQ(status, wgpu::QueueWorkDoneStatus::Success);
 
-            // The buffer mapping callback must have been called before this one.
-            const std::vector<bool> kExpected = {true, true};
-            EXPECT_EQ(done, kExpected);
-        });
+                                      // The buffer mapping callback must have been called before
+                                      // this one.
+                                      EXPECT_TRUE(done[0]);
+                                      done[1] = true;
+                                  });
 
     WaitAll(done, {f1, f2});
 
@@ -917,40 +911,61 @@ TEST_P(BufferMappingCallbackTests, EmptySubmissionWriteAndThenMap) {
     MapAsyncAndWait(buffer, wgpu::MapMode::Read, 0, wgpu::kWholeMapSize);
     buffer.Unmap();
 
-    std::vector<bool> done = {false, false};
-
-    // With Vulkan Queue::WriteBuffers() doesn't encode any commands which need to be waited on so
-    // MapAsync() can happen immediately. On other platforms that isn't the case.
-    // Similarly, for MapRead buffers, D3D11's Queue::WriteBuffers() also doesn't encode any
-    // commands.
-    bool mapCompletesFirst = (IsVulkan() || IsD3D11()) && !IsWebGPUOnWebGPU();
-
-    // 1. submission without using buffer.
-    SubmitCommandBuffer({});
-    wgpu::Future f1 = queue.OnSubmittedWorkDone(
-        GetParam().mFutureCallbackMode, [&](wgpu::QueueWorkDoneStatus status, wgpu::StringView) {
-            ASSERT_EQ(status, wgpu::QueueWorkDoneStatus::Success);
-            done[0] = true;
-
-            const std::vector<bool> kExpected = {true, mapCompletesFirst};
-            EXPECT_EQ(done, kExpected);
-        });
+    // With Vulkan Queue::WriteBuffer() doesn't encode any commands which need to be waited on so
+    // MapAsync() can happen immediately. Similarly, for MapRead buffers, D3D11's
+    // Queue::WriteBuffer() also doesn't encode any commands. On other platforms, Queue::WriteBuffer
+    // encodes GPU work ordered after step 1.
+    bool mapReadyImmediately = (IsVulkan() || IsD3D11()) && !IsWebGPUOnWebGPU();
 
     int32_t data = 0x12345678;
-    queue.WriteBuffer(buffer, 0, &data, sizeof(data));
 
-    // 2.
-    wgpu::Future f2 =
-        buffer.MapAsync(wgpu::MapMode::Read, 0, wgpu::kWholeMapSize, GetParam().mFutureCallbackMode,
-                        [&](wgpu::MapAsyncStatus status, wgpu::StringView) {
-                            ASSERT_EQ(status, wgpu::MapAsyncStatus::Success);
-                            done[1] = true;
+    if (mapReadyImmediately) {
+        std::atomic<bool> done = false;
 
-                            const std::vector<bool> kExpected = {!mapCompletesFirst, true};
-                            EXPECT_EQ(done, kExpected);
-                        });
+        // 1. submission without using buffer.
+        SubmitCommandBuffer({});
 
-    WaitAll(done, {f1, f2});
+        queue.WriteBuffer(buffer, 0, &data, sizeof(data));
+
+        // 2.
+        wgpu::Future f = buffer.MapAsync(wgpu::MapMode::Read, 0, wgpu::kWholeMapSize,
+                                         GetParam().mFutureCallbackMode,
+                                         [&done](wgpu::MapAsyncStatus status, wgpu::StringView) {
+                                             EXPECT_EQ(status, wgpu::MapAsyncStatus::Success);
+                                             done = true;
+                                         });
+
+        ExpectMapReadyImmediately(f, done);
+    } else {
+        std::array<std::atomic<bool>, 2> done = {false, false};
+
+        // 1. submission without using buffer.
+        SubmitCommandBuffer({});
+        wgpu::Future f1 =
+            queue.OnSubmittedWorkDone(GetParam().mFutureCallbackMode,
+                                      [&done](wgpu::QueueWorkDoneStatus status, wgpu::StringView) {
+                                          EXPECT_EQ(status, wgpu::QueueWorkDoneStatus::Success);
+                                          EXPECT_FALSE(done[1]);
+                                          done[0] = true;
+                                      });
+
+        queue.WriteBuffer(buffer, 0, &data, sizeof(data));
+
+        // 2.
+        wgpu::Future f2 = buffer.MapAsync(wgpu::MapMode::Read, 0, wgpu::kWholeMapSize,
+                                          GetParam().mFutureCallbackMode,
+                                          [&done](wgpu::MapAsyncStatus status, wgpu::StringView) {
+                                              EXPECT_EQ(status, wgpu::MapAsyncStatus::Success);
+                                              EXPECT_TRUE(done[0]);
+                                              done[1] = true;
+                                          });
+
+        WaitAll(done, {f1, f2});
+    }
+
+    const int32_t* mappedData = static_cast<const int32_t*>(buffer.GetConstMappedRange());
+    ASSERT_NE(mappedData, nullptr);
+    EXPECT_EQ(*mappedData, data);
 
     buffer.Unmap();
 }
