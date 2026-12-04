@@ -840,7 +840,7 @@ deps = {
 
   # V8 and its dependencies for standalone builds.
   'third_party/v8/src': {
-    'url': '{chromium_git}/v8/v8.git@c34f5c2faa6cb84a46f929eecb58de00fd959481',
+    'url': '{chromium_git}/v8/v8.git@97839e3456994693f686f8438c3e0331a7243134',
     'condition': 'dawn_standalone and checkout_v8',
   },
 
@@ -875,7 +875,7 @@ deps = {
   },
 
   'third_party/boringssl/src': {
-    'url': '{boringssl_git}/boringssl.git@20687c7c50164d5c6fb73e451ef7bfba7c77eec8',
+    'url': '{boringssl_git}/boringssl.git@1008a51a02ec2201d94231580b76781de5dd4eed',
     'condition': 'dawn_standalone and checkout_v8',
   },
 
