@@ -121,6 +121,7 @@ androidComponents {
 
 dependencies {
     implementation 'androidx.core:core-ktx:1.13.1'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0'
     implementation 'androidx.test.ext:junit-gtest:1.0.0-alpha01'
     implementation 'com.android.ndk.thirdparty:googletest:1.11.0-beta-1'
 
