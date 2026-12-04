@@ -24,7 +24,7 @@
 //* CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 //* OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 //* OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-{% from 'art/api_jni_types.cpp' import jni_signature with context %}
+{% from 'art/api_jni_types.cpp' import jni_signature, needs_global_clz, needs_local_clz with context %}
 #include "JNIClasses.h"
 
 #include <cstdio>
@@ -333,41 +333,35 @@ JNIClasses::JNIClasses(JNIEnv* env) {
                 {{ entity.name.camelCase() }}Ctor = getMethodID({{ entity.name.camelCase() }}, "<init>", "(J)V");
             {% endif %}
         {% else %}
-            {% set _k2n_members = (kotlin_record_members(entity.members) | list) if entity.needs_k2n else [] %}
-            {% set _k2n_children = chain_children[entity.name.get()] if entity.needs_k2n else [] %}
-            {% set _has_extra_fields = entity.name.get() in ['origin 2D', 'extent 2D', 'color space dawn'] %}
-            {% set _needs_local_clz = (not entity.needs_n2k) and ((_k2n_members | length > 0) or (_k2n_children | length > 0) or _has_extra_fields) %}
-            {% if entity.needs_n2k %}
+            {% set _needs_local_clz = needs_local_clz(entity) %}
+            {% if needs_global_clz(entity) %}
                 {{ entity.name.camelCase() }} = findGlobalClass("{{ jni_name(entity, entity.category) }}");
-                {{ entity.name.camelCase() }}Ctor = getMethodID({{ entity.name.camelCase() }}, "<init>", "(
-                {%- for member in kotlin_record_members(entity.members) %}
-                    {{- jni_signature(member) -}}
-                {%- endfor -%}
-                {%- for structure in chain_children[entity.name.get()] -%}
-                    {{- jni_signature({'type': structure}) -}}
-                {%- endfor %})V");
+                {% if entity.needs_n2k %}
+                    {{ entity.name.camelCase() }}Ctor = getMethodID({{ entity.name.camelCase() }}, "<init>", "(
+                    {%- for member in kotlin_record_members(entity.members) %}
+                        {{- jni_signature(member) -}}
+                    {%- endfor -%}
+                    {%- for structure in chain_children[entity.name.get()] -%}
+                        {{- jni_signature({'type': structure}) -}}
+                    {%- endfor %})V");
+                {% endif %}
             {% elif _needs_local_clz %}
                 jclass {{ entity.name.camelCase() }} = findLocalClass("{{ jni_name(entity, entity.category) }}");
             {% endif %}
-            {% for member in _k2n_members %}
-                {% set prefix = "is" if member.type.name.get() == "bool" else "get" %}
-                {{ entity.name.camelCase() }}Get{{ member.name.CamelCase() }} = getMethodID({{ entity.name.camelCase() }}, "{{prefix}}{{member.name.CamelCase()}}", "(){{jni_signature(member)}}");
-            {% endfor %}
-            {% for child in _k2n_children %}
-                {{ entity.name.camelCase() }}Get{{ child.name.CamelCase() }} = getMethodID({{ entity.name.camelCase() }}, "get{{ child.name.CamelCase() }}", "()L{{ jni_name(child) }};");
-            {% endfor %}
-            {% if entity.name.get() == 'origin 2D' %}
-                originX = getFieldID(origin2D, "x", "I");
-                originY = getFieldID(origin2D, "y", "I");
-            {% elif entity.name.get() == 'extent 2D' %}
-                extentWidth = getFieldID(extent2D, "width", "I");
-                extentHeight = getFieldID(extent2D, "height", "I");
-            {% elif entity.name.get() == 'color space dawn' %}
-                colorSpacePrimaries = getFieldID(colorSpaceDawn, "primaries", "I");
-                colorSpaceTransfer = getFieldID(colorSpaceDawn, "transfer", "I");
-                colorSpaceYCbCrRange = getFieldID(colorSpaceDawn, "yCbCrRange", "I");
-                colorSpaceYCbCrMatrix = getFieldID(colorSpaceDawn, "yCbCrMatrix", "I");
+            {% if entity.needs_k2n %}
+                {% for member in kotlin_record_members(entity.members) %}
+                    {% set prefix = "is" if member.type.name.get() == "bool" else "get" %}
+                    {{ entity.name.camelCase() }}Get{{ member.name.CamelCase() }} = getMethodID({{ entity.name.camelCase() }}, "{{prefix}}{{member.name.CamelCase()}}", "(){{jni_signature(member)}}");
+                {% endfor %}
+                {% for child in chain_children[entity.name.get()] %}
+                    {{ entity.name.camelCase() }}Get{{ child.name.CamelCase() }} = getMethodID({{ entity.name.camelCase() }}, "get{{ child.name.CamelCase() }}", "()L{{ jni_name(child) }};");
+                {% endfor %}
             {% endif %}
+            //* Field IDs for hand-written JNI code, from the "extra_jni_fields" addin in
+            //* dawn_kotlin.json.
+            {% for field in entity.extra_jni_fields | default([]) %}
+                {{ field.name }} = getFieldID({{ entity.name.camelCase() }}, "{{ field.field }}", "{{ field.signature }}");
+            {% endfor %}
             {% if _needs_local_clz %}
                 env->DeleteLocalRef({{ entity.name.camelCase() }});
             {% endif %}

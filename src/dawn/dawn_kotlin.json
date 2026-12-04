@@ -91,11 +91,25 @@
     },
     "metadata": {
         "addins": {
+            "color space dawn": {
+                "extra_jni_fields": [
+                    {"name": "colorSpacePrimaries", "field": "primaries", "signature": "I"},
+                    {"name": "colorSpaceTransfer", "field": "transfer", "signature": "I"},
+                    {"name": "colorSpaceYCbCrRange", "field": "yCbCrRange", "signature": "I"},
+                    {"name": "colorSpaceYCbCrMatrix", "field": "yCbCrMatrix", "signature": "I"}
+                ]
+            },
             "create instance": {
                 "kotlin_name": "createGPUInstance"
             },
             "device::get lost future": {
                 "omitted": true
+            },
+            "extent 2D": {
+                "extra_jni_fields": [
+                    {"name": "extentWidth", "field": "width", "signature": "I"},
+                    {"name": "extentHeight", "field": "height", "signature": "I"}
+                ]
             },
             "external texture descriptor": {
                 "additional_members": [
@@ -142,6 +156,12 @@
             },
             "instance::wait any": {
                 "omitted": true
+            },
+            "origin 2D": {
+                "extra_jni_fields": [
+                    {"name": "originX", "field": "x", "signature": "I"},
+                    {"name": "originY", "field": "y", "signature": "I"}
+                ]
             },
             "proc": {
                 "omitted": true

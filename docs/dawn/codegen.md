@@ -251,6 +251,9 @@ The schema of `dawn_kotlin.json` is a dictionary with the following keys:
      - `"graduated_batches": [[...], ...]` on a structure, a list of member-name batches that were
        added after the structure first shipped, used to emit hidden legacy constructors for binary
        compatibility.
+     - `"extra_jni_fields": [...]` on a structure, the Kotlin fields whose `jfieldID` is cached on
+       `JNIClasses` for hand-written JNI code (e.g. `GPUImportedAHB.cpp`). Each entry has the
+       `JNIClasses` member `"name"`, the Kotlin `"field"` name and its JNI `"signature"`.
 
 ## OpenGL loader generator
 

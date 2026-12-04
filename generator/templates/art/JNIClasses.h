@@ -24,6 +24,7 @@
 // CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+{% from 'art/api_jni_types.cpp' import needs_global_clz with context %}
 
 #ifndef WEBGPU_JNI_JNICLASSES_H_
 #define WEBGPU_JNI_JNICLASSES_H_
@@ -82,7 +83,7 @@ class JNIClasses {
     public:
          static JNIClasses* getInstance(JNIEnv* env);
         {% for entity in has_kotlin_classes %}
-            {% if entity.category != 'structure' or entity.needs_n2k %}
+            {% if needs_global_clz(entity) %}
                 jclass {{ entity.name.camelCase() }};
             {% endif %}
             {% if entity.category == 'callback function' %}
@@ -133,14 +134,11 @@ class JNIClasses {
         jmethodID uncaughtExceptionHandlerUncaughtException;
         jmethodID pfdGetFd;
         // Special handling for GPUImportedHardwareBuffer, to prevent lookup on every frame.
-        jfieldID originX;
-        jfieldID originY;
-        jfieldID extentWidth;
-        jfieldID extentHeight;
-        jfieldID colorSpacePrimaries;
-        jfieldID colorSpaceTransfer;
-        jfieldID colorSpaceYCbCrRange;
-        jfieldID colorSpaceYCbCrMatrix;
+        {% for entity in has_kotlin_classes if entity.category == 'structure' %}
+            {% for field in entity.extra_jni_fields | default([]) %}
+                jfieldID {{ field.name }};
+            {% endfor %}
+        {% endfor %}
     private:
         JNIClasses(JNIEnv *env);
 };

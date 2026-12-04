@@ -24,7 +24,7 @@
 //* CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 //* OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 //* OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-{% from 'art/api_jni_types.cpp' import convert_to_kotlin, jni_signature with context %}
+{% from 'art/api_jni_types.cpp' import convert_to_kotlin, jni_signature, member_needs_k2n_local_release, member_needs_n2k_local_release with context %}
 {% from 'art/kotlin_record_conversion.cpp' import define_kotlin_record_structure, define_kotlin_to_struct_conversion with context %}
 #include "structures.h"
 
@@ -206,7 +206,7 @@ jobject ToKotlin(JNIEnv* env, const WGPUStringView* s) {
                 {{ convert_to_kotlin('input->' + member.name.camelCase(), member.name.camelCase(),
                                      'input->' + member.length.name.camelCase() if member.length and member.length != 'constant' else (member.constant_length | string if member.length == 'constant' and member.constant_length != 1 else None),
                                      member) | indent(4) -}}
-                {% if member.type.category != 'kotlin type' and ((member.length and (member.length != 'constant' or member.constant_length != 1)) or member.type.category in ['object', 'structure']) %}
+                {% if member_needs_n2k_local_release(member) %}
                     {% do local_refs.append(member.name.camelCase()) %}
                     if (env->ExceptionCheck()) {
                         {% for ref in local_refs %}
@@ -262,7 +262,7 @@ jobject ToKotlin(JNIEnv* env, const WGPUStringView* s) {
             {%- endfor -%}
             );
             {% for member in kotlin_record_members(structure.members) %}
-                {% if member.type.category != 'kotlin type' and ((member.length and (member.length != 'constant' or member.constant_length != 1)) or member.type.category in ['object', 'structure']) %}
+                {% if member_needs_n2k_local_release(member) %}
                     env->DeleteLocalRef({{ member.name.camelCase() }});
                 {% endif %}
             {% endfor %}
@@ -295,7 +295,7 @@ jobject ToKotlin(JNIEnv* env, const WGPUStringView* s) {
                 {% for member in _kotlin_members %}
                     {% if member.type.name.get() == 'string view' %}
                         {% do _string_refs.append(member) %}
-                    {% elif member.type.category in ['object', 'structure', 'callback function', 'function pointer', 'kotlin type'] or (member.length and (member.length != 'constant' or member.constant_length != 1) and (member.type.category == 'enum' or member.type.name.get() in ['char', 'float', 'void', 'int', 'int32_t', 'uint32_t'])) %}
+                    {% elif member_needs_k2n_local_release(member) %}
                         {% do _non_string_refs.append(member) %}
                     {% endif %}
                 {% endfor %}
