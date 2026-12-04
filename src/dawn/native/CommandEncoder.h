@@ -67,6 +67,7 @@ class CommandEncoder final : public ApiObjectBase {
     void TrackUsedQuerySet(QuerySetBase* querySet);
     void TrackUsedRenderPipeline(RenderPipelineBase* pipeline);
     void TrackUsedComputePipeline(ComputePipelineBase* pipeline);
+    void TrackTopLevelBuffer(BufferBase* buffer);
 
     // Dawn API
     ComputePassEncoder* APIBeginComputePass(const ComputePassDescriptor* descriptor);

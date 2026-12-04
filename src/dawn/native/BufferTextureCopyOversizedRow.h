@@ -36,6 +36,7 @@
 namespace dawn::native {
 
 class CommandAllocator;
+class CommandEncoder;
 
 // Determines whether a buffer<->texture copy needs to be split for oversized rows. This happens
 // when `bufferCopy`'s bytes per row, texels per row, or multi-slice bytes per image overflows the
@@ -51,6 +52,15 @@ bool NeedsBufferTextureCopySplitForOversizedRow(const BufferCopy& bufferCopy,
 bool NeedsBufferTextureCopySplitForOversizedRow(const TexelCopyBufferLayout& layout,
                                                 const BlockExtent3D& copySize,
                                                 const TypedTexelBlockInfo& blockInfo);
+
+// Returns true when an oversized buffer<->texture copy cannot be split directly per row (because
+// it is a multi-row depth/stencil copy whose single-slice per-row strides exceed limits, and
+// depth/stencil copies must cover whole subresources) and must instead go through a compact
+// temporary buffer.
+bool NeedsTempBufferForOversizedRowCopy(const BufferCopy& bufferCopy,
+                                        const TextureCopy& textureCopy,
+                                        const BlockExtent3D& copySize,
+                                        const TypedTexelBlockInfo& blockInfo);
 
 // Splits {bufferCopy, textureCopy, copySize} as needed so each sub-copy stays within
 // kMaxTexelsPerRow, kMaxBytesPerRow, and kMaxBytesPerImage, invoking `func` for each one in order:
@@ -82,6 +92,29 @@ void SplitCopyBufferToTextureForOversizedRow(CommandAllocator* allocator,
                                              const TextureCopy& textureCopy,
                                              const BlockExtent3D& copySize,
                                              const TypedTexelBlockInfo& blockInfo);
+
+// Copies each slice of an oversized multi-row buffer-to-texture copy from `bufferCopy.buffer` into
+// a compact temporary buffer, then allocates one full-slice CopyBufferToTextureCmd per slice into
+// `allocator`. Requires the device guard to be held, `NeedsTempBufferForOversizedRowCopy` to be
+// true, and 4-byte-aligned `bufferCopy.offset` and row byte stride.
+MaybeError CopyBufferToTextureViaTempBufferForOversizedRow(CommandEncoder* commandEncoder,
+                                                           CommandAllocator* allocator,
+                                                           const BufferCopy& bufferCopy,
+                                                           const TextureCopy& textureCopy,
+                                                           const BlockExtent3D& copySize,
+                                                           const TypedTexelBlockInfo& blockInfo);
+
+// Copies each slice of an oversized multi-row texture-to-buffer copy into a compact temporary
+// buffer by allocating one full-slice CopyTextureToBufferCmd per slice into `allocator`, then
+// copies each row into `bufferCopy.buffer`. Requires the device guard to be held,
+// `NeedsTempBufferForOversizedRowCopy` to be true, and 4-byte-aligned `bufferCopy.offset` and row
+// byte stride.
+MaybeError CopyTextureToBufferViaTempBufferForOversizedRow(CommandEncoder* commandEncoder,
+                                                           CommandAllocator* allocator,
+                                                           const TextureCopy& textureCopy,
+                                                           const BufferCopy& bufferCopy,
+                                                           const BlockExtent3D& copySize,
+                                                           const TypedTexelBlockInfo& blockInfo);
 
 }  // namespace dawn::native
 

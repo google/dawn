@@ -1407,6 +1407,10 @@ void CommandEncoder::TrackUsedComputePipeline(ComputePipelineBase* pipeline) {
     mUsedComputePipelines.insert(pipeline);
 }
 
+void CommandEncoder::TrackTopLevelBuffer(BufferBase* buffer) {
+    mTopLevelBuffers.insert(buffer);
+}
+
 ityp::vector<PassIndex, IndirectDrawMetadata> CommandEncoder::AcquireIndirectDrawMetadata() {
     return mEncodingContext.AcquireIndirectDrawMetadata();
 }
@@ -1965,6 +1969,14 @@ void CommandEncoder::APICopyBufferToTexture(const TexelCopyBufferInfo* source,
 
                 return {};
             }
+            if (NeedsTempBufferForOversizedRowCopy(src, dst, blockCopySize, blockInfo)) {
+                // TODO(crbug.com/dawn/1618): Create temp resources at submit time so locking
+                // isn't needed here.
+                auto deviceGuard = GetDevice()->GetGuard();
+                DAWN_TRY(CopyBufferToTextureViaTempBufferForOversizedRow(this, allocator, src, dst,
+                                                                         blockCopySize, blockInfo));
+                return {};
+            }
             // Emit the copy, splitting into per-slice or per-row sub-copies if oversized.
             SplitCopyBufferToTextureForOversizedRow(allocator, src, dst, blockCopySize, blockInfo);
             return {};
@@ -2061,6 +2073,14 @@ void CommandEncoder::APICopyTextureToBuffer(const TexelCopyTextureInfo* sourceOr
                 return {};
             }
 
+            if (NeedsTempBufferForOversizedRowCopy(dst, src, blockCopySize, blockInfo)) {
+                // TODO(crbug.com/dawn/1618): Create temp resources at submit time so locking
+                // isn't needed here.
+                auto deviceGuard = GetDevice()->GetGuard();
+                DAWN_TRY(CopyTextureToBufferViaTempBufferForOversizedRow(this, allocator, src, dst,
+                                                                         blockCopySize, blockInfo));
+                return {};
+            }
             // Emit the copy, splitting into per-slice or per-row sub-copies if oversized.
             SplitCopyTextureToBufferForOversizedRow(allocator, dst, src, blockCopySize, blockInfo);
             return {};

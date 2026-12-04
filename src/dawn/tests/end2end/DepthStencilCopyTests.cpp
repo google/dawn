@@ -32,6 +32,11 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cstddef>
+#include <cstdlib>
+#include <cstring>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -58,6 +63,22 @@ constexpr std::array<wgpu::TextureFormat, 5> kValidDepthCopyTextureFormats = {
 constexpr std::array<wgpu::TextureFormat, 1> kValidDepthCopyFromBufferFormats = {
     wgpu::TextureFormat::Depth16Unorm,
 };
+
+struct AspectCopySpec {
+    uint32_t bytesPerRow;
+    uint32_t width = 4;
+    uint32_t height = 2;
+    uint64_t bufferOffset = 0;
+    uint32_t rowsPerImage = 0;
+    bool exactUnalignedBuffer = false;
+};
+
+template <typename T>
+T ReadUnaligned(std::span<const uint8_t> bytes) {
+    std::array<uint8_t, sizeof(T)> buf{};
+    std::ranges::copy(bytes.first<sizeof(T)>(), buf.begin());
+    return std::bit_cast<T>(buf);
+}
 
 uint32_t GetBytesPerPixel(wgpu::TextureFormat format, wgpu::TextureAspect aspect) {
     uint32_t bytesPerPixel = 0;
@@ -190,6 +211,204 @@ class DepthStencilCopyTests : public DawnTestWithParams<DepthStencilCopyTestPara
             texDescriptor.nextInChain = &textureBindingViewDimensionDesc;
         }
         return device.CreateTexture(&texDescriptor);
+    }
+
+    // Stages unaligned trailing bytes (< 4 bytes) into `dstBuffer` through an R8Uint texture.
+    void WriteUnalignedBytesToBuffer(wgpu::Buffer dstBuffer,
+                                     uint64_t dstOffset,
+                                     std::span<const std::byte> data) {
+        const uint32_t byteSize = static_cast<uint32_t>(data.size());
+        wgpu::TextureDescriptor desc = {};
+        desc.format = wgpu::TextureFormat::R8Uint;
+        desc.size = {byteSize, 1, 1};
+        desc.usage = wgpu::TextureUsage::CopyDst | wgpu::TextureUsage::CopySrc;
+        wgpu::Texture scratch = device.CreateTexture(&desc);
+
+        wgpu::TexelCopyTextureInfo scratchInfo = utils::CreateTexelCopyTextureInfo(scratch);
+        wgpu::TexelCopyBufferLayout layout = utils::CreateTexelCopyBufferLayout(0, byteSize);
+        queue.WriteTexture(&scratchInfo, data.data(), data.size(), &layout, &desc.size);
+
+        wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+        wgpu::TexelCopyBufferInfo dst = utils::CreateTexelCopyBufferInfo(dstBuffer, dstOffset);
+        encoder.CopyTextureToBuffer(&scratchInfo, &dst, &desc.size);
+        wgpu::CommandBuffer commands = encoder.Finish();
+        queue.Submit(1, &commands);
+    }
+
+    // Copies generated per-layer data from a buffer with the given `bytesPerRow` into a multi-layer
+    // depth or stencil aspect (without RenderAttachment usage) and verifies each layer's contents.
+    template <typename T, typename MakeExpectedFn>
+    void DoCopyBufferToAspectMultipleLayers(wgpu::TextureAspect aspect,
+                                            const AspectCopySpec& spec,
+                                            MakeExpectedFn&& makeExpected,
+                                            T tolerance = T{0}) {
+        const wgpu::Extent3D kCopySize = {spec.width, spec.height, 2};
+        const uint32_t kRowsPerImage = spec.rowsPerImage > 0 ? spec.rowsPerImage : spec.height;
+
+        wgpu::Texture destTexture =
+            CreateTexture(kCopySize.width, kCopySize.height,
+                          wgpu::TextureUsage::CopyDst | wgpu::TextureUsage::CopySrc, 1,
+                          kCopySize.depthOrArrayLayers);
+
+        wgpu::BufferDescriptor descriptor = {};
+        descriptor.size = spec.bufferOffset +
+                          utils::RequiredBytesInCopy(spec.bytesPerRow, kRowsPerImage, kCopySize,
+                                                     aspect == wgpu::TextureAspect::DepthOnly
+                                                         ? GetParam().mTextureFormat
+                                                         : wgpu::TextureFormat::Stencil8);
+        descriptor.usage = wgpu::BufferUsage::CopySrc | wgpu::BufferUsage::CopyDst;
+        wgpu::Buffer srcBuffer = device.CreateBuffer(&descriptor);
+
+        std::array<std::vector<T>, 2> expectedData;
+        for (uint32_t z = 0; z < kCopySize.depthOrArrayLayers; ++z) {
+            expectedData[z].resize(size_t{spec.width} * spec.height);
+            for (uint32_t y = 0; y < spec.height; ++y) {
+                for (uint32_t x = 0; x < spec.width; ++x) {
+                    expectedData[z][size_t{y} * spec.width + x] = makeExpected(z, y, x);
+                }
+                const uint64_t dstOffset =
+                    spec.bufferOffset + (uint64_t{z} * kRowsPerImage + y) * spec.bytesPerRow;
+                auto rowSpan = std::as_bytes(std::span<const T>(expectedData[z])
+                                                 .subspan(size_t{y} * spec.width, spec.width));
+                const size_t writeBytes = AlignDown(rowSpan.size(), 4u);
+                if (writeBytes > 0) {
+                    queue.WriteBuffer(srcBuffer, dstOffset, rowSpan.data(), writeBytes);
+                }
+                auto tail = rowSpan.subspan(writeBytes);
+                if (!tail.empty()) {
+                    if (z == kCopySize.depthOrArrayLayers - 1 && y == spec.height - 1) {
+                        WriteUnalignedBytesToBuffer(srcBuffer, dstOffset + writeBytes, tail);
+                    } else {
+                        std::array<std::byte, 4> paddedTail = {};
+                        std::ranges::copy(tail, paddedTail.begin());
+                        queue.WriteBuffer(srcBuffer, dstOffset + writeBytes, paddedTail.data(),
+                                          paddedTail.size());
+                    }
+                }
+            }
+        }
+
+        wgpu::TexelCopyBufferInfo src = utils::CreateTexelCopyBufferInfo(
+            srcBuffer, spec.bufferOffset, spec.bytesPerRow, kRowsPerImage);
+        wgpu::TexelCopyTextureInfo dst =
+            utils::CreateTexelCopyTextureInfo(destTexture, 0, {0, 0, 0}, aspect);
+
+        wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+        encoder.CopyBufferToTexture(&src, &dst, &kCopySize);
+        wgpu::CommandBuffer commands = encoder.Finish();
+        queue.Submit(1, &commands);
+
+        for (uint32_t z = 0; z < kCopySize.depthOrArrayLayers; ++z) {
+            EXPECT_TEXTURE_EQ(expectedData[z].data(), destTexture, {0, 0, z},
+                              {kCopySize.width, kCopySize.height, 1}, 0, aspect, 0, tolerance);
+        }
+    }
+
+    // Copies a multi-layer depth or stencil aspect into a buffer with oversized row strides and
+    // verifies both copied texels and preservation of surrounding bytes (or exact unaligned buffer
+    // bounds when `spec.exactUnalignedBuffer` is true).
+    void DoCopyAspectToBufferOversized(wgpu::TextureAspect aspect, const AspectCopySpec& spec) {
+        constexpr uint32_t kLayers = 2;
+        const wgpu::Extent3D kCopySize = {spec.width, spec.height, kLayers};
+        const uint32_t kRowsPerImage = spec.rowsPerImage > 0 ? spec.rowsPerImage : spec.height;
+        const wgpu::TextureFormat format = GetParam().mTextureFormat;
+        const uint32_t bytesPerPixel = GetBytesPerPixel(format, aspect);
+        const size_t rowBytes = size_t{spec.width} * bytesPerPixel;
+        const uint64_t bytesPerImage = uint64_t{spec.bytesPerRow} * kRowsPerImage;
+        const uint64_t requiredBytes = bytesPerImage * (kLayers - 1) +
+                                       uint64_t{spec.bytesPerRow} * (spec.height - 1) + rowBytes;
+
+        wgpu::Texture texture = CreateTexture(
+            spec.width, spec.height,
+            wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::CopySrc, 1, kLayers);
+
+        constexpr std::array<float, kLayers> kClearDepths = {0.69f, 0.41f};
+        constexpr std::array<float, kLayers> kRegionDepths = {0.23f, 0.87f};
+        constexpr std::array<uint8_t, kLayers> kClearStencils = {0x12u, 0x56u};
+        constexpr std::array<uint8_t, kLayers> kRegionStencils = {0x34u, 0x78u};
+        for (uint32_t z = 0; z < kLayers; ++z) {
+            InitializeDepthStencilTextureRegion(texture, kClearDepths[z], kRegionDepths[z],
+                                                kClearStencils[z], kRegionStencils[z], 0, z, 1);
+        }
+
+        constexpr uint8_t kSentinelByte = 0xA5u;
+        wgpu::BufferDescriptor bufferDesc = {};
+        bufferDesc.size = spec.exactUnalignedBuffer
+                              ? spec.bufferOffset + requiredBytes
+                              : Align(spec.bufferOffset + requiredBytes, 4u) + 4u;
+        bufferDesc.usage = spec.exactUnalignedBuffer
+                               ? wgpu::BufferUsage::CopyDst
+                               : (wgpu::BufferUsage::CopyDst | wgpu::BufferUsage::MapRead);
+        bufferDesc.mappedAtCreation = !spec.exactUnalignedBuffer;
+        wgpu::Buffer dstBuffer = device.CreateBuffer(&bufferDesc);
+        if (!spec.exactUnalignedBuffer) {
+            std::ranges::fill(std::span(static_cast<uint8_t*>(dstBuffer.GetMappedRange()),
+                                        static_cast<size_t>(bufferDesc.size)),
+                              kSentinelByte);
+            dstBuffer.Unmap();
+        }
+
+        wgpu::TexelCopyTextureInfo src =
+            utils::CreateTexelCopyTextureInfo(texture, 0, {0, 0, 0}, aspect);
+        wgpu::TexelCopyBufferInfo dst = utils::CreateTexelCopyBufferInfo(
+            dstBuffer, spec.bufferOffset, spec.bytesPerRow, kRowsPerImage);
+        wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+        encoder.CopyTextureToBuffer(&src, &dst, &kCopySize);
+        wgpu::CommandBuffer commands = encoder.Finish();
+        queue.Submit(1, &commands);
+
+        if (spec.exactUnalignedBuffer) {
+            // MapRead cases verify copied byte values and padding preservation for the same
+            // widths; this case verifies exact unaligned buffer bounds stay valid without crashing.
+            return;
+        }
+
+        MapAsyncAndWait(dstBuffer, wgpu::MapMode::Read, 0, wgpu::kWholeMapSize);
+        auto mapped = std::span(static_cast<const uint8_t*>(dstBuffer.GetConstMappedRange()),
+                                static_cast<size_t>(bufferDesc.size));
+        auto expectSentinels = [&](std::span<const uint8_t> range) {
+            EXPECT_TRUE(std::ranges::all_of(range, [](uint8_t b) { return b == kSentinelByte; }));
+        };
+        auto isRegion = [&](uint32_t x, uint32_t y) {
+            return y >= spec.height / 2 && x < spec.width / 2;
+        };
+        expectSentinels(mapped.first(static_cast<size_t>(spec.bufferOffset)));
+        for (uint32_t z = 0; z < kLayers; ++z) {
+            for (uint32_t y = 0; y < spec.height; ++y) {
+                const size_t rowOffset =
+                    static_cast<size_t>(spec.bufferOffset + uint64_t{z} * bytesPerImage +
+                                        uint64_t{y} * spec.bytesPerRow);
+                auto rowSpan = mapped.subspan(rowOffset, rowBytes);
+                for (uint32_t x = 0; x < spec.width; ++x) {
+                    auto texelSpan = rowSpan.subspan(size_t{x} * bytesPerPixel, bytesPerPixel);
+                    if (aspect == wgpu::TextureAspect::StencilOnly) {
+                        EXPECT_EQ(texelSpan[0],
+                                  isRegion(x, y) ? kRegionStencils[z] : kClearStencils[z]);
+                    } else if (format == wgpu::TextureFormat::Depth16Unorm) {
+                        uint16_t expected = FloatToUnorm<uint16_t>(
+                            isRegion(x, y) ? kRegionDepths[z] : kClearDepths[z]);
+                        EXPECT_LE(std::abs(static_cast<int>(ReadUnaligned<uint16_t>(texelSpan)) -
+                                           static_cast<int>(expected)),
+                                  1);
+                    } else {
+                        float expected = isRegion(x, y) ? kRegionDepths[z] : kClearDepths[z];
+                        float tolerance = (format == wgpu::TextureFormat::Depth24Plus ||
+                                           format == wgpu::TextureFormat::Depth24PlusStencil8)
+                                              ? 3e-8f
+                                              : 0.0f;
+                        EXPECT_NEAR(ReadUnaligned<float>(texelSpan), expected, tolerance);
+                    }
+                }
+                const bool isLastRow = (z == kLayers - 1 && y == spec.height - 1);
+                const size_t nextRowOffset = static_cast<size_t>(
+                    isLastRow               ? bufferDesc.size
+                    : (y + 1 < spec.height) ? uint64_t{rowOffset} + spec.bytesPerRow
+                                            : spec.bufferOffset + uint64_t{z + 1} * bytesPerImage);
+                expectSentinels(
+                    mapped.subspan(rowOffset + rowBytes, nextRowOffset - (rowOffset + rowBytes)));
+            }
+        }
+        dstBuffer.Unmap();
     }
 
     wgpu::Texture CreateDepthTexture(uint32_t width,
@@ -841,6 +1060,37 @@ TEST_P(DepthCopyTests, BufferCopySizeEdgeCase) {
     }
 }
 
+// Test copying the depth-only aspect into a buffer with oversized row strides across multiple
+// rows and layers, verifying both copied values and preservation of surrounding/padding bytes.
+TEST_P(DepthCopyTests, FromDepthAspectOversizedBytesPerRow) {
+    DAWN_TEST_UNSUPPORTED_IF(!IsValidDepthCopySourceTextureFormat());
+    // TODO(crbug.com/519251261): Produces incorrect result on Pixel 10.
+    DAWN_SUPPRESS_TEST_IF(IsAndroid() && IsImgTec() && IsVulkan());
+
+    const uint32_t bytesPerPixel =
+        GetBytesPerPixel(GetParam().mTextureFormat, wgpu::TextureAspect::DepthOnly);
+    const uint32_t kOversizedBytes = (1u << 18) + 256;                   // > kMaxBytesPerRow
+    const uint32_t kOversizedTexels = (1u << 14) * bytesPerPixel + 256;  // > kMaxTexelsPerRow
+
+    for (const AspectCopySpec& spec : {
+             AspectCopySpec{.bytesPerRow = kOversizedBytes, .width = 4},
+             AspectCopySpec{.bytesPerRow = kOversizedBytes, .width = 3},
+             AspectCopySpec{.bytesPerRow = kOversizedBytes, .width = 1},
+             AspectCopySpec{
+                 .bytesPerRow = kOversizedTexels, .width = 3, .bufferOffset = 4, .rowsPerImage = 3},
+             AspectCopySpec{.bytesPerRow = kOversizedBytes, .width = 4, .height = 1},
+         }) {
+        DoCopyAspectToBufferOversized(wgpu::TextureAspect::DepthOnly, spec);
+    }
+    if (GetParam().mTextureFormat == wgpu::TextureFormat::Depth16Unorm) {
+        for (uint32_t width : {3u, 1u}) {
+            DoCopyAspectToBufferOversized(
+                wgpu::TextureAspect::DepthOnly,
+                {.bytesPerRow = kOversizedBytes, .width = width, .exactUnalignedBuffer = true});
+        }
+    }
+}
+
 class DepthCopyTests_Compat : public DepthCopyTests {
     void SetUp() override {
         DepthCopyTests::SetUp();
@@ -971,6 +1221,15 @@ class DepthCopyFromBufferTests : public DepthStencilCopyTests {
                               wgpu::TextureAspect::DepthOnly);
         }
     }
+
+    void DoCopyBufferToDepthMultipleLayers(const AspectCopySpec& spec) {
+        DoCopyBufferToAspectMultipleLayers<uint16_t>(
+            wgpu::TextureAspect::DepthOnly, spec,
+            [](uint32_t z, uint32_t y, uint32_t x) {
+                return static_cast<uint16_t>(0x1021u + z * 0x4107u + y * 0x1305u + x * 0x0503u);
+            },
+            uint16_t{1});
+    }
 };
 
 // Test copying the depth-only aspect from a buffer.
@@ -1000,51 +1259,29 @@ TEST_P(DepthCopyFromBufferTests, BufferToRenderableDepthAspectAtNonZeroOffset) {
 
 // Test copying the depth-only aspect from a buffer into multiple array layers.
 TEST_P(DepthCopyFromBufferTests, BufferToDepthAspectMultipleLayers) {
-    constexpr wgpu::Extent3D kCopySize = {4, 2, 2};
-    constexpr uint32_t kBytesPerRow = kTextureBytesPerRowAlignment;
-    constexpr uint32_t kRowsPerImage = kCopySize.height;
+    DoCopyBufferToDepthMultipleLayers({.bytesPerRow = kTextureBytesPerRowAlignment});
+}
 
-    wgpu::Texture destTexture = CreateTexture(
-        kCopySize.width, kCopySize.height,
-        wgpu::TextureUsage::CopyDst | wgpu::TextureUsage::CopySrc, 1, kCopySize.depthOrArrayLayers);
+// Test copying the depth-only aspect from a buffer with an oversized bytesPerRow across multiple
+// rows and layers, without RenderAttachment usage on the destination texture (including widths
+// whose row byte sizes are not a multiple of 4, both > 4 and < 4 bytes).
+TEST_P(DepthCopyFromBufferTests, BufferToDepthAspectOversizedBytesPerRow) {
+    // TODO(crbug.com/42242119): Fails on Qualcomm Adreno X1 D3D11 (non-zero UAV offset in
+    // BlitTextureToBuffer for unaligned tail copy).
+    DAWN_SUPPRESS_TEST_IF(IsD3D11() && IsQualcomm() &&
+                          GetDriverVersion() < gpu_info::DriverVersion({31, 0, 170, 0}));
 
-    wgpu::BufferDescriptor descriptor = {};
-    descriptor.size = utils::RequiredBytesInCopy(kBytesPerRow, kRowsPerImage, kCopySize,
-                                                 GetParam().mTextureFormat);
-    descriptor.usage = wgpu::BufferUsage::CopySrc;
-    descriptor.mappedAtCreation = true;
-    wgpu::Buffer srcBuffer = device.CreateBuffer(&descriptor);
-
-    std::array<std::vector<uint16_t>, kCopySize.depthOrArrayLayers> expectedData;
-    uint8_t* mappedPtr = static_cast<uint8_t*>(srcBuffer.GetMappedRange());
-    for (uint32_t z = 0; z < kCopySize.depthOrArrayLayers; ++z) {
-        expectedData[z].resize(kCopySize.width * kCopySize.height);
-        for (uint32_t y = 0; y < kCopySize.height; ++y) {
-            for (uint32_t x = 0; x < kCopySize.width; ++x) {
-                expectedData[z][y * kCopySize.width + x] =
-                    static_cast<uint16_t>(0x1021u + z * 0x4107u + y * 0x1305u + x * 0x0503u);
-            }
-            const size_t dstOffset = (size_t{z} * kRowsPerImage + y) * kBytesPerRow;
-            memcpy(mappedPtr + dstOffset, expectedData[z].data() + y * kCopySize.width,
-                   kCopySize.width * sizeof(uint16_t));
-        }
-    }
-    srcBuffer.Unmap();
-
-    wgpu::TexelCopyBufferInfo src =
-        utils::CreateTexelCopyBufferInfo(srcBuffer, 0, kBytesPerRow, kRowsPerImage);
-    wgpu::TexelCopyTextureInfo dst = utils::CreateTexelCopyTextureInfo(
-        destTexture, 0, {0, 0, 0}, wgpu::TextureAspect::DepthOnly);
-
-    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
-    encoder.CopyBufferToTexture(&src, &dst, &kCopySize);
-    wgpu::CommandBuffer commands = encoder.Finish();
-    queue.Submit(1, &commands);
-
-    for (uint32_t z = 0; z < kCopySize.depthOrArrayLayers; ++z) {
-        EXPECT_TEXTURE_EQ(expectedData[z].data(), destTexture, {0, 0, z},
-                          {kCopySize.width, kCopySize.height, 1}, 0, wgpu::TextureAspect::DepthOnly,
-                          0, uint16_t{1});
+    constexpr uint32_t kOversizedBytes = (1u << 18) + 256;       // > kMaxBytesPerRow
+    constexpr uint32_t kOversizedTexels = (1u << 14) * 2 + 256;  // > kMaxTexelsPerRow
+    for (const AspectCopySpec& spec : {
+             AspectCopySpec{.bytesPerRow = kOversizedBytes, .width = 4},
+             AspectCopySpec{.bytesPerRow = kOversizedBytes, .width = 3},
+             AspectCopySpec{.bytesPerRow = kOversizedBytes, .width = 1},
+             AspectCopySpec{
+                 .bytesPerRow = kOversizedTexels, .width = 3, .bufferOffset = 4, .rowsPerImage = 3},
+             AspectCopySpec{.bytesPerRow = kOversizedBytes, .width = 4, .height = 1},
+         }) {
+        DoCopyBufferToDepthMultipleLayers(spec);
     }
 }
 
@@ -1258,6 +1495,15 @@ class StencilCopyTests : public DepthStencilCopyTests {
                                           });
         }
     }
+
+    void DoCopyToStencilMultipleLayers(const AspectCopySpec& spec) {
+        DoCopyBufferToAspectMultipleLayers<uint8_t>(
+            wgpu::TextureAspect::StencilOnly, spec,
+            [](uint32_t z, uint32_t y, uint32_t x) {
+                return static_cast<uint8_t>(1u + z * 40u + y * 10u + x * 3u);
+            },
+            uint8_t{0});
+    }
 };
 
 // Test copying the stencil-only aspect into a buffer.
@@ -1456,6 +1702,30 @@ TEST_P(StencilCopyTests, BufferCopySizeEdgeCase) {
     }
 }
 
+// Test copying the stencil-only aspect into a buffer with oversized row strides across multiple
+// rows and layers, verifying both copied values and preservation of surrounding/padding bytes.
+TEST_P(StencilCopyTests, FromStencilAspectOversizedBytesPerRow) {
+    // TODO(crbug.com/40238674): Fails on Pixel 10.
+    DAWN_SUPPRESS_TEST_IF(IsImgTec());
+    constexpr uint32_t kOversizedBytes = (1u << 18) + 256;   // > kMaxBytesPerRow
+    constexpr uint32_t kOversizedTexels = (1u << 14) + 256;  // > kMaxTexelsPerRow
+
+    for (const AspectCopySpec& spec : {
+             AspectCopySpec{.bytesPerRow = kOversizedBytes, .width = 4},
+             AspectCopySpec{.bytesPerRow = kOversizedBytes, .width = 7},
+             AspectCopySpec{.bytesPerRow = kOversizedBytes, .width = 1},
+             AspectCopySpec{
+                 .bytesPerRow = kOversizedTexels, .width = 5, .bufferOffset = 4, .rowsPerImage = 3},
+             AspectCopySpec{.bytesPerRow = kOversizedBytes, .width = 4, .height = 1},
+             AspectCopySpec{
+                 .bytesPerRow = kOversizedBytes, .width = 7, .exactUnalignedBuffer = true},
+             AspectCopySpec{
+                 .bytesPerRow = kOversizedBytes, .width = 1, .exactUnalignedBuffer = true},
+         }) {
+        DoCopyAspectToBufferOversized(wgpu::TextureAspect::StencilOnly, spec);
+    }
+}
+
 // Test copying to the stencil-aspect of a texture
 TEST_P(StencilCopyTests, ToStencilAspect) {
     // TODO(crbug.com/40238674): Fails on Pixel 10.
@@ -1478,52 +1748,26 @@ TEST_P(StencilCopyTests, ToStencilAspectAtNonZeroOffset) {
 TEST_P(StencilCopyTests, ToStencilAspectMultipleLayers) {
     // TODO(crbug.com/40238674): Fails on Pixel 10.
     DAWN_SUPPRESS_TEST_IF(IsImgTec());
+    DoCopyToStencilMultipleLayers({.bytesPerRow = kTextureBytesPerRowAlignment});
+}
 
-    constexpr wgpu::Extent3D kCopySize = {4, 2, 2};
-    constexpr uint32_t kBytesPerRow = kTextureBytesPerRowAlignment;
-    constexpr uint32_t kRowsPerImage = kCopySize.height;
-
-    wgpu::Texture destTexture = CreateTexture(
-        kCopySize.width, kCopySize.height,
-        wgpu::TextureUsage::CopyDst | wgpu::TextureUsage::CopySrc, 1, kCopySize.depthOrArrayLayers);
-
-    wgpu::BufferDescriptor descriptor = {};
-    descriptor.size = utils::RequiredBytesInCopy(kBytesPerRow, kRowsPerImage, kCopySize,
-                                                 wgpu::TextureFormat::Stencil8);
-    descriptor.usage = wgpu::BufferUsage::CopySrc;
-    descriptor.mappedAtCreation = true;
-    wgpu::Buffer srcBuffer = device.CreateBuffer(&descriptor);
-
-    std::array<std::vector<uint8_t>, kCopySize.depthOrArrayLayers> expectedData;
-    uint8_t* mappedPtr = static_cast<uint8_t*>(srcBuffer.GetMappedRange());
-    for (uint32_t z = 0; z < kCopySize.depthOrArrayLayers; ++z) {
-        expectedData[z].resize(kCopySize.width * kCopySize.height);
-        for (uint32_t y = 0; y < kCopySize.height; ++y) {
-            for (uint32_t x = 0; x < kCopySize.width; ++x) {
-                expectedData[z][y * kCopySize.width + x] =
-                    static_cast<uint8_t>(1u + z * 40u + y * 10u + x * 3u);
-            }
-            const size_t dstOffset = (size_t{z} * kRowsPerImage + y) * kBytesPerRow;
-            memcpy(mappedPtr + dstOffset, expectedData[z].data() + y * kCopySize.width,
-                   kCopySize.width);
-        }
-    }
-    srcBuffer.Unmap();
-
-    wgpu::TexelCopyBufferInfo src =
-        utils::CreateTexelCopyBufferInfo(srcBuffer, 0, kBytesPerRow, kRowsPerImage);
-    wgpu::TexelCopyTextureInfo dst = utils::CreateTexelCopyTextureInfo(
-        destTexture, 0, {0, 0, 0}, wgpu::TextureAspect::StencilOnly);
-
-    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
-    encoder.CopyBufferToTexture(&src, &dst, &kCopySize);
-    wgpu::CommandBuffer commands = encoder.Finish();
-    queue.Submit(1, &commands);
-
-    for (uint32_t z = 0; z < kCopySize.depthOrArrayLayers; ++z) {
-        EXPECT_TEXTURE_EQ(expectedData[z].data(), destTexture, {0, 0, z},
-                          {kCopySize.width, kCopySize.height, 1}, 0,
-                          wgpu::TextureAspect::StencilOnly);
+// Test copying to the stencil-aspect of a texture with an oversized bytesPerRow across multiple
+// rows and layers, without RenderAttachment usage on the destination texture (including widths
+// whose row byte sizes are not a multiple of 4, both > 4 and < 4 bytes).
+TEST_P(StencilCopyTests, ToStencilAspectOversizedBytesPerRow) {
+    // TODO(crbug.com/40238674): Fails on Pixel 10.
+    DAWN_SUPPRESS_TEST_IF(IsImgTec());
+    constexpr uint32_t kOversizedBytes = (1u << 18) + 256;   // > kMaxBytesPerRow
+    constexpr uint32_t kOversizedTexels = (1u << 14) + 256;  // > kMaxTexelsPerRow
+    for (const AspectCopySpec& spec : {
+             AspectCopySpec{.bytesPerRow = kOversizedBytes, .width = 4},
+             AspectCopySpec{.bytesPerRow = kOversizedBytes, .width = 7},
+             AspectCopySpec{.bytesPerRow = kOversizedBytes, .width = 1},
+             AspectCopySpec{
+                 .bytesPerRow = kOversizedTexels, .width = 5, .bufferOffset = 4, .rowsPerImage = 3},
+             AspectCopySpec{.bytesPerRow = kOversizedBytes, .width = 4, .height = 1},
+         }) {
+        DoCopyToStencilMultipleLayers(spec);
     }
 }
 
