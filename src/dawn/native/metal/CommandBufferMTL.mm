@@ -986,6 +986,8 @@ MaybeError CommandBuffer::RecordRenderPass(
     StorageBufferLengthTracker storageBufferLengths{GetDevice()};
     BindGroupTracker bindGroups(&storageBufferLengths,
                                 GetDevice()->IsToggleEnabled(Toggle::MetalUseArgumentBuffers));
+    std::array<id<MTLBuffer>, kMaxVertexBuffers> boundVertexBuffers = {};
+    std::array<NSUInteger, kMaxVertexBuffers> boundVertexBufferOffsets = {};
 
     // Simulate timestamp write at the beginning of render pass by
     // sampleCountersInBuffer if it does not support counter sampling at stage boundary.
@@ -1225,6 +1227,14 @@ MaybeError CommandBuffer::RecordRenderPass(
                 auto buffer = ToBackend(cmd->buffer.Get());
                 buffer->TrackUsage();
                 id<MTLBuffer> mtlBuffer = buffer->GetMTLBuffer();
+                NSUInteger offset = dchecked_cast<NSUInteger>(cmd->offset);
+                uint32_t slot = static_cast<uint32_t>(cmd->slot);
+                DAWN_ASSERT(slot < kMaxVertexBuffers);
+
+                if (boundVertexBuffers[slot] == mtlBuffer &&
+                    boundVertexBufferOffsets[slot] == offset) {
+                    break;
+                }
 
                 if (enableVertexPulling) {
                     // The binding size for a vertex buffer must always be at least 4 so we can do
@@ -1241,11 +1251,16 @@ MaybeError CommandBuffer::RecordRenderPass(
                     storageBufferLengths.dirtyStages |= wgpu::ShaderStage::Vertex;
                 }
 
-                NSUInteger offset = dchecked_cast<NSUInteger>(cmd->offset);
                 NSUInteger mtlIndex = uint32_t{VertexBufferSlotToMetalBufferIndex(cmd->slot)};
-                [encoder setVertexBuffers:&mtlBuffer
-                                  offsets:&offset
-                                withRange:NSMakeRange(mtlIndex, 1)];
+                if (boundVertexBuffers[slot] == mtlBuffer) {
+                    [encoder setVertexBufferOffset:offset atIndex:mtlIndex];
+                } else {
+                    [encoder setVertexBuffers:&mtlBuffer
+                                      offsets:&offset
+                                    withRange:NSMakeRange(mtlIndex, 1)];
+                    boundVertexBuffers[slot] = mtlBuffer;
+                }
+                boundVertexBufferOffsets[slot] = offset;
                 break;
             }
 
