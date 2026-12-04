@@ -227,7 +227,7 @@ TEST_P(ComputeSharedMemoryTests, ComplexZeroInit) {
         }
     }
     // TODO(459881440): The generated HLSL fails compilation with FXC.
-    DAWN_SUPPRESS_TEST_IF(IsD3D11() || (IsD3D12() && !IsDXC()));
+    DAWN_TEST_UNSUPPORTED_IF(IsD3D11() || (IsD3D12() && !IsDXC()));
 
     wgpu::ComputePipelineDescriptor fillPipelineDesc;
     fillPipelineDesc.compute.module = utils::CreateShaderModule(device, R"(

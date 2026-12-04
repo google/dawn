@@ -140,7 +140,7 @@ TEST_P(SizedBindingArrayTests, IndexingWithDynamicallyUniformValues) {
     // TODO(https://issues.chromium.org/425328998): D3D11 exposes core when FXC cannot support
     // core's uniform indexing of binding_array<texture*>. We should make D3D11 expose only compat
     // by default.
-    DAWN_SUPPRESS_TEST_IF(IsD3D11());
+    DAWN_TEST_UNSUPPORTED_IF(IsD3D11());
 
     // Make the test pipeline
     wgpu::ShaderModule module = utils::CreateShaderModule(device, R"(

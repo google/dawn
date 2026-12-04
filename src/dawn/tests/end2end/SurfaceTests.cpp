@@ -473,7 +473,7 @@ TEST_P(SurfaceTests, SwitchingDevice) {
     DAWN_SUPPRESS_TEST_IF(IsVulkan());
 
     // TODO(dawn:269): This isn't implemented yet but could be supported in the future.
-    DAWN_SUPPRESS_TEST_IF(IsD3D11() || IsD3D12());
+    DAWN_TEST_UNSUPPORTED_IF(IsD3D11() || IsD3D12());
 
     wgpu::Device device2 = CreateDevice();
 

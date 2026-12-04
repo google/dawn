@@ -1238,7 +1238,7 @@ TEST_P(BufferZeroInitTest, PaddingInitialized) {
 
     // TODO(crbug.com/513631768): Skip D3D11 as they may use intermediate buffer for blit
     // path and fail for EXPECT_LAZY_CLEAR.
-    DAWN_SUPPRESS_TEST_IF(IsD3D11());
+    DAWN_TEST_UNSUPPORTED_IF(IsD3D11());
 
     // Fails on Xclipse with Vulkan.
     DAWN_SUPPRESS_TEST_IF(IsSamsung() && IsVulkan());
