@@ -171,6 +171,7 @@ enum class Toggle {
     D3D12ExpandShaderResourceStateTransitionsToCopySource,
     GLDepthBiasModifier,
     GLForceES31AndNoExtensions,
+    GLUseRGBA8ForBGRA8Unorm,
     VulkanMonolithicPipelineCache,
     MetalSerializeTimestampGenerationAndResolution,
     D3D12RelaxMinSubgroupSizeTo8,

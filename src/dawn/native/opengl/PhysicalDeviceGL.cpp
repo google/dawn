@@ -42,6 +42,7 @@
 #include "src/dawn/native/opengl/DisplayEGL.h"
 #include "src/dawn/native/opengl/SwapChainEGL.h"
 #include "src/dawn/native/opengl/UtilsGL.h"
+#include "src/utils/platform.h"
 
 namespace dawn::native::opengl {
 
@@ -459,9 +460,24 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
     // Desktop GL supports BGRA textures via swizzling in the driver; ES requires an extension.
     bool supportsBGRARead =
         gl.GetVersion().IsDesktop() || gl.IsGLExtensionSupported("GL_EXT_read_format_bgra");
-    bool supportsBGRATexture = gl.GetVersion().IsDesktop() ||
-                               gl.IsGLExtensionSupported("GL_EXT_texture_format_BGRA8888") ||
-                               gl.IsGLExtensionSupported("GL_APPLE_texture_format_BGRA8888");
+    bool hasBGRATextureExtension = gl.IsGLExtensionSupported("GL_EXT_texture_format_BGRA8888") ||
+                                   gl.IsGLExtensionSupported("GL_APPLE_texture_format_BGRA8888");
+
+    // Some OpenGL ES drivers advertise GL_EXT_texture_format_BGRA8888 but bgra8unorm tests fail
+    // on them: Intel on Linux, and Qualcomm on Android (crbug.com/dawn/2294,
+    // crbug.com/dawn/2295). Store bgra8unorm as GL_RGBA8 on them, as if the extension was missing.
+    bool hasBrokenBGRATexture = false;
+#if DAWN_PLATFORM_IS(ANDROID)
+    hasBrokenBGRATexture = gpu_info::IsQualcommPCI(mVendorId);
+#elif DAWN_PLATFORM_IS(LINUX)
+    hasBrokenBGRATexture = gpu_info::IsIntel(mVendorId);
+#endif
+    deviceToggles->Default(Toggle::GLUseRGBA8ForBGRA8Unorm,
+                           gl.GetVersion().IsES() && hasBrokenBGRATexture);
+
+    bool supportsBGRATexture =
+        gl.GetVersion().IsDesktop() ||
+        (hasBGRATextureExtension && !deviceToggles->IsEnabled(Toggle::GLUseRGBA8ForBGRA8Unorm));
 
     bool supportsSampleVariables = gl.IsAtLeastGL(4, 0) || gl.IsAtLeastGLES(3, 2) ||
                                    gl.IsGLExtensionSupported("GL_OES_sample_variables");

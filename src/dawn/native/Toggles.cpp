@@ -727,6 +727,12 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
       "Compat spec, which for OpenGLES is version 3.1 with no extensions. This toggle is used by "
       "end2end testing.",
       "crbug.com/382084196", ToggleStage::Adapter}},
+    {Toggle::GLUseRGBA8ForBGRA8Unorm,
+     {"gl_use_rgba8_for_bgra8unorm",
+      "Store bgra8unorm textures as GL_RGBA8 and emulate uploads and readbacks, even if "
+      "GL_EXT_texture_format_BGRA8888 is advertised. Workaround for OpenGLES drivers with broken "
+      "BGRA texture support.",
+      "https://crbug.com/573932694", ToggleStage::Device}},
     {Toggle::VulkanMonolithicPipelineCache,
      {"vulkan_monolithic_pipeline_cache",
       "Use a monolithic VkPipelineCache per device. The embedder is responsible for calling "

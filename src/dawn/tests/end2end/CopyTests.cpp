@@ -666,8 +666,7 @@ class CopyTests_T2B : public CopyTests_WithFormatParam {
         auto format = GetParam().mTextureFormat;
 
         // TODO(crbug.com/dawn/2294): diagnose T2B failures on Pixel 4 OpenGLES
-        DAWN_SUPPRESS_TEST_IF((format == wgpu::TextureFormat::BGRA8Unorm ||
-                               format == wgpu::TextureFormat::R16Float ||
+        DAWN_SUPPRESS_TEST_IF((format == wgpu::TextureFormat::R16Float ||
                                format == wgpu::TextureFormat::RG16Float ||
                                format == wgpu::TextureFormat::RGBA16Float) &&
                               IsOpenGLES() && IsAndroid() && IsQualcomm());

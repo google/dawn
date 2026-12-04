@@ -48,7 +48,8 @@ struct GLFormat {
 };
 
 using GLFormatTable = ityp::array<FormatIndex, GLFormat, kKnownFormatCount>;
-GLFormatTable BuildGLFormatTable(const OpenGLFunctions& gl);
+// `useRGBA8ForBGRA8Unorm` is the value of Toggle::GLUseRGBA8ForBGRA8Unorm.
+GLFormatTable BuildGLFormatTable(const OpenGLFunctions& gl, bool useRGBA8ForBGRA8Unorm);
 
 }  // namespace dawn::native::opengl
 

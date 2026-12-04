@@ -163,7 +163,7 @@ MaybeError Device::Initialize(const UnpackedPtr<DeviceDescriptor>& descriptor) {
 
     const OpenGLFunctions& gl = mGL;
 
-    mFormatTable = BuildGLFormatTable(gl);
+    mFormatTable = BuildGLFormatTable(gl, IsToggleEnabled(Toggle::GLUseRGBA8ForBGRA8Unorm));
 
     // Use the debug output functionality to get notified about GL errors
     // TODO(crbug.com/dawn/1475): add support for the KHR_debug and ARB_debug_output
