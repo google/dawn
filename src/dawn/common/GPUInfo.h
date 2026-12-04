@@ -53,7 +53,9 @@ class DriverVersion {
     size_t size() const;
     std::string ToString() const;
 
+    // Compares driver versions lexicographically, treating missing trailing components as 0.
     std::strong_ordering operator<=>(const DriverVersion& other) const;
+    bool operator==(const DriverVersion& other) const;
 
   private:
     HeapArray<uint16_t> mDriverVersion;
