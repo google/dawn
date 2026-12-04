@@ -99,6 +99,12 @@ class Device final : public DeviceBase {
 
     CounterSampleBufferAllocator* GetCounterSampleBufferAllocator() const;
 
+    static constexpr uint32_t kConcurrentCompilationBurstThreshold = 4;
+    void OnAsyncPipelineTaskQueued() override;
+    void OnAsyncPipelineTaskFinished() override;
+    bool DidMaximizeConcurrentCompilationForTesting() const;
+    uint32_t GetInFlightAsyncPipelinesForTesting() const;
+
   private:
     Device(AdapterBase* adapter,
            NSPRef<id<MTLDevice>> mtlDevice,
@@ -174,6 +180,9 @@ class Device final : public DeviceBase {
     std::unique_ptr<CounterSampleBufferAllocator> mCounterSampleBufferAllocator;
 
     Ref<FencedReferencer> mFencedReferencer;
+
+    std::atomic<uint32_t> mInFlightAsyncPipelines{0};
+    std::atomic<bool> mDidMaximizeConcurrentCompilation{false};
 };
 
 }  // namespace dawn::native::metal

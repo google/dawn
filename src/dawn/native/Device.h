@@ -454,6 +454,11 @@ class DeviceBase : public ErrorSink,
     CallbackTaskManager* GetCallbackTaskManager() const;
     dawn::platform::WorkerTaskPool* GetWorkerTaskPool() const;
 
+    // Hooks invoked when an async pipeline creation task is queued or finishes, allowing backends
+    // (such as Metal) to track concurrent async pipeline compilation bursts.
+    virtual void OnAsyncPipelineTaskQueued() {}
+    virtual void OnAsyncPipelineTaskFinished() {}
+
     PipelineCompatibilityToken GetNextPipelineCompatibilityToken();
     PassTrackerID GetNextPassTrackerID();
 
