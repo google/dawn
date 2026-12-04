@@ -320,7 +320,7 @@ deps = {
 
   # Required for fuzzing Mesa via tint fuzzers
   'third_party/mesa/src': {
-    'url': '{chromium_git}/external/gitlab.freedesktop.org/mesa/mesa/@8d8423cf7837206706e87b668c06912d8b01c93e',
+    'url': '{chromium_git}/external/gitlab.freedesktop.org/mesa/mesa/@88cac0c436c7fcf6f8b196808aeb525babf84a6b',
     'condition': 'checkout_mesa and host_os == "linux"',
   },
   'third_party/llvm-dev': {
