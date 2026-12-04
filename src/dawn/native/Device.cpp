@@ -361,6 +361,7 @@ DeviceBase::DeviceBase(AdapterBase* adapter,
     if (mLimits.compat.maxStorageBuffersInFragmentStage < 1) {
         // If there is no storage buffer in fragment stage, UseBlitForB2T is not possible.
         mToggles.ForceSet(Toggle::UseBlitForB2T, false);
+        mToggles.ForceSet(Toggle::UseBlitForBGRA8UnormB2T, false);
     }
 
     mFormatTable = BuildFormatTable(this);

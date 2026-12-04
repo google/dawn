@@ -127,6 +127,7 @@ enum class Toggle {
     UseBlitForFloat16TextureCopy,
     UseBlitForT2B,
     UseBlitForB2T,
+    UseBlitForBGRA8UnormB2T,
     UseBlitForNonRGBAUnormTextureToBufferCopy,
     UseBlitForNonRGBAFloatTextureToBufferCopy,
     UseBlitForUintTextureToBufferCopy,

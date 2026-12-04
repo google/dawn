@@ -29,6 +29,7 @@
 #define SRC_DAWN_NATIVE_OPENGL_COMMANDBUFFERGL_H_
 
 #include "src/dawn/native/CommandBuffer.h"
+#include "src/utils/span.h"
 
 namespace dawn::native {
 struct BeginRenderPassCmd;
@@ -59,6 +60,15 @@ MaybeError DoTexSubImage(const OpenGLFunctions& gl,
                          const void* data,
                          const TexelCopyBufferLayout& dataLayout,
                          const TexelExtent3D& copySize);
+
+// Returns true if `texture` is a bgra8unorm texture stored as GL_RGBA8 with its channels in RGBA
+// order (OpenGL ES without BGRA textures), so texel data must be swizzled before being uploaded.
+bool NeedsBGRASwizzleForUpload(const TextureBase* texture);
+
+// Swaps the R and B channels of the 4-byte texels of `copySize` laid out in `data` by `dataLayout`.
+void SwizzleBGRA8Texels(Span<std::byte> data,
+                        const TexelCopyBufferLayout& dataLayout,
+                        const Extent3D& copySize);
 }  // namespace dawn::native::opengl
 
 #endif  // SRC_DAWN_NATIVE_OPENGL_COMMANDBUFFERGL_H_

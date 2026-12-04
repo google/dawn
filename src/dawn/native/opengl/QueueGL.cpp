@@ -183,8 +183,18 @@ MaybeError Queue::WriteTextureImpl(const TexelCopyTextureInfo& destination,
         ensureInitialized = true;
     }
 
+    // bgra8unorm is stored as GL_RGBA8 with channels in RGBA order when BGRA textures are
+    // unsupported, so swizzle the texel data to RGBA.
+    Span<const std::byte> uploadData = data;
+    std::vector<std::byte> swizzledData;
+    if (NeedsBGRASwizzleForUpload(destination.texture)) {
+        swizzledData.assign(data.begin(), data.end());
+        SwizzleBGRA8Texels(swizzledData, dataLayout, writeSizePixel);
+        uploadData = Span<const std::byte>(swizzledData);
+    }
+
     return device->EnqueueGL(
-        data,
+        uploadData,
         [ensureInitialized, dest = Ref<Texture>(ToBackend(destination.texture)), range, textureCopy,
          dataLayout = TexelCopyBufferLayout(dataLayout), writeSizePixel = Extent3D(writeSizePixel)](
             const OpenGLFunctions& gl, Span<const std::byte> data) -> MaybeError {

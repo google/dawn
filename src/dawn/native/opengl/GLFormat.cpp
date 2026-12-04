@@ -30,14 +30,28 @@
 namespace dawn::native::opengl {
 
 namespace {
+bool SupportsBGRATextureFormat(const OpenGLFunctions& gl) {
+    return gl.IsGLExtensionSupported("GL_EXT_texture_format_BGRA8888") ||
+           gl.IsGLExtensionSupported("GL_APPLE_texture_format_BGRA8888");
+}
+
 GLenum GetBGRAInternalFormat(const OpenGLFunctions& gl) {
-    if (gl.IsGLExtensionSupported("GL_EXT_texture_format_BGRA8888") ||
-        gl.IsGLExtensionSupported("GL_APPLE_texture_format_BGRA8888")) {
+    if (SupportsBGRATextureFormat(gl)) {
         return GL_BGRA8_EXT;
     } else {
-        // Desktop GL will swizzle to/from RGBA8 for BGRA formats.
+        // Desktop GL will swizzle to/from RGBA8 for BGRA formats. OpenGL ES won't, see
+        // GetBGRAFormat().
         return GL_RGBA8;
     }
+}
+
+GLenum GetBGRAFormat(const OpenGLFunctions& gl) {
+    if (gl.GetVersion().IsES() && !SupportsBGRATextureFormat(gl)) {
+        // OpenGL ES rejects GL_BGRA for a GL_RGBA8 texture. Use GL_RGBA, with the channels
+        // stored in RGBA order: texel data must be swizzled when uploaded or read back.
+        return GL_RGBA;
+    }
+    return GL_BGRA;
 }
 
 GLenum GetStencil8InternalFormat(const OpenGLFunctions& gl) {
@@ -121,7 +135,7 @@ GLFormatTable BuildGLFormatTable(const OpenGLFunctions& gl) {
     AddFormat(wgpu::TextureFormat::RGBA8Uint, GL_RGBA8UI, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, Type::Uint);
     AddFormat(wgpu::TextureFormat::RGBA8Sint, GL_RGBA8I, GL_RGBA_INTEGER, GL_BYTE, Type::Int);
 
-    AddFormat(wgpu::TextureFormat::BGRA8Unorm, GetBGRAInternalFormat(gl), GL_BGRA, GL_UNSIGNED_BYTE, Type::Float);
+    AddFormat(wgpu::TextureFormat::BGRA8Unorm, GetBGRAInternalFormat(gl), GetBGRAFormat(gl), GL_UNSIGNED_BYTE, Type::Float);
     AddFormat(wgpu::TextureFormat::RGB10A2Uint, GL_RGB10_A2UI, GL_RGBA_INTEGER, GL_UNSIGNED_INT_2_10_10_10_REV, Type::Uint);
     AddFormat(wgpu::TextureFormat::RGB10A2Unorm, GL_RGB10_A2, GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV, Type::Float);
     AddFormat(wgpu::TextureFormat::RG11B10Ufloat, GL_R11F_G11F_B10F, GL_RGB, GL_UNSIGNED_INT_10F_11F_11F_REV, Type::Float);

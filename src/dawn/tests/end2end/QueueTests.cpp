@@ -843,12 +843,14 @@ DAWN_INSTANTIATE_TEST_P(QueueWriteTextureTests,
                          MetalBackend({"use_blit_for_buffer_to_depth_texture_copy",
                                        "use_blit_for_buffer_to_stencil_texture_copy"}),
                          OpenGLBackend(), OpenGLESBackend(),
-                         OpenGLESBackend({"use_blit_for_stencil_texture_write"}), VulkanBackend(),
+                         OpenGLESBackend({"use_blit_for_stencil_texture_write"}),
+                         OpenGLESBackend({"gl_force_es_31_and_no_extensions"}), VulkanBackend(),
                          WebGPUBackend()},
                         {
                             wgpu::TextureFormat::R8Unorm,
                             wgpu::TextureFormat::RG8Unorm,
                             wgpu::TextureFormat::RGBA8Unorm,
+                            wgpu::TextureFormat::BGRA8Unorm,
                             wgpu::TextureFormat::Stencil8,
                         });
 

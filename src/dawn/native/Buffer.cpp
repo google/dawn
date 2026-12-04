@@ -276,7 +276,9 @@ wgpu::BufferUsage ComputeInternalBufferUsages(const DeviceBase* device,
         }
     }
 
-    if ((usage & wgpu::BufferUsage::CopySrc) && device->IsToggleEnabled(Toggle::UseBlitForB2T)) {
+    if ((usage & wgpu::BufferUsage::CopySrc) &&
+        (device->IsToggleEnabled(Toggle::UseBlitForB2T) ||
+         device->IsToggleEnabled(Toggle::UseBlitForBGRA8UnormB2T))) {
         if (device->CanAddStorageUsageToBufferWithoutSideEffects(kReadOnlyStorageBuffer, usage,
                                                                  bufferSize)) {
             // If the backend is ok with using this kind of buffer as readonly storage buffer,

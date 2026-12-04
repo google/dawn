@@ -589,8 +589,7 @@ bool CopyDstNeedsInternalRenderAttachmentUsage(const DeviceBase* device, const F
         return true;
     }
 
-    if (device->IsToggleEnabled(Toggle::UseBlitForB2T) &&
-        IsFormatSupportedByBufferToTextureBlit(format.format)) {
+    if (UsesBufferToTextureBlit(device, format.format)) {
         return true;
     }
     return false;

@@ -451,6 +451,9 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
     // Desktop GL supports BGRA textures via swizzling in the driver; ES requires an extension.
     bool supportsBGRARead =
         gl.GetVersion().IsDesktop() || gl.IsGLExtensionSupported("GL_EXT_read_format_bgra");
+    bool supportsBGRATexture = gl.GetVersion().IsDesktop() ||
+                               gl.IsGLExtensionSupported("GL_EXT_texture_format_BGRA8888") ||
+                               gl.IsGLExtensionSupported("GL_APPLE_texture_format_BGRA8888");
 
     bool supportsSampleVariables = gl.IsAtLeastGL(4, 0) || gl.IsAtLeastGLES(3, 2) ||
                                    gl.IsGLExtensionSupported("GL_OES_sample_variables");
@@ -485,7 +488,12 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
                            gl.GetVersion().IsES() || !supportsSnormRead);
 
     // For OpenGL ES, use compute shader blit to emulate bgra8unorm texture to buffer copies.
-    deviceToggles->Default(Toggle::UseBlitForBGRA8UnormTextureToBufferCopy, !supportsBGRARead);
+    deviceToggles->Default(Toggle::UseBlitForBGRA8UnormTextureToBufferCopy,
+                           !supportsBGRARead || !supportsBGRATexture);
+
+    // For OpenGL ES without BGRA textures, bgra8unorm is stored as GL_RGBA8. Use a blit to emulate
+    // buffer to bgra8unorm texture copies, as the texel data can't be uploaded directly.
+    deviceToggles->Default(Toggle::UseBlitForBGRA8UnormB2T, !supportsBGRATexture);
 
     // For OpenGL ES, use compute shader blit to emulate rgb9e5ufloat texture to buffer copies if
     // not color-renderable.

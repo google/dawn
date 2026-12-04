@@ -500,6 +500,11 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
       "Use a shader based blit instead of a copy command to copy a buffer to a texture with "
       "supported format.",
       "https://crbug.com/dawn/348653642", ToggleStage::Device}},
+    {Toggle::UseBlitForBGRA8UnormB2T,
+     {"use_blit_for_bgra8unorm_b2t",
+      "Use a shader based blit instead of a copy command to copy a buffer to a bgra8unorm texture. "
+      "Workaround for OpenGLES without GL_EXT_texture_format_BGRA8888.",
+      "https://crbug.com/573932694", ToggleStage::Device}},
     {Toggle::UseBlitForNonRGBAUnormTextureToBufferCopy,
      {"use_blit_for_non_rgba_unorm_texture_to_buffer_copy",
       "Use a blit instead of a copy command to copy non-RGBA unorm textures to a buffer. "

@@ -38,6 +38,8 @@ struct TexelCopyBufferLayout;
 struct TexelExtent3D;
 
 bool IsFormatSupportedByBufferToTextureBlit(wgpu::TextureFormat format);
+// Returns true if copies from a buffer to a texture of `format` use the blit on `device`.
+bool UsesBufferToTextureBlit(const DeviceBase* device, wgpu::TextureFormat format);
 bool IsBufferToTextureBlitSupported(BufferBase* buffer,
                                     const TextureCopy& dst,
                                     const TexelExtent3D& copyExtent);

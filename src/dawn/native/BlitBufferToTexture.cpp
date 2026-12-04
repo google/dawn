@@ -367,6 +367,14 @@ bool IsFormatSupportedByBufferToTextureBlit(wgpu::TextureFormat format) {
     }
 }
 
+bool UsesBufferToTextureBlit(const DeviceBase* device, wgpu::TextureFormat format) {
+    if (device->IsToggleEnabled(Toggle::UseBlitForB2T)) {
+        return IsFormatSupportedByBufferToTextureBlit(format);
+    }
+    return format == wgpu::TextureFormat::BGRA8Unorm &&
+           device->IsToggleEnabled(Toggle::UseBlitForBGRA8UnormB2T);
+}
+
 bool IsBufferToTextureBlitSupported(BufferBase* buffer,
                                     const TextureCopy& dst,
                                     const TexelExtent3D& copyExtent) {

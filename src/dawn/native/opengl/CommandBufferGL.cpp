@@ -899,10 +899,38 @@ MaybeError CommandBuffer::RecordCommands(const OpenGLFunctions& gl) {
                     checked_cast<uint32_t>(blockInfo.ToBytes(src.blocksPerRow));
                 dataLayout.rowsPerImage = dchecked_cast<uint32_t>(src.rowsPerImage);
 
-                DAWN_TRY(DoTexSubImage(
-                    gl, dst, reinterpret_cast<const void*>(checked_cast<uintptr_t>(src.offset)),
-                    dataLayout, copy->copySize.ToExtent3D()));
-                DAWN_GL_TRY(gl, BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0));
+                if (NeedsBGRASwizzleForUpload(texture)) {
+                    // Copies that can't use Toggle::UseBlitForBGRA8UnormB2T (e.g. to 1D textures)
+                    // read the buffer back to swizzle the texel data on the CPU.
+                    const Extent3D copySize = copy->copySize.ToExtent3D();
+                    const size_t size = checked_cast<size_t>(
+                        (uint64_t{copySize.depthOrArrayLayers - 1} * dataLayout.rowsPerImage +
+                         (copySize.height - 1)) *
+                            dataLayout.bytesPerRow +
+                        uint64_t{copySize.width} * 4u);
+                    void* mappedPointer = DAWN_GL_TRY(
+                        gl,
+                        MapBufferRange(GL_PIXEL_UNPACK_BUFFER, checked_cast<GLintptr>(src.offset),
+                                       checked_cast<GLsizeiptr>(size), GL_MAP_READ_BIT));
+                    DAWN_UNRECOVERABLE_ERROR_IF(mappedPointer == nullptr,
+                                                "Failed to map %s to swizzle bgra8unorm data.",
+                                                buffer);
+                    const auto* mappedBytes = static_cast<const std::byte*>(mappedPointer);
+                    // SAFETY: A successful call to glMapBufferRange returns a pointer to `size`
+                    // bytes of data.
+                    Span<const std::byte> mapped = DAWN_UNSAFE_BUFFERS({mappedBytes, size});
+                    std::vector<std::byte> data(mapped.begin(), mapped.end());
+                    DAWN_GL_TRY(gl, UnmapBuffer(GL_PIXEL_UNPACK_BUFFER));
+                    DAWN_GL_TRY(gl, BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0));
+
+                    SwizzleBGRA8Texels(data, dataLayout, copySize);
+                    DAWN_TRY(DoTexSubImage(gl, dst, data.data(), dataLayout, copy->copySize));
+                } else {
+                    DAWN_TRY(DoTexSubImage(
+                        gl, dst, reinterpret_cast<const void*>(checked_cast<uintptr_t>(src.offset)),
+                        dataLayout, copy->copySize));
+                    DAWN_GL_TRY(gl, BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0));
+                }
 
                 buffer->TrackUsage();
                 break;
@@ -1755,6 +1783,29 @@ MaybeError CommandBuffer::RecordRenderPass(BeginRenderPassCmd* renderPass,
 
     // EndRenderPass should have been called
     DAWN_UNREACHABLE();
+}
+
+bool NeedsBGRASwizzleForUpload(const TextureBase* texture) {
+    return texture->GetFormat().format == wgpu::TextureFormat::BGRA8Unorm &&
+           ToBackend(texture)->GetGLFormat().format == GL_RGBA;
+}
+
+void SwizzleBGRA8Texels(Span<std::byte> data,
+                        const TexelCopyBufferLayout& dataLayout,
+                        const Extent3D& copySize) {
+    const uint64_t bytesPerImage =
+        static_cast<uint64_t>(dataLayout.rowsPerImage) * dataLayout.bytesPerRow;
+    for (uint32_t z = 0; z < copySize.depthOrArrayLayers; ++z) {
+        for (uint32_t y = 0; y < copySize.height; ++y) {
+            const uint64_t rowOffset = dataLayout.offset + z * bytesPerImage +
+                                       static_cast<uint64_t>(y) * dataLayout.bytesPerRow;
+            Span<std::byte> row =
+                data.subspan(checked_cast<size_t>(rowOffset), size_t{copySize.width} * 4u);
+            for (size_t i = 0; i < row.size(); i += 4) {
+                std::swap(row[i], row[i + 2]);
+            }
+        }
+    }
 }
 
 MaybeError DoTexSubImage(const OpenGLFunctions& gl,

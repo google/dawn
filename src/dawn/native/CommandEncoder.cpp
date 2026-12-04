@@ -1952,7 +1952,7 @@ void CommandEncoder::APICopyBufferToTexture(const TexelCopyBufferInfo* source,
                                  source->buffer, dst.texture.Get());
                 return {};
             }
-            if (GetDevice()->IsToggleEnabled(Toggle::UseBlitForB2T) &&
+            if (UsesBufferToTextureBlit(GetDevice(), dst.texture->GetFormat().format) &&
                 IsBufferToTextureBlitSupported(source->buffer, dst, *copySize)) {
                 // This function might create new resources. Need to lock the Device.
                 // TODO(crbug.com/dawn/1618): In future, all temp resources should be created at

@@ -288,8 +288,6 @@ void ContextEGL::RequestRequiredExtensionsExplicitly() {
         "GL_EXT_texture_compression_s3tc",
         "GL_EXT_texture_compression_s3tc_srgb",
         "GL_OES_EGL_image",
-        "GL_EXT_texture_format_BGRA8888",
-        "GL_APPLE_texture_format_BGRA8888",
         "GL_EXT_color_buffer_float",
         "GL_EXT_color_buffer_half_float",
         "GL_EXT_multisampled_render_to_texture",
