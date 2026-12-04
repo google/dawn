@@ -2256,6 +2256,168 @@ DAWN_INSTANTIATE_TEST(
                   "use_blit_for_buffer_to_stencil_texture_copy"}),
     VulkanBackend({"nonzero_clear_resources_on_creation_for_testing"}));
 
+using RequestRG11B10UfloatRenderable = bool;
+DAWN_TEST_PARAM_STRUCT(RG11B10UfloatZeroInitParams, RequestRG11B10UfloatRenderable);
+
+// Tests lazy-clearing RG11B10Ufloat textures both with and without requesting
+// RG11B10UfloatRenderable (exercising both the renderable and non-renderable
+// Texture::ClearTexture paths on OpenGL / OpenGL ES).
+class TextureZeroInitRG11B10UfloatTest : public DawnTestWithParams<RG11B10UfloatZeroInitParams> {
+  protected:
+    void SetUp() override {
+        DawnTestWithParams<RG11B10UfloatZeroInitParams>::SetUp();
+        if (IsSkipped()) {
+            return;
+        }
+        DAWN_TEST_UNSUPPORTED_IF(UsesWire());
+        // Verify RG11B10UfloatRenderable matches the param: disabled if unrequested,
+        // required on OpenGL/GLES if requested, or skipped on unsupported non-GL adapters.
+        if (!GetParam().mRequestRG11B10UfloatRenderable) {
+            EXPECT_FALSE(device.HasFeature(wgpu::FeatureName::RG11B10UfloatRenderable));
+        } else {
+            if (IsOpenGL() || IsOpenGLES()) {
+                EXPECT_TRUE(device.HasFeature(wgpu::FeatureName::RG11B10UfloatRenderable));
+            }
+            DAWN_TEST_UNSUPPORTED_IF(
+                !device.HasFeature(wgpu::FeatureName::RG11B10UfloatRenderable));
+        }
+    }
+
+    std::vector<wgpu::FeatureName> GetRequiredFeatures() override {
+        if (GetParam().mRequestRG11B10UfloatRenderable &&
+            SupportsFeatures({wgpu::FeatureName::RG11B10UfloatRenderable})) {
+            return {wgpu::FeatureName::RG11B10UfloatRenderable};
+        }
+        return {};
+    }
+
+    wgpu::Texture CreateRG11B10UfloatTexture(wgpu::TextureUsage usage) {
+        wgpu::TextureDescriptor descriptor;
+        descriptor.size = {kSize, kSize, 1};
+        descriptor.format = wgpu::TextureFormat::RG11B10Ufloat;
+        descriptor.usage = usage;
+        return device.CreateTexture(&descriptor);
+    }
+
+    void ExpectTextureContents(const wgpu::Texture& texture,
+                               uint32_t expectedLazyClears,
+                               const std::vector<uint32_t>& expected) {
+        const uint32_t bytesPerRow =
+            utils::GetMinimumBytesPerRow(wgpu::TextureFormat::RG11B10Ufloat, kSize);
+        DAWN_ASSERT(bytesPerRow == kSize * sizeof(uint32_t));
+        DAWN_ASSERT(expected.size() == static_cast<size_t>(kSize) * kSize);
+
+        // Pre-initialize the readback buffer with a non-zero sentinel so that (1) blit-based T2B
+        // paths don't add a separate buffer lazy clear, and (2) we verify the copy overwrites it.
+        std::vector<uint32_t> sentinel(static_cast<size_t>(kSize) * kSize, 0xdeadbeef);
+        wgpu::Buffer readbackBuffer =
+            utils::CreateBufferFromData(device, sentinel.data(), sentinel.size() * sizeof(uint32_t),
+                                        wgpu::BufferUsage::CopySrc | wgpu::BufferUsage::CopyDst);
+
+        wgpu::TexelCopyTextureInfo srcView =
+            utils::CreateTexelCopyTextureInfo(texture, 0, {0, 0, 0});
+        wgpu::TexelCopyBufferInfo dstView =
+            utils::CreateTexelCopyBufferInfo(readbackBuffer, 0, bytesPerRow, kSize);
+        wgpu::Extent3D copySize = {kSize, kSize, 1};
+
+        wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+        encoder.CopyTextureToBuffer(&srcView, &dstView, &copySize);
+        wgpu::CommandBuffer commands = encoder.Finish();
+
+        EXPECT_LAZY_CLEAR(expectedLazyClears, queue.Submit(1, &commands));
+        EXPECT_TRUE(native::IsTextureSubresourceInitialized(texture.Get(), 0, 1, 0, 1));
+        EXPECT_BUFFER_U32_RANGE_EQ(expected.data(), readbackBuffer, 0, expected.size());
+    }
+
+    static constexpr uint32_t kSize = 128;
+};
+
+// First usage is CopyTextureToBuffer on a texture without RenderAttachment usage.
+TEST_P(TextureZeroInitRG11B10UfloatTest, CopyTextureToBufferSource) {
+    wgpu::Texture texture =
+        CreateRG11B10UfloatTexture(wgpu::TextureUsage::CopySrc | wgpu::TextureUsage::CopyDst);
+
+    std::vector<uint32_t> expectedZeros(static_cast<size_t>(kSize) * kSize, 0u);
+    ExpectTextureContents(texture, /*expectedLazyClears=*/1u, expectedZeros);
+}
+
+// First usage is a render pass with LoadOp::Load on an uninitialized RG11B10Ufloat color target.
+TEST_P(TextureZeroInitRG11B10UfloatTest, RenderPassLoadOpLoad) {
+    DAWN_TEST_UNSUPPORTED_IF(!GetParam().mRequestRG11B10UfloatRenderable);
+
+    wgpu::Texture texture = CreateRG11B10UfloatTexture(wgpu::TextureUsage::RenderAttachment |
+                                                       wgpu::TextureUsage::CopySrc);
+
+    utils::ComboRenderPassDescriptor renderPassDesc({texture.CreateView()});
+    // Specify LoadOp::Load with a non-zero clearValue; it should still be cleared to zero via the
+    // render pass loadOp without an extra Texture::ClearTexture lazy clear.
+    renderPassDesc.cColorAttachments[0].loadOp = wgpu::LoadOp::Load;
+    renderPassDesc.cColorAttachments[0].clearValue = {0.5, 0.5, 0.5, 0.5};
+    renderPassDesc.cColorAttachments[0].storeOp = wgpu::StoreOp::Store;
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    encoder.BeginRenderPass(&renderPassDesc).End();
+    wgpu::CommandBuffer commands = encoder.Finish();
+    EXPECT_LAZY_CLEAR(0u, queue.Submit(1, &commands));
+    EXPECT_TRUE(native::IsTextureSubresourceInitialized(texture.Get(), 0, 1, 0, 1));
+
+    std::vector<uint32_t> expectedZeros(static_cast<size_t>(kSize) * kSize, 0u);
+    ExpectTextureContents(texture, /*expectedLazyClears=*/0u, expectedZeros);
+}
+
+// Partial CopyBufferToTexture triggers lazy clear on the untouched region of an RG11B10Ufloat
+// texture while preserving the uploaded region.
+TEST_P(TextureZeroInitRG11B10UfloatTest, PartialCopyBufferToTexture) {
+    wgpu::Texture texture =
+        CreateRG11B10UfloatTexture(wgpu::TextureUsage::CopySrc | wgpu::TextureUsage::CopyDst);
+
+    // Packed RG11B10Ufloat encoding for (0.5, 0.25, 2.0), distinct from NonZero creation clear
+    // (1.0, 1.0, 1.0) on OpenGL ES:
+    // R (11-bit): 0.5  -> exp=14 (0x380), mant=0
+    // G (11-bit): 0.25 -> exp=13 (0x340), mant=0
+    // B (10-bit): 2.0  -> exp=16 (0x200), mant=0
+    constexpr uint32_t kUploadPacked = 0x380u | (0x340u << 11) | (0x200u << 22);
+    constexpr uint32_t kHalfWidth = kSize / 2;
+    const uint32_t uploadBytesPerRow =
+        utils::GetMinimumBytesPerRow(wgpu::TextureFormat::RG11B10Ufloat, kHalfWidth);
+    DAWN_ASSERT(uploadBytesPerRow == kHalfWidth * sizeof(uint32_t));
+    std::vector<uint32_t> uploadData(static_cast<size_t>(kHalfWidth) * kSize, kUploadPacked);
+    wgpu::Buffer uploadBuffer =
+        utils::CreateBufferFromData(device, uploadData.data(), uploadData.size() * sizeof(uint32_t),
+                                    wgpu::BufferUsage::CopySrc);
+
+    wgpu::TexelCopyBufferInfo srcBuf =
+        utils::CreateTexelCopyBufferInfo(uploadBuffer, 0, uploadBytesPerRow, kSize);
+    wgpu::TexelCopyTextureInfo dstTex = utils::CreateTexelCopyTextureInfo(texture, 0, {0, 0, 0});
+    wgpu::Extent3D partialCopySize = {kHalfWidth, kSize, 1};
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    encoder.CopyBufferToTexture(&srcBuf, &dstTex, &partialCopySize);
+    wgpu::CommandBuffer commands = encoder.Finish();
+    EXPECT_LAZY_CLEAR(1u, queue.Submit(1, &commands));
+    EXPECT_TRUE(native::IsTextureSubresourceInitialized(texture.Get(), 0, 1, 0, 1));
+
+    std::vector<uint32_t> expected(static_cast<size_t>(kSize) * kSize, 0u);
+    for (uint32_t y = 0; y < kSize; ++y) {
+        for (uint32_t x = 0; x < kHalfWidth; ++x) {
+            expected[y * kSize + x] = kUploadPacked;
+        }
+    }
+    ExpectTextureContents(texture, /*expectedLazyClears=*/0u, expected);
+}
+
+DAWN_INSTANTIATE_TEST_P(
+    TextureZeroInitRG11B10UfloatTest,
+    {D3D11Backend({"nonzero_clear_resources_on_creation_for_testing"}),
+     D3D12Backend({"nonzero_clear_resources_on_creation_for_testing"}),
+     D3D12Backend({"nonzero_clear_resources_on_creation_for_testing"}, {"use_d3d12_render_pass"}),
+     OpenGLBackend({"nonzero_clear_resources_on_creation_for_testing"}),
+     OpenGLESBackend({"nonzero_clear_resources_on_creation_for_testing"}),
+     OpenGLESBackend({"gl_defer", "nonzero_clear_resources_on_creation_for_testing"}),
+     MetalBackend({"nonzero_clear_resources_on_creation_for_testing"}),
+     VulkanBackend({"nonzero_clear_resources_on_creation_for_testing"})},
+    {/*RequestRG11B10UfloatRenderable=*/false, /*RequestRG11B10UfloatRenderable=*/true});
+
 // =============================================================================
 // LazyClearRenderPassAttachments must take sub-rect RenderPassRenderArea into
 // account. Tests based on a Project Fortify-produced POC.

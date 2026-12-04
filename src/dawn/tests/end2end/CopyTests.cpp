@@ -99,10 +99,33 @@ struct ColorRGB10A2 {
     uint32_t mPackedColor = 0;
 };
 
+struct ColorRG11B10Ufloat {
+    static constexpr size_t kNumComponents = 3;
+    static constexpr size_t kDataSize = sizeof(uint32_t);
+    using ComponentRepresentation = uint32_t;
+
+    // Get representation of one component.
+    uint32_t GetCompRep(size_t idx) const {
+        switch (idx) {
+            case 0:
+                return mPackedColor & 0x7ff;
+            case 1:
+                return (mPackedColor >> 11) & 0x7ff;
+            case 2:
+                return (mPackedColor >> 22) & 0x3ff;
+            default:
+                DAWN_UNREACHABLE();
+        }
+    }
+
+    uint32_t mPackedColor = 0;
+};
+
 static_assert(sizeof(Color<uint8_t, 1>) == 1, "Unexpected padding");
 static_assert(sizeof(Color<uint8_t, 2>) == 2, "Unexpected padding");
 static_assert(sizeof(Color<uint16_t, 1>) == 2, "Unexpected padding");
 static_assert(sizeof(ColorRGB10A2) == 4, "Unexpected padding");
+static_assert(sizeof(ColorRG11B10Ufloat) == 4, "Unexpected padding");
 
 template <typename ColorType>
 class ColorExpectation : public detail::CustomTextureExpectation {
@@ -475,6 +498,18 @@ class CopyTests {
             }
         }
     }
+    static bool ShouldSuppressRG11B10UfloatCopy(const DawnTestBase& test) {
+        // TODO(dawn:1913): RG11B10Ufloat copy failing for Metal backend on Mac Intel.
+        if (test.IsMacOS() && test.IsIntel() && test.IsMetal()) {
+            return true;
+        }
+        // TODO(dawn:1935): RG11B10Ufloat copy failing for D3D11 and OpenGLES backends on Intel
+        // Gen12.
+        if ((test.IsD3D11() || test.IsOpenGLES()) && test.IsIntelGen12()) {
+            return true;
+        }
+        return false;
+    }
 };
 
 using TextureFormat = wgpu::TextureFormat;
@@ -489,12 +524,21 @@ class CopyTests_WithFormatParam : public CopyTests,
 
     void SetUp() override {
         DawnTestWithParams<CopyTextureFormatParams>::SetUp();
+        if (IsSkipped()) {
+            return;
+        }
         switch (GetParam().mTextureFormat) {
             case wgpu::TextureFormat::R16Unorm:
             case wgpu::TextureFormat::RG16Unorm:
             case wgpu::TextureFormat::RGBA16Unorm:
                 DAWN_TEST_UNSUPPORTED_IF(
                     !device.HasFeature(wgpu::FeatureName::Unorm16TextureFormats));
+                break;
+            case wgpu::TextureFormat::RG11B10Ufloat:
+                DAWN_SUPPRESS_TEST_IF(ShouldSuppressRG11B10UfloatCopy(*this));
+                if (IsOpenGL() || IsOpenGLES()) {
+                    EXPECT_TRUE(device.HasFeature(wgpu::FeatureName::RG11B10UfloatRenderable));
+                }
                 break;
             default:
                 break;
@@ -510,6 +554,11 @@ class CopyTests_WithFormatParam : public CopyTests,
             case wgpu::TextureFormat::RGBA16Unorm:
                 if (SupportsFeatures({wgpu::FeatureName::Unorm16TextureFormats})) {
                     requiredFeatures.push_back(wgpu::FeatureName::Unorm16TextureFormats);
+                }
+                break;
+            case wgpu::TextureFormat::RG11B10Ufloat:
+                if (SupportsFeatures({wgpu::FeatureName::RG11B10UfloatRenderable})) {
+                    requiredFeatures.push_back(wgpu::FeatureName::RG11B10UfloatRenderable);
                 }
                 break;
             default:
@@ -551,6 +600,51 @@ class CopyTests_WithFormatParam : public CopyTests,
     }
 };
 
+using RequestRG11B10UfloatRenderable = bool;
+DAWN_TEST_PARAM_STRUCT(CopyRG11B10UfloatParams, RequestRG11B10UfloatRenderable);
+
+class CopyTests_RG11B10Ufloat : public CopyTests,
+                                public DawnTestWithParams<CopyRG11B10UfloatParams> {
+  protected:
+    struct TextureSpec : CopyTests::TextureSpec {
+        TextureSpec() { format = wgpu::TextureFormat::RG11B10Ufloat; }
+    };
+
+    void SetUp() override {
+        DawnTestWithParams<CopyRG11B10UfloatParams>::SetUp();
+        if (IsSkipped()) {
+            return;
+        }
+        DAWN_SUPPRESS_TEST_IF(ShouldSuppressRG11B10UfloatCopy(*this));
+        // Verify RG11B10UfloatRenderable matches the param: disabled if unrequested,
+        // required on OpenGL/GLES if requested, or skipped on unsupported non-GL adapters.
+        if (!GetParam().mRequestRG11B10UfloatRenderable) {
+            EXPECT_FALSE(device.HasFeature(wgpu::FeatureName::RG11B10UfloatRenderable));
+        } else {
+            if (IsOpenGL() || IsOpenGLES()) {
+                EXPECT_TRUE(device.HasFeature(wgpu::FeatureName::RG11B10UfloatRenderable));
+            }
+            DAWN_TEST_UNSUPPORTED_IF(
+                !device.HasFeature(wgpu::FeatureName::RG11B10UfloatRenderable));
+        }
+    }
+
+    std::vector<wgpu::FeatureName> GetRequiredFeatures() override {
+        if (GetParam().mRequestRG11B10UfloatRenderable &&
+            SupportsFeatures({wgpu::FeatureName::RG11B10UfloatRenderable})) {
+            return {wgpu::FeatureName::RG11B10UfloatRenderable};
+        }
+        return {};
+    }
+
+    uint32_t GetTextureBytesPerRowAlignment() const { return kTextureBytesPerRowAlignment; }
+
+    BufferSpec MinimumBufferSpec(uint32_t width, uint32_t height, uint32_t depth = 1) {
+        return CopyTests::MinimumBufferSpec(width, height, depth,
+                                            wgpu::TextureFormat::RG11B10Ufloat);
+    }
+};
+
 class CopyTests_T2B : public CopyTests_WithFormatParam {
   protected:
     std::vector<wgpu::FeatureName> GetRequiredFeatures() override {
@@ -582,15 +676,13 @@ class CopyTests_T2B : public CopyTests_WithFormatParam {
         DAWN_SUPPRESS_TEST_IF((format == wgpu::TextureFormat::R32Float ||
                                format == wgpu::TextureFormat::RG32Float ||
                                format == wgpu::TextureFormat::RGBA32Float ||
-                               format == wgpu::TextureFormat::RGBA16Float ||
-                               format == wgpu::TextureFormat::RG11B10Ufloat) &&
+                               format == wgpu::TextureFormat::RGBA16Float) &&
                               IsMacOS() && IsIntel() && IsMetal());
 
         // TODO(dawn:1935): Many 16 float formats tests failing for D3D11 and OpenGLES backends on
         // Intel Gen12.
         DAWN_SUPPRESS_TEST_IF((format == wgpu::TextureFormat::R16Float ||
-                               format == wgpu::TextureFormat::RGBA16Float ||
-                               format == wgpu::TextureFormat::RG11B10Ufloat) &&
+                               format == wgpu::TextureFormat::RGBA16Float) &&
                               (IsD3D11() || IsOpenGLES()) && IsIntelGen12());
 
         // TODO(crbug.com/463661449): Flaky on Snapdragon X Elite SoCs w/ D3D11.
@@ -755,8 +847,57 @@ class CopyTests_T2B : public CopyTests_WithFormatParam {
     }
 };
 
-class CopyTests_B2T : public CopyTests_WithFormatParam {
+template <typename Parent>
+class CopyTests_B2TBase : public Parent {
   protected:
+    using BufferSpec = typename Parent::BufferSpec;
+    using TextureSpec = typename Parent::TextureSpec;
+    using Parent::AddTextureExpectation;
+    using Parent::CopyTextureData;
+    using Parent::device;
+    using Parent::GetExpectedTextureData;
+    using Parent::GetTextureBytesPerRowAlignment;
+    using Parent::IsAndroid;
+    using Parent::IsImgTec;
+    using Parent::IsOpenGLES;
+    using Parent::IsQualcomm;
+    using Parent::MinimumBufferSpec;
+    using Parent::queue;
+
+    void TestTextureRegionAligned() {
+        // TODO(crbug.com/40238674): Fails on Pixel 10.
+        DAWN_SUPPRESS_TEST_IF(IsImgTec());
+        // TODO(crbug.com/dawn/2294): diagnose T2B failures on Pixel 4 OpenGLES
+        DAWN_SUPPRESS_TEST_IF(IsOpenGLES() && IsAndroid() && IsQualcomm());
+
+        constexpr uint32_t kWidth = 256;
+        constexpr uint32_t kHeight = 128;
+        for (unsigned int w : {64, 128, 256}) {
+            for (unsigned int h : {16, 32, 48}) {
+                TextureSpec textureSpec;
+                textureSpec.textureSize = {kWidth, kHeight, 1};
+                DoTest(textureSpec, MinimumBufferSpec(w, h), {w, h, 1});
+            }
+        }
+    }
+
+    void TestTexture3DSubRegion() {
+        // TODO(crbug.com/40238674): Fails on Pixel 10.
+        DAWN_SUPPRESS_TEST_IF(IsImgTec());
+        constexpr uint32_t kWidth = 256;
+        constexpr uint32_t kHeight = 128;
+        constexpr uint32_t kDepth = 6;
+        constexpr uint32_t kBaseDepth = 2u;
+        constexpr uint32_t kCopyDepth = 3u;
+
+        TextureSpec textureSpec;
+        textureSpec.copyOrigin = {0, 0, kBaseDepth};
+        textureSpec.textureSize = {kWidth, kHeight, kDepth};
+
+        DoTest(textureSpec, MinimumBufferSpec(kWidth, kHeight, kCopyDepth),
+               {kWidth / 2, kHeight / 2, kCopyDepth}, wgpu::TextureDimension::e3D);
+    }
+
     void DoTest(const TextureSpec& textureSpec,
                 const BufferSpec& bufferSpec,
                 const wgpu::Extent3D& copySize,
@@ -778,6 +919,10 @@ class CopyTests_B2T : public CopyTests_WithFormatParam {
             case wgpu::TextureFormat::RGB10A2Unorm:
                 DoTestImpl<ColorRGB10A2>(textureSpec, bufferSpec, copySize, dimension,
                                          /*tolerance=*/1);
+                break;
+            case wgpu::TextureFormat::RG11B10Ufloat:
+                DoTestImpl<ColorRG11B10Ufloat>(textureSpec, bufferSpec, copySize, dimension,
+                                               /*tolerance=*/0);
                 break;
             case wgpu::TextureFormat::R16Float:
                 DoTestImpl<ColorF16<1>>(textureSpec, bufferSpec, copySize, dimension,
@@ -918,6 +1063,8 @@ class CopyTests_B2T : public CopyTests_WithFormatParam {
         }
     }
 };
+
+class CopyTests_B2T : public CopyTests_B2TBase<CopyTests_WithFormatParam> {};
 
 template <typename Parent>
 class CopyTests_T2TBase : public CopyTests, public Parent {
@@ -2667,15 +2814,26 @@ class ExpectRG11B10Ufloat : public detail::Expectation {
     std::vector<uint32_t> mExpected;
 };
 
+DAWN_INSTANTIATE_TEST(CopyTests_T2B_No_Format_Param,
+                      D3D11Backend(),
+                      D3D11Backend({"d3d11_disable_map_on_default_buffers"}),
+                      D3D12Backend(),
+                      MetalBackend(),
+                      OpenGLBackend(),
+                      OpenGLESBackend(),
+                      OpenGLESBackend({"gl_defer"}),
+                      VulkanBackend(),
+                      VulkanBackend({"use_blit_for_depth32float_texture_to_buffer_copy"}),
+                      WebGPUBackend());
+
+// Exercises RG11B10Ufloat partial B2T lazy-clear + full T2B readback both with and without
+// requesting RG11B10UfloatRenderable.
+class CopyTests_T2B_RG11B10Ufloat : public CopyTests_RG11B10Ufloat {};
+
 // Test that texture-to-buffer copy for RG11B10Ufloat works correctly, cloned from CTS:
 // webgpu:api,operation,command_buffer,image_copy:mip_levels:initMethod="CopyB2T";checkMethod="FullCopyT2B";format="rg11b10ufloat";dimension="2d"
 // (subcase: copySizeInBlocks={5,4,1}, originInBlocks={3,2,0}, mipLevel=1, textureSize=[16,12,1]).
-TEST_P(CopyTests_T2B_No_Format_Param, RG11B10UfloatMipLevel) {
-    // TODO(dawn:1913): RG11B10Ufloat copy failing for Metal backend on Mac Intel.
-    DAWN_SUPPRESS_TEST_IF(IsMacOS() && IsIntel() && IsMetal());
-    // TODO(dawn:1935): RG11B10Ufloat copy failing for D3D11 and OpenGLES backends on Intel Gen12.
-    DAWN_SUPPRESS_TEST_IF((IsD3D11() || IsOpenGLES()) && IsIntelGen12());
-
+TEST_P(CopyTests_T2B_RG11B10Ufloat, MipLevel) {
     constexpr wgpu::TextureFormat kFormat = wgpu::TextureFormat::RG11B10Ufloat;
     constexpr uint32_t kMipLevel = 1;
     constexpr uint32_t kTextureWidth = 16;
@@ -2761,18 +2919,12 @@ TEST_P(CopyTests_T2B_No_Format_Param, RG11B10UfloatMipLevel) {
     }
 }
 
-DAWN_INSTANTIATE_TEST(CopyTests_T2B_No_Format_Param,
-                      D3D11Backend(),
-                      D3D11Backend({"d3d11_disable_map_on_default_buffers"}),
-                      D3D12Backend(),
-                      MetalBackend(),
-                      OpenGLBackend(),
-                      OpenGLESBackend(),
-                      OpenGLESBackend({"gl_defer"}),
-                      OpenGLESBackend({"use_blit_for_rg11b10ufloat_texture_copy"}),
-                      VulkanBackend(),
-                      VulkanBackend({"use_blit_for_depth32float_texture_to_buffer_copy"}),
-                      WebGPUBackend());
+DAWN_INSTANTIATE_TEST_P(CopyTests_T2B_RG11B10Ufloat,
+                        {D3D11Backend(), D3D11Backend({"d3d11_disable_map_on_default_buffers"}),
+                         D3D12Backend(), MetalBackend(), OpenGLBackend(), OpenGLESBackend(),
+                         OpenGLESBackend({"gl_defer"}), VulkanBackend(), WebGPUBackend()},
+                        {/*RequestRG11B10UfloatRenderable=*/false,
+                         /*RequestRG11B10UfloatRenderable=*/true});
 
 class CopyTests_T2B_Compat : public CopyTests_T2B {
   protected:
@@ -3047,20 +3199,7 @@ TEST_P(CopyTests_B2T, PixelReadUnaligned) {
 
 // Test that copying regions with 256-byte aligned sizes works
 TEST_P(CopyTests_B2T, TextureRegionAligned) {
-    // TODO(crbug.com/40238674): Fails on Pixel 10.
-    DAWN_SUPPRESS_TEST_IF(IsImgTec());
-    // TODO(crbug.com/dawn/2294): diagnose T2B failures on Pixel 4 OpenGLES
-    DAWN_SUPPRESS_TEST_IF(IsOpenGLES() && IsAndroid() && IsQualcomm());
-
-    constexpr uint32_t kWidth = 256;
-    constexpr uint32_t kHeight = 128;
-    for (unsigned int w : {64, 128, 256}) {
-        for (unsigned int h : {16, 32, 48}) {
-            TextureSpec textureSpec;
-            textureSpec.textureSize = {kWidth, kHeight, 1};
-            DoTest(textureSpec, MinimumBufferSpec(w, h), {w, h, 1});
-        }
-    }
+    TestTextureRegionAligned();
 }
 
 // Test that copying regions without 256-byte aligned sizes works
@@ -3417,20 +3556,7 @@ TEST_P(CopyTests_B2T, Texture3DFull) {
 
 // Test that copying a range of texture 3D Depths in one texture-to-buffer-copy works.
 TEST_P(CopyTests_B2T, Texture3DSubRegion) {
-    // TODO(crbug.com/40238674): Fails on Pixel 10.
-    DAWN_SUPPRESS_TEST_IF(IsImgTec());
-    constexpr uint32_t kWidth = 256;
-    constexpr uint32_t kHeight = 128;
-    constexpr uint32_t kDepth = 6;
-    constexpr uint32_t kBaseDepth = 2u;
-    constexpr uint32_t kCopyDepth = 3u;
-
-    TextureSpec textureSpec;
-    textureSpec.copyOrigin = {0, 0, kBaseDepth};
-    textureSpec.textureSize = {kWidth, kHeight, kDepth};
-
-    DoTest(textureSpec, MinimumBufferSpec(kWidth, kHeight, kCopyDepth),
-           {kWidth / 2, kHeight / 2, kCopyDepth}, wgpu::TextureDimension::e3D);
+    TestTexture3DSubRegion();
 }
 
 TEST_P(CopyTests_B2T, Texture3DNoSplitRowDataWithEmptyFirstRow) {
@@ -3608,18 +3734,28 @@ TEST_P(CopyTests_B2T, Texture1DFull) {
            wgpu::TextureDimension::e1D);
 }
 
-DAWN_INSTANTIATE_TEST_P(CopyTests_B2T,
-                        {D3D11Backend(), D3D11Backend({"d3d11_disable_cpu_buffers"}),
-                         D3D12Backend(), MetalBackend(), OpenGLBackend(), OpenGLESBackend(),
-                         OpenGLESBackend({"gl_defer"}),
-                         OpenGLESBackend({"gl_force_es_31_and_no_extensions"}), VulkanBackend(),
-                         WebGPUBackend()},
+std::vector<BackendTestConfig> CopyB2TBackends() {
+    return {D3D11Backend(),
+            D3D11Backend({"d3d11_disable_cpu_buffers"}),
+            D3D12Backend(),
+            MetalBackend(),
+            OpenGLBackend(),
+            OpenGLESBackend(),
+            OpenGLESBackend({"gl_defer"}),
+            OpenGLESBackend({"gl_force_es_31_and_no_extensions"}),
+            VulkanBackend(),
+            WebGPUBackend()};
+}
+
+DAWN_INSTANTIATE_TEST_B(CopyTests_B2T,
+                        CopyB2TBackends(),
                         {
                             wgpu::TextureFormat::R8Unorm,
                             wgpu::TextureFormat::RG8Unorm,
                             wgpu::TextureFormat::RGBA8Unorm,
 
                             wgpu::TextureFormat::RGB10A2Unorm,
+                            wgpu::TextureFormat::RG11B10Ufloat,
 
                             wgpu::TextureFormat::R16Float,
                             wgpu::TextureFormat::R16Unorm,
@@ -3638,6 +3774,55 @@ DAWN_INSTANTIATE_TEST_P(CopyTests_B2T,
 
                             wgpu::TextureFormat::BGRA8Unorm,
                         });
+
+// Exercises RG11B10Ufloat partial-copy B2T lazy-clear paths across 2D, mip, 2D array, and 3D
+// both with and without requesting RG11B10UfloatRenderable.
+class CopyTests_B2T_RG11B10Ufloat : public CopyTests_B2TBase<CopyTests_RG11B10Ufloat> {};
+
+TEST_P(CopyTests_B2T_RG11B10Ufloat, TextureRegionAligned) {
+    TestTextureRegionAligned();
+}
+
+TEST_P(CopyTests_B2T_RG11B10Ufloat, TextureMipSubRegion) {
+    // TODO(crbug.com/40238674): Fails on Pixel 10.
+    DAWN_SUPPRESS_TEST_IF(IsImgTec());
+    constexpr uint32_t kWidth = 256;
+    constexpr uint32_t kHeight = 128;
+    constexpr uint32_t kMipLevel = 2;
+
+    TextureSpec textureSpec;
+    textureSpec.textureSize = {kWidth, kHeight, 1};
+    textureSpec.copyLevel = kMipLevel;
+    textureSpec.levelCount = kMipLevel + 1;
+    textureSpec.copyOrigin = {kWidth >> (kMipLevel + 1), kHeight >> (kMipLevel + 1), 0};
+
+    DoTest(textureSpec, MinimumBufferSpec(kWidth >> (kMipLevel + 1), kHeight >> (kMipLevel + 1)),
+           {kWidth >> (kMipLevel + 1), kHeight >> (kMipLevel + 1), 1});
+}
+
+TEST_P(CopyTests_B2T_RG11B10Ufloat, Texture2DArrayPartialSubRegion) {
+    // TODO(crbug.com/40238674): Fails on Pixel 10.
+    DAWN_SUPPRESS_TEST_IF(IsImgTec());
+    constexpr uint32_t kWidth = 256;
+    constexpr uint32_t kHeight = 128;
+    constexpr uint32_t kLayers = 6;
+
+    TextureSpec textureSpec;
+    textureSpec.copyOrigin = {kWidth / 2, kHeight / 2, 2};
+    textureSpec.textureSize = {kWidth, kHeight, kLayers};
+
+    DoTest(textureSpec, MinimumBufferSpec(kWidth / 2, kHeight / 2, 3),
+           {kWidth / 2, kHeight / 2, 3});
+}
+
+TEST_P(CopyTests_B2T_RG11B10Ufloat, Texture3DSubRegion) {
+    TestTexture3DSubRegion();
+}
+
+DAWN_INSTANTIATE_TEST_B(CopyTests_B2T_RG11B10Ufloat,
+                        CopyB2TBackends(),
+                        {/*RequestRG11B10UfloatRenderable=*/false,
+                         /*RequestRG11B10UfloatRenderable=*/true});
 
 class CopyTests_B2T_No_Format_Param : public CopyTests, public DawnTest {
   protected:

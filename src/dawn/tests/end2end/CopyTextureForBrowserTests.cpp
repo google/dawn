@@ -609,6 +609,9 @@ class CopyTextureForBrowser_Formats
         if (SupportsFeatures({wgpu::FeatureName::TextureFormatsTier1})) {
             requiredFeatures.push_back(wgpu::FeatureName::TextureFormatsTier1);
         }
+        if (SupportsFeatures({wgpu::FeatureName::RG11B10UfloatRenderable})) {
+            requiredFeatures.push_back(wgpu::FeatureName::RG11B10UfloatRenderable);
+        }
         return requiredFeatures;
     }
 

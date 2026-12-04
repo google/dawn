@@ -313,6 +313,14 @@ void PhysicalDevice::InitializeSupportedFeaturesImpl() {
         EnableFeature(Feature::Float32Blendable);
     }
 
+    // RG11B10UfloatRenderable
+    // GL_R11F_G11F_B10F is color-renderable, blendable, and supports at least 4x MSAA in Desktop
+    // GL 4.4+, OpenGL ES 3.2+ (Table 8.10 / Section 9.2.5 / Section 15.1.5), and OpenGL ES 3.1
+    // with GL_EXT_color_buffer_float, which PhysicalDevice::InitializeImpl() guarantees.
+    DAWN_CHECK(mFunctions.GetVersion().IsDesktop() || mFunctions.IsAtLeastGLES(3, 2) ||
+               mFunctions.IsGLExtensionSupported("GL_EXT_color_buffer_float"));
+    EnableFeature(Feature::RG11B10UfloatRenderable);
+
     // TextureComponentSwizzle
     if (SupportTextureComponentSwizzle()) {
         EnableFeature(Feature::TextureComponentSwizzle);
