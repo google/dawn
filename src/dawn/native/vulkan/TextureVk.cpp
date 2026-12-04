@@ -1426,13 +1426,6 @@ void Texture::TweakTransition(CommandRecordingContext* recordingContext,
                               std::vector<VkImageMemoryBarrier>* barriers,
                               size_t transitionBarrierStart) {}
 
-MaybeError Texture::OnBeforeSubmit(CommandRecordingContext*) {
-    DAWN_UNREACHABLE();
-}
-MaybeError Texture::OnAfterSubmit() {
-    DAWN_UNREACHABLE();
-}
-
 //
 // InternalTexture
 //
@@ -1626,6 +1619,8 @@ void SwapChainTexture::Initialize(VkImage nativeImage) {
 //
 
 ImportedTextureBase::~ImportedTextureBase() {
+    DAWN_ASSERT(mPendingSemaphore == VK_NULL_HANDLE);
+
     // The external semaphore can be queried even after device loss or destroy (so applications can
     // keep relying on them for synchronization) so only destroy it in the destructor instead of
     // DestroyImpl.
@@ -1645,14 +1640,38 @@ void ImportedTextureBase::DestroyImpl(DestroyReason reason) {
     // - It may be called when the last ref to the texture is dropped and the texture
     //   is implicitly destroyed. This case is thread-safe because there are no
     //   other threads using the texture since there are no other live refs.
-    if (mPendingSemaphore != VK_NULL_HANDLE) {
-        ToBackend(GetDevice())->GetFencedDeleter()->DeleteWhenUnused(mPendingSemaphore);
-        mPendingSemaphore = VK_NULL_HANDLE;
+    Device* device = ToBackend(GetDevice());
+    DAWN_ASSERT(mPendingSemaphore == VK_NULL_HANDLE);
+
+    // If the texture is destroyed while the device is alive and commands using it (e.g.
+    // Queue::WriteTexture) are still pending in the recording context, run OnBeforeSubmit() now
+    // while mHandle and wait requirements are still valid so that mHandle can be cleared in
+    // Texture::DestroyImpl() and the actual submit can remain deferred.
+    if (!device->IsLost()) {
+        Queue* queue = ToBackend(device->GetQueue());
+        if (mLastSharedTextureMemoryUsageSerial > queue->GetLastSubmittedCommandSerial()) {
+            // The pending recording context holds a reference to the textures it uses, so a
+            // pending texture can only be destroyed early (explicitly).
+            DAWN_ASSERT(reason == DestroyReason::EarlyDestroy);
+            CommandRecordingContext* recordingContext =
+                queue->GetPendingRecordingContext(Queue::SubmitMode::Passive);
+            DAWN_ASSERT(recordingContext->specialSyncTextures.contains(this));
+            DAWN_ASSERT(mExternalState == ExternalState::Acquired);
+            // Any error here will lose the device, causing EndAccess() to error and mark the
+            // texture potentially uninitialized.
+            std::ignore = device->ConsumedError(OnBeforeSubmit(recordingContext));
+        }
     }
+
     Texture::DestroyImpl(reason);
 }
 
 void ImportedTextureBase::TransitionEagerlyForExport(CommandRecordingContext* recordingContext) {
+    if (mExternalState == ExternalState::EagerlyTransitioned) {
+        return;
+    }
+    DAWN_ASSERT(!IsDestroyed());
+
     mExternalState = ExternalState::EagerlyTransitioned;
 
     // Get any usage, ideally the last one to do nothing
@@ -1803,20 +1822,30 @@ MaybeError ImportedTextureBase::EndAccess(ExternalSemaphoreHandle* handle,
     bool hasPendingCommands =
         mLastSharedTextureMemoryUsageSerial > queue->GetLastSubmittedCommandSerial();
 
-    // We have to manually trigger a transition if the texture hasn't been actually used, if we
-    // need a layout transition, or if there are pending unsubmitted commands using the texture
-    // (such as a Queue::WriteTexture).
+    // We need to submit if the texture hasn't been used yet, needs a layout transition, or has
+    // pending unsubmitted commands (such as a Queue::WriteTexture).
     // TODO(crbug.com/42240696): Remove hasPendingCommands once WrapVulkanImage is removed, as
     // SharedResourceMemory::EndAccessInternal already flushes pending commands.
     if (mExternalSemaphoreHandle == kNullExternalSemaphoreHandle || targetLayout != currentLayout ||
         hasPendingCommands) {
-        mDesiredExportLayout = targetLayout;
-
         CommandRecordingContext* recordingContext = queue->GetPendingRecordingContext();
-        recordingContext->specialSyncTextures.insert(this);
+        if (IsDestroyed()) {
+            // Destroyed textures can only reach EndAccess() if they were used (unused destroyed
+            // ExternalVkImageTextures are rejected in ExportExternalTexture(), and
+            // SharedTextureMemory only calls EndAccess() for used textures). Any pending commands
+            // already recorded their export transition and pending semaphore in DestroyImpl(), so
+            // we only need to submit them.
+            DAWN_ASSERT(hasPendingCommands);
+            DAWN_ASSERT(targetLayout == currentLayout);
+            DAWN_ASSERT(recordingContext->specialSyncTextures.contains(this));
+            DAWN_ASSERT(mExternalState == ExternalState::EagerlyTransitioned);
+            DAWN_ASSERT(mPendingSemaphore != VK_NULL_HANDLE);
+        } else {
+            mDesiredExportLayout = targetLayout;
+            recordingContext->specialSyncTextures.insert(this);
+            currentLayout = targetLayout;
+        }
         DAWN_TRY(queue->SubmitPendingCommands());
-
-        currentLayout = targetLayout;
     }
     DAWN_ASSERT(mExternalSemaphoreHandle != kNullExternalSemaphoreHandle);
 
@@ -1832,6 +1861,17 @@ MaybeError ImportedTextureBase::EndAccess(ExternalSemaphoreHandle* handle,
 }
 
 MaybeError ImportedTextureBase::OnBeforeSubmit(CommandRecordingContext* context) {
+    // If the texture was destroyed while pending in this recording context, DestroyImpl() already
+    // ran OnBeforeSubmit() before clearing mHandle and wait requirements.
+    if (IsDestroyed()) {
+        DAWN_ASSERT(mExternalState == ExternalState::EagerlyTransitioned);
+        DAWN_ASSERT(mPendingSemaphore != VK_NULL_HANDLE);
+        return {};
+    }
+    DAWN_ASSERT(mPendingSemaphore == VK_NULL_HANDLE);
+
+    DAWN_TRY(AddWaitRequirements(context));
+
     // On every submit using an exportable texture, we eagerly prepare for an export. This avoids
     // the need to schedule an almost empty submit just for exporting later. To export we both need
     // to transition the resource to export it, and need an exportable semaphore for future
@@ -1862,10 +1902,16 @@ MaybeError ImportedTextureBase::OnAfterSubmit() {
 
     DAWN_TRY_ASSIGN(mExternalSemaphoreHandle,
                     device->GetExternalSemaphoreService()->ExportSemaphore(mPendingSemaphore));
-    ToBackend(GetDevice())->GetFencedDeleter()->DeleteWhenUnused(mPendingSemaphore);
-    mPendingSemaphore = VK_NULL_HANDLE;
+    ResetPendingSemaphore();
 
     return {};
+}
+
+void ImportedTextureBase::ResetPendingSemaphore() {
+    if (mPendingSemaphore != VK_NULL_HANDLE) {
+        ToBackend(GetDevice())->GetFencedDeleter()->DeleteWhenUnused(mPendingSemaphore);
+        mPendingSemaphore = VK_NULL_HANDLE;
+    }
 }
 
 //
@@ -1894,20 +1940,19 @@ void ExternalVkImageTexture::DestroyImpl(DestroyReason reason) {
     //   other threads using the texture since there are no other live refs.
     Device* device = ToBackend(GetDevice());
 
-    for (VkSemaphore semaphore : mWaitRequirements) {
-        device->GetFencedDeleter()->DeleteWhenUnused(semaphore);
-    }
-    mWaitRequirements.clear();
-
     device->GetFencedDeleter()->DeleteWhenUnused(mHandle);
-    mHandle = VK_NULL_HANDLE;
+
+    ImportedTextureBase::DestroyImpl(reason);
 
     if (mExternalAllocation != VK_NULL_HANDLE) {
         device->GetFencedDeleter()->DeleteWhenUnused(mExternalAllocation);
         mExternalAllocation = VK_NULL_HANDLE;
     }
 
-    ImportedTextureBase::DestroyImpl(reason);
+    for (VkSemaphore semaphore : mWaitRequirements) {
+        device->GetFencedDeleter()->DeleteWhenUnused(semaphore);
+    }
+    mWaitRequirements.clear();
 }
 
 MaybeUnknownError ExternalVkImageTexture::Initialize(
@@ -1999,9 +2044,25 @@ MaybeUnknownError ExternalVkImageTexture::ExportExternalTexture(VkImageLayout de
     DAWN_INVALID_IF(mExternalState == ExternalState::Released,
                     "Can't export a signal semaphore from signaled texture %s.", this);
 
-    DAWN_INVALID_IF(mExternalAllocation == VK_NULL_HANDLE,
-                    "Can't export a signal semaphore from destroyed or non-external texture %s.",
-                    this);
+    if (IsDestroyed()) {
+        // If the texture was destroyed after being used (either already submitted, or still
+        // pending in the recording context), EndAccess() will flush any pending commands and
+        // return the exported semaphore covering all work on the texture. Exporting an unused
+        // destroyed ExternalVkImageTexture does not work because its wait semaphores and VkImage
+        // are already scheduled for deletion in DestroyImpl. We accept this since
+        // ExternalVkImageTexture is being replaced by SharedTexture, so failing safely is fine.
+        Queue* queue = ToBackend(GetDevice()->GetQueue());
+        bool hasPendingCommands =
+            mLastSharedTextureMemoryUsageSerial > queue->GetLastSubmittedCommandSerial();
+        DAWN_INVALID_IF(
+            mExternalSemaphoreHandle == kNullExternalSemaphoreHandle && !hasPendingCommands,
+            "Can't export a signal semaphore from destroyed texture %s that was never "
+            "used.",
+            this);
+    } else {
+        DAWN_INVALID_IF(mExternalAllocation == VK_NULL_HANDLE,
+                        "Can't export a signal semaphore from non-external texture %s.", this);
+    }
 
     DAWN_INVALID_IF(desiredLayout != VK_IMAGE_LAYOUT_UNDEFINED,
                     "desiredLayout (%d) was not VK_IMAGE_LAYOUT_UNDEFINED", desiredLayout);
@@ -2013,11 +2074,11 @@ MaybeUnknownError ExternalVkImageTexture::ExportExternalTexture(VkImageLayout de
     return {};
 }
 
-MaybeError ExternalVkImageTexture::OnBeforeSubmit(CommandRecordingContext* context) {
+MaybeError ExternalVkImageTexture::AddWaitRequirements(CommandRecordingContext* context) {
     context->waitSemaphores.insert(context->waitSemaphores.end(), mWaitRequirements.begin(),
                                    mWaitRequirements.end());
     mWaitRequirements.clear();
-    return ImportedTextureBase::OnBeforeSubmit(context);
+    return {};
 }
 
 //
@@ -2063,7 +2124,7 @@ void SharedTexture::SetPendingAcquire(VkImageLayout pendingAcquireOldLayout,
     mPendingAcquireNewLayout = pendingAcquireNewLayout;
 }
 
-MaybeError SharedTexture::OnBeforeSubmit(CommandRecordingContext* context) {
+MaybeError SharedTexture::AddWaitRequirements(CommandRecordingContext* context) {
     Device* device = ToBackend(GetDevice());
     SharedResourceMemoryContents* contents = GetSharedResourceMemoryContents();
 
@@ -2081,7 +2142,7 @@ MaybeError SharedTexture::OnBeforeSubmit(CommandRecordingContext* context) {
         context->waitSemaphores.push_back(semaphore);
     }
 
-    return ImportedTextureBase::OnBeforeSubmit(context);
+    return {};
 }
 
 //

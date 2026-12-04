@@ -105,11 +105,6 @@ class Texture : public TextureBase {
     MaybeError EnsureSubresourceContentInitialized(CommandRecordingContext* recordingContext,
                                                    const SubresourceRange& range);
 
-    // Adds any special synchronization once for the current submit.
-    virtual MaybeError OnBeforeSubmit(CommandRecordingContext* context);
-    // Cleans up after the submit.
-    virtual MaybeError OnAfterSubmit();
-
     void SetLabelHelper(const char* prefix);
 
     void NotifySwapChainPresent();
@@ -223,14 +218,21 @@ class ImportedTextureBase : public Texture {
                          VkImageLayout* releasedOldLayout,
                          VkImageLayout* releasedNewLayout);
 
-    MaybeError OnBeforeSubmit(CommandRecordingContext* context) override;
-    MaybeError OnAfterSubmit() override;
+    // Adds any special synchronization once for the current submit.
+    MaybeError OnBeforeSubmit(CommandRecordingContext* context);
+    // Cleans up after the submit.
+    MaybeError OnAfterSubmit();
+    // Deletes any unexported pending signal semaphore (e.g. on failed submit or context reset).
+    void ResetPendingSemaphore();
 
   protected:
     using Texture::Texture;
     ~ImportedTextureBase() override;
 
     void DestroyImpl(DestroyReason reason) override;
+
+    // Adds any wait semaphores/fences required before submitting commands that use this texture.
+    virtual MaybeError AddWaitRequirements(CommandRecordingContext* context) = 0;
 
     // Eagerly transition the texture for export.
     void TransitionEagerlyForExport(CommandRecordingContext* recordingContext);
@@ -283,13 +285,12 @@ class ExternalVkImageTexture final : public ImportedTextureBase {
                                             VkImageLayout* releasedOldLayout,
                                             VkImageLayout* releasedNewLayout);
 
-    MaybeError OnBeforeSubmit(CommandRecordingContext* context) override;
-
   private:
     using ImportedTextureBase::ImportedTextureBase;
     MaybeUnknownError Initialize(const ExternalImageDescriptorVk* descriptor,
                                  external_memory::Service* externalMemoryService);
     void DestroyImpl(DestroyReason reason) override;
+    MaybeError AddWaitRequirements(CommandRecordingContext* context) override;
 
     VkDeviceMemory mExternalAllocation = VK_NULL_HANDLE;
     std::vector<VkSemaphore> mWaitRequirements;
@@ -302,8 +303,6 @@ class SharedTexture final : public ImportedTextureBase {
         SharedTextureMemory* memory,
         const UnpackedPtr<TextureDescriptor>& textureDescriptor);
 
-    MaybeError OnBeforeSubmit(CommandRecordingContext* context) override;
-
     void SetPendingAcquire(VkImageLayout pendingAcquireOldLayout,
                            VkImageLayout pendingAcquireNewLayout);
 
@@ -311,6 +310,7 @@ class SharedTexture final : public ImportedTextureBase {
     using ImportedTextureBase::ImportedTextureBase;
     void Initialize(SharedTextureMemory* memory);
     void DestroyImpl(DestroyReason reason) override;
+    MaybeError AddWaitRequirements(CommandRecordingContext* context) override;
 
     struct SharedTextureMemoryObjects {
         Ref<RefCountedVkHandle<VkImage>> vkImage;

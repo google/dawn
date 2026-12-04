@@ -31,9 +31,12 @@
 
 #include "src/dawn/native/vulkan/DeviceVk.h"
 #include "src/dawn/native/vulkan/FencedDeleter.h"
+#include "src/dawn/native/vulkan/TextureVk.h"
 #include "vulkan/vulkan_core.h"
 
 namespace dawn::native::vulkan {
+
+CommandRecordingContext::CommandRecordingContext() = default;
 
 CommandRecordingContext::~CommandRecordingContext() {
     DAWN_ASSERT(commandBuffer == VK_NULL_HANDLE);
@@ -91,6 +94,9 @@ void CommandRecordingContext::Reset(Device* device) {
     signalSemaphores.clear();
 
     tempBuffers.clear();
+    for (const auto& texture : specialSyncTextures) {
+        texture->ResetPendingSemaphore();
+    }
     specialSyncTextures.clear();
     mappableBuffersForEagerTransition.clear();
 

@@ -30,7 +30,6 @@
 #include <vector>
 
 #include "absl/container/flat_hash_set.h"
-#include "partition_alloc/pointers/raw_ptr.h"
 #include "src/dawn/common/vulkan_platform.h"
 #include "src/dawn/native/vulkan/BufferVk.h"
 #include "src/dawn/native/vulkan/VulkanFunctions.h"
@@ -38,7 +37,7 @@
 
 namespace dawn::native::vulkan {
 
-class Texture;
+class ImportedTextureBase;
 
 // Wrapping class that currently associates a command buffer to its corresponding pool.
 // TODO(dawn:1601) Revisit this structure since it is where the 1:1 mapping is implied.
@@ -51,7 +50,7 @@ struct CommandPoolAndBuffer {
 // Currently only tracks semaphores, but may be used to do barrier coalescing in the future.
 // Non-movable so callers cannot drop tracked Vulkan handles via assignment instead of Reset().
 struct CommandRecordingContext : NonMovable {
-    CommandRecordingContext() = default;
+    CommandRecordingContext();
     ~CommandRecordingContext();
 
     VkCommandBuffer commandBuffer = VK_NULL_HANDLE;
@@ -63,14 +62,15 @@ struct CommandRecordingContext : NonMovable {
     std::vector<Ref<Buffer>> tempBuffers;
 
     // Textures can have special synchronization requirements that need to be handled during submit.
-    // They are tracked here to avoid walking all the textures during submission. It is ok to keep a
-    // raw_ptr as they are kept alive by the CommandBuffer. Special synchronization can be:
+    // They are tracked here to avoid walking all the textures during submission. Keep a Ref since
+    // some operations record into the pending context without a CommandBuffer keeping the texture
+    // alive, i.e. Queue::WriteTexture. Special synchronization can be:
     //
     //  - Eager transition to a new usage after the submit.
     //  - Acquiring extra semaphores or fences.
     //  - Exporting extra semaphore or fences.
     //  - and more!
-    absl::flat_hash_set<raw_ptr<Texture>> specialSyncTextures;
+    absl::flat_hash_set<Ref<ImportedTextureBase>> specialSyncTextures;
 
     // Mappable buffers which will be eagerly transitioned to usage MapRead or MapWrite after
     // VkSubmit.

@@ -1132,11 +1132,8 @@ TEST_P(VulkanImageWrappingUsageTests, ExportAfterDeviceLostOrDestroyed) {
         ExternalImageExportInfoVkForTesting producerExport = GetExternalImageExportInfo();
         ASSERT_TRUE(mBackend->ExportImage(producerTexture, &producerExport));
 
-        // Declare wrappedTexture before testDevice so testDevice is destroyed first, cleaning up
-        // the pending recording context before wrappedTexture drops.
-        wgpu::Texture wrappedTexture;
         wgpu::Device testDevice = CreateDevice();
-        wrappedTexture = WrapVulkanImage(
+        wgpu::Texture wrappedTexture = WrapVulkanImage(
             testDevice, &defaultDescriptor, defaultTexture, std::move(producerExport.semaphores),
             producerExport.releasedOldLayout, producerExport.releasedNewLayout,
             /*isInitialized=*/true);
@@ -1149,6 +1146,7 @@ TEST_P(VulkanImageWrappingUsageTests, ExportAfterDeviceLostOrDestroyed) {
                 // - mExternalSemaphoreHandle is still null (previously triggered
                 //   SubmitPendingCommands()).
                 // - mWaitRequirements still holds the unconsumed imported wait semaphore.
+                // - mRecordingContext.specialSyncTextures holds a Ref to wrappedTexture.
                 utils::RGBA8 pixel(1, 2, 3, 4);
                 wgpu::TexelCopyTextureInfo dst = {.texture = wrappedTexture};
                 wgpu::TexelCopyBufferLayout dataLayout = {};
@@ -1161,7 +1159,8 @@ TEST_P(VulkanImageWrappingUsageTests, ExportAfterDeviceLostOrDestroyed) {
                 // Submits before device loss/destruction, so at device loss/destruction:
                 // - mExternalSemaphoreHandle is already populated (must still be rejected rather
                 //   than exported, and closed when wrappedTexture is destroyed).
-                // - mWaitRequirements has already been consumed by the submit.
+                // - The imported wait semaphore has already been consumed by the submit.
+                // - mRecordingContext.specialSyncTextures has already been cleared by the submit.
                 ClearImage(testDevice, wrappedTexture,
                            {1 / 255.0f, 2 / 255.0f, 3 / 255.0f, 4 / 255.0f});
                 break;
@@ -1174,6 +1173,10 @@ TEST_P(VulkanImageWrappingUsageTests, ExportAfterDeviceLostOrDestroyed) {
         EXPECT_FALSE(mBackend->ExportImage(wrappedTexture, &exportInfo));
         EXPECT_FALSE(exportInfo.isInitialized);
         EXPECT_TRUE(exportInfo.semaphores.empty());
+
+        // Drop the texture to verify that all resources are cleaned up without leaking or dangling.
+        wrappedTexture.Destroy();
+        wrappedTexture = nullptr;
     };
 
     auto LoseDevice = [this](const wgpu::Device& d) { LoseDeviceForTesting(d); };
@@ -1183,6 +1186,71 @@ TEST_P(VulkanImageWrappingUsageTests, ExportAfterDeviceLostOrDestroyed) {
         DoTest(usageMode, LoseDevice);
         DoTest(usageMode, DestroyDevice);
     }
+}
+
+// Test that a wrapped texture can still be exported after it is destroyed as long as it was used,
+// and that the exported semaphore covers the work that was still pending when it was destroyed.
+TEST_P(VulkanImageWrappingUsageTests, ExportAfterDestroy) {
+    // A destroyed texture that was never used has nothing to export.
+    {
+        wgpu::Device testDevice = CreateDevice();
+        wgpu::Texture wrappedTexture =
+            WrapVulkanImage(testDevice, &defaultDescriptor, defaultTexture, {},
+                            VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        ASSERT_NE(wrappedTexture.Get(), nullptr);
+        wrappedTexture.Destroy();
+
+        ExternalImageExportInfoVkForTesting exportInfo = GetExternalImageExportInfo();
+        exportInfo.isInitialized = true;  // Must be overwritten to false on failure.
+        ASSERT_DEVICE_ERROR_ON(testDevice,
+                               EXPECT_FALSE(mBackend->ExportImage(wrappedTexture, &exportInfo)));
+        EXPECT_FALSE(exportInfo.isInitialized);
+        EXPECT_TRUE(exportInfo.semaphores.empty());
+    }
+
+    // Write to the texture without submitting, then destroy it, and export directly (flushing at
+    // export time).
+    std::unique_ptr<ExternalTexture> externalTexture =
+        mBackend->CreateTexture(defaultDescriptor.size.width, defaultDescriptor.size.height,
+                                defaultDescriptor.format, defaultDescriptor.usage);
+
+    wgpu::Texture producerTexture =
+        WrapVulkanImage(secondDevice, &defaultDescriptor, externalTexture.get(), {},
+                        VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    ASSERT_NE(producerTexture.Get(), nullptr);
+
+    ExternalImageExportInfoVkForTesting producerExport = GetExternalImageExportInfo();
+    ASSERT_TRUE(mBackend->ExportImage(producerTexture, &producerExport));
+
+    wgpu::Device testDevice = CreateDevice();
+    wgpu::Texture wrappedTexture =
+        WrapVulkanImage(testDevice, &defaultDescriptor, externalTexture.get(),
+                        std::move(producerExport.semaphores), producerExport.releasedOldLayout,
+                        producerExport.releasedNewLayout, producerExport.isInitialized);
+    ASSERT_NE(wrappedTexture.Get(), nullptr);
+
+    utils::RGBA8 pixel(1, 2, 3, 4);
+    wgpu::TexelCopyTextureInfo dst = {.texture = wrappedTexture};
+    wgpu::TexelCopyBufferLayout dataLayout = {};
+    wgpu::Extent3D writeSize = {1, 1, 1};
+    testDevice.GetQueue().WriteTexture(&dst, &pixel, sizeof(pixel), &dataLayout, &writeSize);
+
+    wrappedTexture.Destroy();
+
+    ExternalImageExportInfoVkForTesting exportInfo = GetExternalImageExportInfo();
+    ASSERT_TRUE(mBackend->ExportImage(wrappedTexture, &exportInfo));
+    EXPECT_TRUE(exportInfo.isInitialized);
+    EXPECT_EQ(exportInfo.semaphores.size(), 1u);
+
+    // Import onto |device| and verify that the write is visible.
+    wgpu::Texture nextWrappedTexture = WrapVulkanImage(
+        device, &defaultDescriptor, externalTexture.get(), std::move(exportInfo.semaphores),
+        exportInfo.releasedOldLayout, exportInfo.releasedNewLayout, exportInfo.isInitialized);
+    ASSERT_NE(nextWrappedTexture.Get(), nullptr);
+
+    EXPECT_PIXEL_RGBA8_EQ(pixel, nextWrappedTexture, 0, 0);
+
+    IgnoreSignalSemaphore(nextWrappedTexture);
 }
 
 #if defined(DAWN_ENABLE_ERROR_INJECTION)

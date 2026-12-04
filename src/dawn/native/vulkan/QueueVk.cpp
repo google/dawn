@@ -318,7 +318,7 @@ MaybeError Queue::SubmitPendingCommandsImpl() {
             device, &mRecordingContext, mRecordingContext.mappableBuffersForEagerTransition);
     }
 
-    for (auto texture : mRecordingContext.specialSyncTextures) {
+    for (const auto& texture : mRecordingContext.specialSyncTextures) {
         DAWN_TRY(texture->OnBeforeSubmit(&mRecordingContext));
     }
 
@@ -372,7 +372,7 @@ MaybeError Queue::SubmitPendingCommandsImpl() {
         fencesInFlight->emplace_back(fence, GetLastSubmittedCommandSerial());
     });
 
-    for (auto texture : mRecordingContext.specialSyncTextures) {
+    for (const auto& texture : mRecordingContext.specialSyncTextures) {
         DAWN_TRY(texture->OnAfterSubmit());
     }
 
