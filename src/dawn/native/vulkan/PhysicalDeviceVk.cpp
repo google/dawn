@@ -1141,6 +1141,11 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         // crbug.com/588514168 - Driver returns wrong values for dynamically indexed reads of
         // boolean vectors.
         deviceToggles->Default(Toggle::PolyfillBoolVecDynamicLoad, true);
+
+        // crbug.com/591192563 - Driver SPIR-V compiler mishandles zero matrix constants inside
+        // structs decorated with explicit matrix layout.
+        // TODO(https://crbug.com/591192563): Limit this to old drivers once there's a driver fix.
+        deviceToggles->Default(Toggle::VulkanForkExplicitLayoutMatrixStructs, true);
     }
 
     // AMD Mesa front end optimizer bug for unary negation and abs.

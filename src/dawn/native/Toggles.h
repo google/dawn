@@ -256,6 +256,7 @@ enum class Toggle {
     MetalMaximizeConcurrentCompilation,
     VulkanPassMatrixByPointer,
     PolyfillPow,
+    VulkanForkExplicitLayoutMatrixStructs,
 
     EnumCount,
     InvalidEnum = EnumCount,

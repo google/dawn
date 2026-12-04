@@ -1097,6 +1097,12 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
       "Polyfill pow(x, y) with exp2(y * log2(x)). Works around a shader compiler bug in "
       "Qualcomm's proprietary Adreno driver.",
       "https://crbug.com/592333142", ToggleStage::Device}},
+    {Toggle::VulkanForkExplicitLayoutMatrixStructs,
+     {"vulkan_fork_explicit_layout_matrix_structs",
+      "Always fork non-block explicit-layout structs containing matrices into separate types for "
+      "host-shareable address spaces to work around a matrix layout bug in Imagination/PowerVR "
+      "drivers.",
+      "https://crbug.com/591192563", ToggleStage::Device}},
 
     // Comment to separate the }} so it is clearer what to copy-paste to add a toggle.
 }};

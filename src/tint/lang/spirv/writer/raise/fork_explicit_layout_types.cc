@@ -32,6 +32,7 @@
 #include "src/tint/lang/core/ir/builder.h"
 #include "src/tint/lang/core/ir/module.h"
 #include "src/tint/lang/core/ir/validator/validate.h"
+#include "src/tint/lang/core/type/matrix.h"
 #include "src/tint/lang/spirv/ir/builtin_call.h"
 #include "src/tint/lang/spirv/ir/copy_logical.h"
 #include "src/tint/lang/spirv/type/explicit_layout_array.h"
@@ -49,8 +50,8 @@ struct State {
     /// The IR module.
     core::ir::Module& ir;
 
-    /// The SPIR-V binary version.
-    SpvVersion version;
+    /// The transform configuration.
+    const ForkExplicitLayoutTypesConfig& config;
 
     /// The IR builder.
     core::ir::Builder b{ir};
@@ -92,7 +93,7 @@ struct State {
                 case core::AddressSpace::kFunction:
                 case core::AddressSpace::kPrivate:
                     // In SPIR-V 1.4 and earlier, Vulkan allowed explicit layout decorations.
-                    if (version > SpvVersion::kSpv14) {
+                    if (config.version > SpvVersion::kSpv14) {
                         RecordTypesThatMustNotHaveExplicitLayout(ptr);
                     }
                     break;
@@ -169,8 +170,12 @@ struct State {
     const core::type::Struct* ForkStructIfNeeded(const core::type::Struct* original_struct) {
         // Fork each member type as necessary.
         bool members_were_forked = false;
+        bool has_matrix_member = false;
         Vector<const core::type::StructMember*, 8> new_members;
         for (auto* member : original_struct->Members()) {
+            if (member->Type()->Is<core::type::Matrix>()) {
+                has_matrix_member = true;
+            }
             auto* new_member_type = GetForkedType(member->Type());
             if (!new_member_type) {
                 // The member type was not forked, so just use the original member type.
@@ -184,9 +189,14 @@ struct State {
                 member->Size(), core::IOAttributes{}));
         }
 
+        const bool force_fork_matrix_struct =
+            config.fork_explicit_layout_matrix_structs && has_matrix_member &&
+            !original_struct->StructFlags().Contains(core::type::kBlock);
+
         // If no members were forked and the struct itself is not shared with other address spaces,
         // then the original struct can safely be reused.
-        if (!must_emit_without_explicit_layout.Contains(original_struct) && !members_were_forked) {
+        if (!must_emit_without_explicit_layout.Contains(original_struct) && !members_were_forked &&
+            !force_fork_matrix_struct) {
             // TODO(crbug.com/tint/745): Remove the const_cast.
             const_cast<core::type::Struct*>(original_struct)
                 ->SetStructFlag(core::type::kExplicitLayout);
@@ -302,7 +312,7 @@ struct State {
         }
 
         // In SPIR-V 1.4 or later, use OpCopyLogical instead of member-wise copying.
-        if (version >= SpvVersion::kSpv14) {
+        if (config.version >= SpvVersion::kSpv14) {
             auto* copy =
                 ir.CreateInstruction<spirv::ir::CopyLogical>(b.InstructionResult(dst_type), src);
             return b.Append(copy)->Result();
@@ -369,10 +379,11 @@ struct State {
 
 }  // namespace
 
-Result<SuccessType> ForkExplicitLayoutTypes(core::ir::Module& ir, SpvVersion version) {
+Result<SuccessType> ForkExplicitLayoutTypes(core::ir::Module& ir,
+                                            const ForkExplicitLayoutTypesConfig& config) {
     AssertValid(ir, "before spirv.ForkExplicitLayoutTypes");
 
-    State{ir, version}.Process();
+    State{ir, config}.Process();
 
     ir.properties.Add(core::ir::Property::kAllowNonCoreTypes);
 

@@ -315,7 +315,12 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
     // ForkExplicitLayoutTypes must come after DecomposeAccess, since it rewrites
     // host-shareable array types to use the explicitly laid array type defined by the SPIR-V
     // dialect.
-    TINT_CHECK_RESULT(raise::ForkExplicitLayoutTypes(module, options.spirv_version));
+    TINT_CHECK_RESULT(raise::ForkExplicitLayoutTypes(
+        module, raise::ForkExplicitLayoutTypesConfig{
+                    .version = options.spirv_version,
+                    .fork_explicit_layout_matrix_structs =
+                        options.workarounds.fork_explicit_layout_matrix_structs,
+                }));
 
     TINT_CHECK_RESULT(raise::VarForDynamicIndex(module));
 

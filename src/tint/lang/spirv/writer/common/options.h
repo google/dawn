@@ -175,6 +175,11 @@ struct Options {
         /// Works around a shader compiler bug in Qualcomm's proprietary Adreno driver.
         bool polyfill_pow = false;
 
+        /// Set to `true` to always fork non-block structures containing matrices into separate
+        /// explicitly laid out types for host-shareable address spaces.
+        /// Works around a shader compiler bug in Imagination/PowerVR drivers.
+        bool fork_explicit_layout_matrix_structs = false;
+
         TINT_REFLECT(Workarounds,
                      polyfill_case_switch,
                      scalarize_max_min_clamp,
@@ -198,7 +203,8 @@ struct Options {
                      scalarize_clip_distances,
                      guard_sample_rate_fragment_shaders,
                      polyfill_nested_aggregate_construct,
-                     polyfill_pow);
+                     polyfill_pow,
+                     fork_explicit_layout_matrix_structs);
     };
 
     /// Any options which are controlled by the presence/absence of a vulkan extension.

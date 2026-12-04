@@ -382,6 +382,8 @@ ResultOrUnknownError<ShaderModule::ModuleAndSpirv> ShaderModule::GetHandleAndSpi
 
     req.tintOptions.workarounds.pass_matrix_by_pointer =
         GetDevice()->IsToggleEnabled(Toggle::VulkanPassMatrixByPointer);
+    req.tintOptions.workarounds.fork_explicit_layout_matrix_structs =
+        GetDevice()->IsToggleEnabled(Toggle::VulkanForkExplicitLayoutMatrixStructs);
 
     // Set internal immediate offsets
     // Size the immediate block to the pipeline's used slots so the decomposed array matches the

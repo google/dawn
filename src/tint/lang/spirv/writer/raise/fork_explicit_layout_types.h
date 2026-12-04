@@ -28,26 +28,34 @@
 #ifndef SRC_TINT_LANG_SPIRV_WRITER_RAISE_FORK_EXPLICIT_LAYOUT_TYPES_H_
 #define SRC_TINT_LANG_SPIRV_WRITER_RAISE_FORK_EXPLICIT_LAYOUT_TYPES_H_
 
-#include <cstdint>
-
+#include "src/tint/lang/spirv/writer/common/options.h"
 #include "src/tint/utils/result.h"
 
 // Forward declarations.
 namespace tint::core::ir {
 class Module;
 }
-namespace tint::spirv::writer {
-enum class SpvVersion : uint32_t;
-}
 
 namespace tint::spirv::writer::raise {
+
+/// Configuration options for the ForkExplicitLayoutTypes transform.
+struct ForkExplicitLayoutTypesConfig {
+    /// The SPIR-V binary version.
+    SpvVersion version = SpvVersion::kSpv13;
+
+    /// Set to `true` to always fork non-block structures containing matrices into separate
+    /// explicitly laid out types for host-shareable address spaces.
+    bool fork_explicit_layout_matrix_structs = false;
+};
 
 /// ForkExplicitLayoutTypes is a transform that forks array and structures types that are shared
 /// between address spaces that require explicit layout in SPIR-V and those that cannot have them.
 ///
 /// @param module the module to transform
+/// @param config the transform configuration
 /// @returns success or failure
-Result<SuccessType> ForkExplicitLayoutTypes(core::ir::Module& module, SpvVersion version);
+Result<SuccessType> ForkExplicitLayoutTypes(core::ir::Module& module,
+                                            const ForkExplicitLayoutTypesConfig& config);
 
 }  // namespace tint::spirv::writer::raise
 

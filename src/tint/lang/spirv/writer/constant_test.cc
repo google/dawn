@@ -386,5 +386,42 @@ TEST_F(SpirvWriterTest, Constant_Deduplicate) {
     EXPECT_INST("%int_42 = OpConstant %int 42");
 }
 
+TEST_F(SpirvWriterTest, Constant_StructWithZeroMatrix_ForkExplicitLayoutMatrixStructs) {
+    auto* str_ty = ty.Struct(mod.symbols.New("In"), {
+                                                        {mod.symbols.New("a"), ty.f32()},
+                                                        {mod.symbols.New("m"), ty.mat3x3<f32>()},
+                                                        {mod.symbols.New("v"), ty.vec3f()},
+                                                    });
+
+    core::ir::Var* si = nullptr;
+    core::ir::Var* p = nullptr;
+    b.Append(b.ir.root_block, [&] {
+        si = b.Var("si", ty.ptr(storage, ty.runtime_array(str_ty), read_write));
+        si->SetBindingPoint(0, 0);
+        p = b.Var<private_, read_write>(
+            "P", b.Composite(str_ty, 1_f, b.Zero<mat3x3<f32>>(), b.Splat<vec3<f32>>(42_f)));
+    });
+
+    auto* eb = b.ComputeFunction("main");
+    b.Append(eb->Block(), [&] {
+        auto* elem = b.Access(ty.ptr(storage, str_ty, read_write), si, 0_u);
+        b.Store(elem, b.Load(p));
+        b.Return(eb);
+    });
+
+    Options options;
+    options.spirv_version = SpvVersion::kSpv14;
+    options.workarounds.fork_explicit_layout_matrix_structs = true;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure() << output_;
+    EXPECT_INST("OpMemberDecorate %In_tint_explicit_layout 1 ColMajor");
+    EXPECT_INST("OpMemberDecorate %In_tint_explicit_layout 1 MatrixStride 16");
+    EXPECT_THAT(output_, testing::Not(testing::HasSubstr("OpMemberDecorate %In ")));
+    EXPECT_INST("OpConstantNull %mat3v3float");
+    EXPECT_INST("OpConstantComposite %In ");
+    EXPECT_THAT(output_,
+                testing::Not(testing::HasSubstr("OpConstantComposite %In_tint_explicit_layout")));
+}
+
 }  // namespace
 }  // namespace tint::spirv::writer

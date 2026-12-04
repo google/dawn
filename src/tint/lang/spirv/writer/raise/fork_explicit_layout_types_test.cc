@@ -84,7 +84,7 @@ $B1: {  # root
 )";
     EXPECT_EQ(src, str());
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(src, str());
 }
@@ -114,7 +114,7 @@ $B1: {  # root
 )";
     EXPECT_EQ(src, str());
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(src, str());
 }
@@ -193,7 +193,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -220,7 +220,7 @@ $B1: {  # root
 
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -258,7 +258,7 @@ $B1: {  # root
 
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -300,7 +300,7 @@ $B1: {  # root
 
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv15);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv15});
 
     EXPECT_EQ(expect, str());
 }
@@ -340,7 +340,7 @@ $B1: {  # root
 
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -384,7 +384,7 @@ $B1: {  # root
 
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv15);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv15});
 
     EXPECT_EQ(expect, str());
 }
@@ -424,7 +424,7 @@ $B1: {  # root
 
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -468,7 +468,7 @@ $B1: {  # root
 
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv15);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv15});
 
     EXPECT_EQ(expect, str());
 }
@@ -512,7 +512,7 @@ $B1: {  # root
 
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -556,7 +556,7 @@ $B1: {  # root
 
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv15);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv15});
 
     EXPECT_EQ(expect, str());
 }
@@ -591,7 +591,7 @@ $B1: {  # root
 
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -646,7 +646,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -705,7 +705,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv15);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv15});
 
     EXPECT_EQ(expect, str());
 }
@@ -783,7 +783,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -890,7 +890,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -968,7 +968,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -1075,7 +1075,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -1185,7 +1185,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -1306,7 +1306,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -1406,7 +1406,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -1497,7 +1497,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -1571,7 +1571,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -1682,7 +1682,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -1782,7 +1782,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -1944,7 +1944,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -2022,7 +2022,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -2133,7 +2133,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -2214,7 +2214,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -2328,7 +2328,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -2447,7 +2447,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -2501,7 +2501,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -2622,7 +2622,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -2726,7 +2726,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -2792,7 +2792,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv13);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv13});
 
     EXPECT_EQ(expect, str());
 }
@@ -2864,7 +2864,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv14);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv14});
 
     EXPECT_EQ(expect, str());
 }
@@ -2936,7 +2936,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv14);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv14});
 
     EXPECT_EQ(expect, str());
 }
@@ -2989,7 +2989,7 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv14);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv14});
 
     EXPECT_EQ(expect, str());
 }
@@ -3042,7 +3042,447 @@ $B1: {  # root
 }
 )";
 
-    Run(ForkExplicitLayoutTypes, SpvVersion::kSpv14);
+    Run(ForkExplicitLayoutTypes, ForkExplicitLayoutTypesConfig{SpvVersion::kSpv14});
+
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(SpirvWriter_ForkExplicitLayoutTypesTest, ForkMatrixStruct_Spv13) {
+    auto* structure =
+        ty.Struct(mod.symbols.New("MyStruct"), {
+                                                   {mod.symbols.New("a"), ty.f32()},
+                                                   {mod.symbols.New("m"), ty.mat3x3<f32>()},
+                                                   {mod.symbols.New("v"), ty.vec3f()},
+                                               });
+
+    auto* buffer = b.Var("buffer", ty.ptr(storage, structure));
+    buffer->SetBindingPoint(0, 0);
+    mod.root_block->Append(buffer);
+
+    auto* func = b.Function("foo", ty.void_());
+    b.Append(func->Block(), [&] {
+        auto* val = b.Load(buffer);
+        b.Store(buffer, val);
+        b.Return(func);
+    });
+
+    auto* src = R"(
+MyStruct = struct @align(16) {
+  a:f32 @offset(0)
+  m:mat3x3<f32> @offset(16)
+  v:vec3<f32> @offset(64)
+}
+
+$B1: {  # root
+  %buffer:ptr<storage, MyStruct, read_write> = var @binding_point(0, 0)
+}
+
+%foo = func():void {
+  $B2: {
+    %3:MyStruct = load %buffer
+    store %buffer, %3
+    ret
+  }
+}
+)";
+    EXPECT_EQ(src, str());
+
+    auto* expect = R"(
+MyStruct = struct @align(16) {
+  a:f32 @offset(0)
+  m:mat3x3<f32> @offset(16)
+  v:vec3<f32> @offset(64)
+}
+
+MyStruct_tint_explicit_layout = struct @align(16), @core.explicit_layout {
+  a:f32 @offset(0)
+  m:mat3x3<f32> @offset(16)
+  v:vec3<f32> @offset(64)
+}
+
+$B1: {  # root
+  %buffer:ptr<storage, MyStruct_tint_explicit_layout, read_write> = var @binding_point(0, 0)
+}
+
+%foo = func():void {
+  $B2: {
+    %3:MyStruct_tint_explicit_layout = load %buffer
+    %4:MyStruct = call %tint_convert_explicit_layout, %3
+    %6:MyStruct_tint_explicit_layout = call %tint_convert_explicit_layout_1, %4
+    store %buffer, %6
+    ret
+  }
+}
+%tint_convert_explicit_layout = func(%tint_source:MyStruct_tint_explicit_layout):MyStruct {
+  $B3: {
+    %9:f32 = access %tint_source, 0u
+    %10:mat3x3<f32> = access %tint_source, 1u
+    %11:vec3<f32> = access %tint_source, 2u
+    %12:MyStruct = construct %9, %10, %11
+    ret %12
+  }
+}
+%tint_convert_explicit_layout_1 = func(%tint_source_1:MyStruct):MyStruct_tint_explicit_layout {  # %tint_convert_explicit_layout_1: 'tint_convert_explicit_layout', %tint_source_1: 'tint_source'
+  $B4: {
+    %14:f32 = access %tint_source_1, 0u
+    %15:mat3x3<f32> = access %tint_source_1, 1u
+    %16:vec3<f32> = access %tint_source_1, 2u
+    %17:MyStruct_tint_explicit_layout = construct %14, %15, %16
+    ret %17
+  }
+}
+)";
+
+    ForkExplicitLayoutTypesConfig config;
+    config.version = SpvVersion::kSpv13;
+    config.fork_explicit_layout_matrix_structs = true;
+    Run(ForkExplicitLayoutTypes, config);
+
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(SpirvWriter_ForkExplicitLayoutTypesTest, ForkMatrixStruct_Spv14) {
+    auto* structure =
+        ty.Struct(mod.symbols.New("MyStruct"), {
+                                                   {mod.symbols.New("a"), ty.f32()},
+                                                   {mod.symbols.New("m"), ty.mat3x3<f32>()},
+                                                   {mod.symbols.New("v"), ty.vec3f()},
+                                               });
+
+    auto* buffer = b.Var("buffer", ty.ptr(storage, structure));
+    buffer->SetBindingPoint(0, 0);
+    mod.root_block->Append(buffer);
+
+    auto* func = b.Function("foo", ty.void_());
+    b.Append(func->Block(), [&] {
+        auto* val = b.Load(buffer);
+        b.Store(buffer, val);
+        b.Return(func);
+    });
+
+    auto* src = R"(
+MyStruct = struct @align(16) {
+  a:f32 @offset(0)
+  m:mat3x3<f32> @offset(16)
+  v:vec3<f32> @offset(64)
+}
+
+$B1: {  # root
+  %buffer:ptr<storage, MyStruct, read_write> = var @binding_point(0, 0)
+}
+
+%foo = func():void {
+  $B2: {
+    %3:MyStruct = load %buffer
+    store %buffer, %3
+    ret
+  }
+}
+)";
+    EXPECT_EQ(src, str());
+
+    auto* expect = R"(
+MyStruct = struct @align(16) {
+  a:f32 @offset(0)
+  m:mat3x3<f32> @offset(16)
+  v:vec3<f32> @offset(64)
+}
+
+MyStruct_tint_explicit_layout = struct @align(16), @core.explicit_layout {
+  a:f32 @offset(0)
+  m:mat3x3<f32> @offset(16)
+  v:vec3<f32> @offset(64)
+}
+
+$B1: {  # root
+  %buffer:ptr<storage, MyStruct_tint_explicit_layout, read_write> = var @binding_point(0, 0)
+}
+
+%foo = func():void {
+  $B2: {
+    %3:MyStruct_tint_explicit_layout = load %buffer
+    %4:MyStruct = spirv.copy_logical %3
+    %5:MyStruct_tint_explicit_layout = spirv.copy_logical %4
+    store %buffer, %5
+    ret
+  }
+}
+)";
+
+    ForkExplicitLayoutTypesConfig config;
+    config.version = SpvVersion::kSpv14;
+    config.fork_explicit_layout_matrix_structs = true;
+    Run(ForkExplicitLayoutTypes, config);
+
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(SpirvWriter_ForkExplicitLayoutTypesTest, ForkMatrixStruct_Disabled) {
+    auto* structure =
+        ty.Struct(mod.symbols.New("MyStruct"), {
+                                                   {mod.symbols.New("a"), ty.f32()},
+                                                   {mod.symbols.New("m"), ty.mat3x3<f32>()},
+                                                   {mod.symbols.New("v"), ty.vec3f()},
+                                               });
+
+    auto* buffer = b.Var("buffer", ty.ptr(storage, structure));
+    buffer->SetBindingPoint(0, 0);
+    mod.root_block->Append(buffer);
+
+    auto* local = b.Var("local", ty.ptr(private_, structure));
+    mod.root_block->Append(local);
+
+    auto* src = R"(
+MyStruct = struct @align(16) {
+  a:f32 @offset(0)
+  m:mat3x3<f32> @offset(16)
+  v:vec3<f32> @offset(64)
+}
+
+$B1: {  # root
+  %buffer:ptr<storage, MyStruct, read_write> = var @binding_point(0, 0)
+  %local:ptr<private, MyStruct, read_write> = var
+}
+
+)";
+    EXPECT_EQ(src, str());
+
+    auto* expect = R"(
+MyStruct = struct @align(16), @core.explicit_layout {
+  a:f32 @offset(0)
+  m:mat3x3<f32> @offset(16)
+  v:vec3<f32> @offset(64)
+}
+
+$B1: {  # root
+  %buffer:ptr<storage, MyStruct, read_write> = var @binding_point(0, 0)
+  %local:ptr<private, MyStruct, read_write> = var
+}
+
+)";
+
+    ForkExplicitLayoutTypesConfig config;
+    config.version = SpvVersion::kSpv14;
+    config.fork_explicit_layout_matrix_structs = false;
+    Run(ForkExplicitLayoutTypes, config);
+
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(SpirvWriter_ForkExplicitLayoutTypesTest, ForkMatrixStruct_SharedWithPrivate) {
+    auto* structure =
+        ty.Struct(mod.symbols.New("MyStruct"), {
+                                                   {mod.symbols.New("a"), ty.f32()},
+                                                   {mod.symbols.New("m"), ty.mat3x3<f32>()},
+                                                   {mod.symbols.New("v"), ty.vec3f()},
+                                               });
+
+    auto* buffer = b.Var("buffer", ty.ptr(storage, structure));
+    buffer->SetBindingPoint(0, 0);
+    mod.root_block->Append(buffer);
+
+    auto* local = b.Var("local", ty.ptr(private_, structure));
+    mod.root_block->Append(local);
+
+    auto* src = R"(
+MyStruct = struct @align(16) {
+  a:f32 @offset(0)
+  m:mat3x3<f32> @offset(16)
+  v:vec3<f32> @offset(64)
+}
+
+$B1: {  # root
+  %buffer:ptr<storage, MyStruct, read_write> = var @binding_point(0, 0)
+  %local:ptr<private, MyStruct, read_write> = var
+}
+
+)";
+    EXPECT_EQ(src, str());
+
+    auto* expect = R"(
+MyStruct = struct @align(16) {
+  a:f32 @offset(0)
+  m:mat3x3<f32> @offset(16)
+  v:vec3<f32> @offset(64)
+}
+
+MyStruct_tint_explicit_layout = struct @align(16), @core.explicit_layout {
+  a:f32 @offset(0)
+  m:mat3x3<f32> @offset(16)
+  v:vec3<f32> @offset(64)
+}
+
+$B1: {  # root
+  %buffer:ptr<storage, MyStruct_tint_explicit_layout, read_write> = var @binding_point(0, 0)
+  %local:ptr<private, MyStruct, read_write> = var
+}
+
+)";
+
+    ForkExplicitLayoutTypesConfig config;
+    config.version = SpvVersion::kSpv14;
+    config.fork_explicit_layout_matrix_structs = true;
+    Run(ForkExplicitLayoutTypes, config);
+
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(SpirvWriter_ForkExplicitLayoutTypesTest, ForkMatrixStruct_NestedStruct) {
+    mod.properties.Add(core::ir::Property::kAllow16BitFloats);
+
+    auto* inner = ty.Struct(mod.symbols.New("Inner"), {
+                                                          {mod.symbols.New("m"), ty.mat2x3<f16>()},
+                                                      });
+    auto* outer = ty.Struct(mod.symbols.New("Outer"), {
+                                                          {mod.symbols.New("a"), ty.f32()},
+                                                          {mod.symbols.New("inner"), inner},
+                                                      });
+
+    auto* buffer = b.Var("buffer", ty.ptr(storage, outer));
+    buffer->SetBindingPoint(0, 0);
+    mod.root_block->Append(buffer);
+
+    auto* local = b.Var("local", ty.ptr(private_, outer));
+    mod.root_block->Append(local);
+
+    auto* src = R"(
+Inner = struct @align(8) {
+  m:mat2x3<f16> @offset(0)
+}
+
+Outer = struct @align(8) {
+  a:f32 @offset(0)
+  inner:Inner @offset(8)
+}
+
+$B1: {  # root
+  %buffer:ptr<storage, Outer, read_write> = var @binding_point(0, 0)
+  %local:ptr<private, Outer, read_write> = var
+}
+
+)";
+    EXPECT_EQ(src, str());
+
+    auto* expect = R"(
+Inner = struct @align(8) {
+  m:mat2x3<f16> @offset(0)
+}
+
+Outer = struct @align(8) {
+  a:f32 @offset(0)
+  inner:Inner @offset(8)
+}
+
+Inner_tint_explicit_layout = struct @align(8), @core.explicit_layout {
+  m:mat2x3<f16> @offset(0)
+}
+
+Outer_tint_explicit_layout = struct @align(8), @core.explicit_layout {
+  a:f32 @offset(0)
+  inner:Inner_tint_explicit_layout @offset(8)
+}
+
+$B1: {  # root
+  %buffer:ptr<storage, Outer_tint_explicit_layout, read_write> = var @binding_point(0, 0)
+  %local:ptr<private, Outer, read_write> = var
+}
+
+)";
+
+    ForkExplicitLayoutTypesConfig config;
+    config.version = SpvVersion::kSpv14;
+    config.fork_explicit_layout_matrix_structs = true;
+    Run(ForkExplicitLayoutTypes, config);
+
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(SpirvWriter_ForkExplicitLayoutTypesTest, ForkMatrixStruct_BlockStructNotForked) {
+    auto* block =
+        ty.Struct(mod.symbols.New("MyBlock"), {
+                                                  {mod.symbols.New("m"), ty.mat3x3<f32>()},
+                                              });
+    block->SetStructFlag(core::type::kBlock);
+
+    auto* buffer = b.Var("buffer", ty.ptr(storage, block));
+    buffer->SetBindingPoint(0, 0);
+    mod.root_block->Append(buffer);
+
+    auto* src = R"(
+MyBlock = struct @align(16), @block {
+  m:mat3x3<f32> @offset(0)
+}
+
+$B1: {  # root
+  %buffer:ptr<storage, MyBlock, read_write> = var @binding_point(0, 0)
+}
+
+)";
+    EXPECT_EQ(src, str());
+
+    auto* expect = R"(
+MyBlock = struct @align(16), @block, @core.explicit_layout {
+  m:mat3x3<f32> @offset(0)
+}
+
+$B1: {  # root
+  %buffer:ptr<storage, MyBlock, read_write> = var @binding_point(0, 0)
+}
+
+)";
+
+    ForkExplicitLayoutTypesConfig config;
+    config.version = SpvVersion::kSpv14;
+    config.fork_explicit_layout_matrix_structs = true;
+    Run(ForkExplicitLayoutTypes, config);
+
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(SpirvWriter_ForkExplicitLayoutTypesTest, ForkMatrixStruct_NoMatrixNotForked) {
+    auto* structure = ty.Struct(mod.symbols.New("MyStruct"), {
+                                                                 {mod.symbols.New("a"), ty.f32()},
+                                                                 {mod.symbols.New("v"), ty.vec3f()},
+                                                             });
+
+    auto* buffer = b.Var("buffer", ty.ptr(storage, structure));
+    buffer->SetBindingPoint(0, 0);
+    mod.root_block->Append(buffer);
+
+    auto* local = b.Var("local", ty.ptr(private_, structure));
+    mod.root_block->Append(local);
+
+    auto* src = R"(
+MyStruct = struct @align(16) {
+  a:f32 @offset(0)
+  v:vec3<f32> @offset(16)
+}
+
+$B1: {  # root
+  %buffer:ptr<storage, MyStruct, read_write> = var @binding_point(0, 0)
+  %local:ptr<private, MyStruct, read_write> = var
+}
+
+)";
+    EXPECT_EQ(src, str());
+
+    auto* expect = R"(
+MyStruct = struct @align(16), @core.explicit_layout {
+  a:f32 @offset(0)
+  v:vec3<f32> @offset(16)
+}
+
+$B1: {  # root
+  %buffer:ptr<storage, MyStruct, read_write> = var @binding_point(0, 0)
+  %local:ptr<private, MyStruct, read_write> = var
+}
+
+)";
+
+    ForkExplicitLayoutTypesConfig config;
+    config.version = SpvVersion::kSpv14;
+    config.fork_explicit_layout_matrix_structs = true;
+    Run(ForkExplicitLayoutTypes, config);
 
     EXPECT_EQ(expect, str());
 }

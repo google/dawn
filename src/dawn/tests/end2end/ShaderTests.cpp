@@ -4259,6 +4259,53 @@ fn main() {
     wgpu::CommandBuffer commands = encoder.Finish();
     queue.Submit(1, &commands);
 }
+// Regression test for crbug.com/591192563 where a private struct variable initialized with a
+// composite containing a zero-initialized mat3x3f triggers a type confusion crash in the PowerVR
+// SPIR-V compiler when the struct type is also used in a storage buffer.
+TEST_P(ShaderTests, PrivateStructWithNullMatrixInitializer) {
+    std::string shader = R"(
+struct In {
+    a : f32,
+    m : mat3x3f,
+    v : vec3f,
+}
+
+@group(0) @binding(0) var<storage, read_write> si : array<In>;
+var<private> P : In = In(1.0, mat3x3f(), vec3f(42.0));
+
+@compute @workgroup_size(1)
+fn main(@builtin(workgroup_id) g : vec3u) {
+    si[g.x] = P;
+}
+)";
+
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(shader, "main");
+
+    std::vector<float> initialData(20, -1.0f);
+    wgpu::Buffer buffer =
+        utils::CreateBufferFromData(device, initialData.data(), initialData.size() * sizeof(float),
+                                    wgpu::BufferUsage::Storage | wgpu::BufferUsage::CopySrc);
+
+    wgpu::BindGroup bindGroup =
+        utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0), {{0, buffer}});
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+    pass.SetPipeline(pipeline);
+    pass.SetBindGroup(0, bindGroup);
+    pass.DispatchWorkgroups(1);
+    pass.End();
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    std::vector<float> expectedZero = {0.0f, 0.0f, 0.0f};
+    std::vector<float> expectedV = {42.0f, 42.0f, 42.0f};
+    EXPECT_BUFFER_FLOAT_EQ(1.0f, buffer, 0);
+    EXPECT_BUFFER_FLOAT_RANGE_EQ(expectedZero.data(), buffer, 16, 3);
+    EXPECT_BUFFER_FLOAT_RANGE_EQ(expectedZero.data(), buffer, 32, 3);
+    EXPECT_BUFFER_FLOAT_RANGE_EQ(expectedZero.data(), buffer, 48, 3);
+    EXPECT_BUFFER_FLOAT_RANGE_EQ(expectedV.data(), buffer, 64, 3);
+}
 
 DAWN_INSTANTIATE_TEST(ShaderTests,
                       D3D11Backend(),
