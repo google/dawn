@@ -45,12 +45,14 @@ using ::testing::IsNull;
 using ::testing::MockCppCallback;
 using ::testing::NonEmptySizedString;
 using ::testing::NotNull;
+using ::testing::StrictMock;
 using ::testing::WithArgs;
+
+using MockDeviceLostCallback = MockCppCallback<wgpu::DeviceLostCallback<void>*>;
+using MockUncapturedErrorCallback = MockCppCallback<wgpu::UncapturedErrorCallback<void>*>;
 
 class RequestDeviceValidationTest : public ValidationTest {
   protected:
-    using MockDeviceLostCallback = MockCppCallback<wgpu::DeviceLostCallback<void>*>;
-
     void SetUp() override {
         ValidationTest::SetUp();
         DAWN_SKIP_TEST_IF(UsesWire());
@@ -279,6 +281,82 @@ TEST_F(RequestDeviceValidationTest, ErrorTriggersDeviceLost) {
             // API is called.
             EXPECT_CALL(lostCb, Call(_, wgpu::DeviceLostReason::FailedCreation, _)).Times(1);
             instance.ProcessEvents();
+        }
+    }
+}
+
+// Tests that errors generated after device loss (in Disconnecting, Disconnected, or Destroyed
+// state) do not invoke the uncaptured error callback even before a non-spontaneous device lost
+// callback has completed and cleared callback infos.
+TEST_F(RequestDeviceValidationTest, NoUncapturedErrorAfterLossBeforeDeviceLostCompletes) {
+    enum class LostCase {
+        Disconnecting,
+        Disconnected,
+        Destroyed,
+    };
+    struct LostCaseInfo {
+        LostCase lostCase;
+        const char* name;
+    };
+    static constexpr std::array<LostCaseInfo, 3> kLostCases = {{
+        {LostCase::Disconnecting, "Disconnecting"},
+        {LostCase::Disconnected, "Disconnected"},
+        {LostCase::Destroyed, "Destroyed"},
+    }};
+
+    for (wgpu::CallbackMode mode :
+         {wgpu::CallbackMode::AllowProcessEvents, wgpu::CallbackMode::WaitAnyOnly}) {
+        for (const auto& [lostCase, lostCaseName] : kLostCases) {
+            SCOPED_TRACE(absl::StrFormat("CallbackMode: %s, LostCase: %s", mode, lostCaseName));
+
+            wgpu::DeviceDescriptor descriptor;
+            StrictMock<MockDeviceLostCallback> lostCb;
+            StrictMock<MockUncapturedErrorCallback> errorCb;
+            descriptor.SetDeviceLostCallback(mode, lostCb.Callback());
+            descriptor.SetUncapturedErrorCallback(errorCb.TemplatedCallback(),
+                                                  errorCb.TemplatedCallbackUserdata());
+
+            wgpu::Device testDevice = RequestDeviceSync(descriptor);
+
+            wgpu::DeviceLostReason expectedReason = wgpu::DeviceLostReason::Unknown;
+            switch (lostCase) {
+                case LostCase::Disconnecting:
+                    testDevice.ForceLoss(wgpu::DeviceLostReason::Unknown, "forced loss");
+                    ASSERT_EQ(native::FromAPI(testDevice.Get())->GetState(),
+                              native::DeviceBase::State::Disconnecting);
+                    break;
+                case LostCase::Disconnected:
+                    testDevice.ForceLoss(wgpu::DeviceLostReason::Unknown, "forced loss");
+                    testDevice.Tick();
+                    ASSERT_EQ(native::FromAPI(testDevice.Get())->GetState(),
+                              native::DeviceBase::State::Disconnected);
+                    break;
+                case LostCase::Destroyed:
+                    expectedReason = wgpu::DeviceLostReason::Destroyed;
+                    testDevice.Destroy();
+                    ASSERT_EQ(native::FromAPI(testDevice.Get())->GetState(),
+                              native::DeviceBase::State::Destroyed);
+                    break;
+            }
+
+            // CreateBuffer is a valid call that fails ValidateIsAlive() once lost, routing a
+            // "device is lost" error through HandleError(). Neither it nor InjectError() may call
+            // errorCb (a StrictMock) before the device lost callback runs.
+            wgpu::BufferDescriptor bufferDesc = {};
+            bufferDesc.size = 16;
+            bufferDesc.usage = wgpu::BufferUsage::Uniform;
+            testDevice.CreateBuffer(&bufferDesc);
+            testDevice.InjectError(wgpu::ErrorType::Validation, "validation error");
+            testDevice.InjectError(wgpu::ErrorType::OutOfMemory, "oom error");
+
+            EXPECT_CALL(lostCb, Call(NotNull(), expectedReason, _)).Times(1);
+            if (mode == wgpu::CallbackMode::AllowProcessEvents) {
+                instance.ProcessEvents();
+            } else {
+                wgpu::FutureWaitInfo waitInfo = {testDevice.GetLostFuture()};
+                EXPECT_EQ(instance.WaitAny(1, &waitInfo, 0), wgpu::WaitStatus::Success);
+                EXPECT_TRUE(waitInfo.completed);
+            }
         }
     }
 }

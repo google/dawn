@@ -677,6 +677,14 @@ void DeviceBase::HandleError(std::unique_ptr<UnknownError> error,
         return;
     }
 
+    // If the device is already lost (Disconnecting, Disconnected, or Destroyed), squelch further
+    // errors. In particular, during Disconnecting (e.g. after an async backend execution error)
+    // or before a non-spontaneous device lost callback completes, mCallbackInfos has not yet been
+    // cleared.
+    if (IsLost()) {
+        return;
+    }
+
     // Pass the error to the error scope stack and call the uncaptured error callback
     // if it isn't handled.
     bool captured = false;
