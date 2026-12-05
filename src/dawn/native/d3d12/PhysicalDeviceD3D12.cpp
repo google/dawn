@@ -217,14 +217,9 @@ void PhysicalDevice::InitializeSupportedFeaturesImpl() {
         D3D12_FEATURE_DATA_LINEAR_ALGEBRA_SUPPORT linearAlgebraSupport = {};
         hr = mD3d12Device->CheckFeatureSupport(D3D12_FEATURE_LINEAR_ALGEBRA_SUPPORT,
                                                &linearAlgebraSupport, sizeof(linearAlgebraSupport));
-        // Some preview drivers do not report D3D12_LINEAR_ALGEBRA_TIER_1_0, but do return valid
-        // operation-specific wave-matrix configurations. Use those configurations as a fallback
-        // capability signal while the D3D12 linear-algebra API is still experimental.
-        // TODO(crbug.com/549226780): Remove the fallback once the D3D12 linear-algebra API is no
-        // longer experimental.
         const bool supportsLinearAlgebra =
-            (SUCCEEDED(hr) &&
-             linearAlgebraSupport.LinearAlgebraTier >= D3D12_LINEAR_ALGEBRA_TIER_1_0) ||
+            SUCCEEDED(hr) &&
+            linearAlgebraSupport.LinearAlgebraTier >= D3D12_LINEAR_ALGEBRA_TIER_1_0 &&
             !mDeviceInfo.linAlgWaveMatrixMultiplyEntries.empty();
         if (mDeviceInfo.supportsWaveOps && supportsLinearAlgebra) {
             EnableFeature(Feature::ChromiumExperimentalSubgroupMatrix);
