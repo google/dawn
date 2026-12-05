@@ -121,11 +121,29 @@ template <typename PipelineType, typename CreatePipelineAsyncCallbackInfo>
 CreatePipelineAsyncEvent<PipelineType,
                          CreatePipelineAsyncCallbackInfo>::~CreatePipelineAsyncEvent() {
     EnsureComplete(EventCompletionType::Shutdown);
+    FinishAsyncTask();
+}
+
+template <typename PipelineType, typename CreatePipelineAsyncCallbackInfo>
+void CreatePipelineAsyncEvent<PipelineType, CreatePipelineAsyncCallbackInfo>::FinishAsyncTask() {
+    if (mAsyncTaskPending.exchange(false, std::memory_order_acq_rel)) {
+        mPipeline->GetDevice()->OnAsyncPipelineTaskFinished();
+    }
 }
 
 template <typename PipelineType, typename CreatePipelineAsyncCallbackInfo>
 void CreatePipelineAsyncEvent<PipelineType, CreatePipelineAsyncCallbackInfo>::InitializeImpl(
     bool isAsync) {
+    struct ScopedAsyncTaskFinish {
+        CreatePipelineAsyncEvent* event = nullptr;
+        ~ScopedAsyncTaskFinish() {
+            if (event != nullptr) {
+                event->FinishAsyncTask();
+            }
+        }
+    };
+    ScopedAsyncTaskFinish asyncTaskGuard{isAsync ? this : nullptr};
+
     DeviceBase* device = mPipeline->GetDevice();
     if (isAsync) {
         TRACE_EVENT_END(DAWN_TRACE_CATEGORY(),
@@ -139,6 +157,10 @@ void CreatePipelineAsyncEvent<PipelineType, CreatePipelineAsyncCallbackInfo>::In
     {
         SCOPED_DAWN_HISTOGRAM_TIMER_MICROS(device->GetPlatform(), kDawnHistogramMetricsUS);
         maybeError = mPipeline->Initialize(std::move(mScopedUseShaderPrograms));
+    }
+    if (asyncTaskGuard.event != nullptr) {
+        asyncTaskGuard.event->FinishAsyncTask();
+        asyncTaskGuard.event = nullptr;
     }
     DAWN_HISTOGRAM_BOOLEAN(device->GetPlatform(), kDawnHistogramMetricsSuccess,
                            maybeError.IsSuccess());
@@ -163,6 +185,8 @@ void CreatePipelineAsyncEvent<PipelineType, CreatePipelineAsyncCallbackInfo>::In
                       perfetto::NamedTrack::FromPointer("CreatePipelineAsyncEvent", this), "label",
                       utils::GetLabelForTrace(mPipeline->GetLabel()));
 
+    mAsyncTaskPending.store(true, std::memory_order_release);
+    device->OnAsyncPipelineTaskQueued();
     auto asyncTask = [event = Ref<CreatePipelineAsyncEvent>(this)] { event->InitializeImpl(true); };
     device->GetAsyncTaskManager()->PostTask<AsyncTask>(std::move(asyncTask));
 }

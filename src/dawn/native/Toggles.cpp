@@ -1119,6 +1119,12 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
       "Guard dynamic control-flow conditions (If, BreakIf, Switch) with a non-constant zero "
       "immediate to work around a Mali CodeGenPrepare bug.",
       "https://crbug.com/589368929", ToggleStage::Device}},
+    {Toggle::MetalMaximizeConcurrentCompilationOnBurst,
+     {"metal_maximize_concurrent_compilation_on_burst",
+      "Allow more concurrent Metal compilation tasks on macOS 13.3 and later only once a device "
+      "observes a concurrent async pipeline compilation burst (>= 4 in-flight pipelines), "
+      "avoiding extra MTLCompilerService RSS at startup.",
+      "https://crbug.com/590505186", ToggleStage::Instance}},
 
     // Comment to separate the }} so it is clearer what to copy-paste to add a toggle.
 }};
