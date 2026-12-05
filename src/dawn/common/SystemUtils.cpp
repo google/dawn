@@ -278,38 +278,6 @@ WindowsVersion GetCurrentWindowsVersion() {
     RegCloseKey(hKey);
     return version;
 }
-
-bool IsWindowsDeveloperModeEnabled() {
-    auto ReadDevModeKey = [](const wchar_t* regPath) -> std::optional<bool> {
-        HKEY hKey;
-        if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, regPath, 0, KEY_QUERY_VALUE | KEY_WOW64_64KEY,
-                          &hKey) != ERROR_SUCCESS) {
-            return std::nullopt;
-        }
-        auto value = ReadFromDWORDRegistryKey(hKey, "AllowDevelopmentWithoutDevLicense");
-        RegCloseKey(hKey);
-        if (value) {
-            return *value != 0;
-        }
-        return std::nullopt;
-    };
-
-    // Check Group Policy path first as it overrides user settings.
-    constexpr wchar_t kRegKeyPolicyAppModelUnlock[] =
-        L"SOFTWARE\\Policies\\Microsoft\\Windows\\AppModelUnlock";
-    if (auto enabled = ReadDevModeKey(kRegKeyPolicyAppModelUnlock)) {
-        return *enabled;
-    }
-
-    // Fall back to standard settings path.
-    constexpr wchar_t kRegKeyAppModelUnlock[] =
-        L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\AppModelUnlock";
-    if (auto enabled = ReadDevModeKey(kRegKeyAppModelUnlock)) {
-        return *enabled;
-    }
-
-    return false;
-}
 #endif
 
 // ScopedEnvironmentVar

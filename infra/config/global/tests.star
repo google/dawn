@@ -199,7 +199,6 @@ targets.tests.gtest_test(
     ],
     args = [
         "--adapter-vendor-id=0x1414",
-        "--assert-developer-mode",
     ],
     binary = "dawn_end2end_tests",
 )

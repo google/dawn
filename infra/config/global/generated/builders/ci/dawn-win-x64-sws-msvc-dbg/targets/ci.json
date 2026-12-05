@@ -59,8 +59,7 @@
       },
       {
         "args": [
-          "--adapter-vendor-id=0x1414",
-          "--assert-developer-mode"
+          "--adapter-vendor-id=0x1414"
         ],
         "merge": {
           "script": "//scripts/merge_scripts/true_noop_merge.py"
