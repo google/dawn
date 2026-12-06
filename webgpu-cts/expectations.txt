@@ -613,7 +613,6 @@ crbug.com/408244895 [ android-pixel-4 ] webgpu:shader,execution,expression,call,
 
 # textureLoad `texture_type="texture_multisampled_2d"` marked failing on all platforms
 crbug.com/407088846 [ amd angle-metal arch-x86_64 desktop memory_ge_16gb no-asan no-clang-coverage release renderer-graphite-dawn-metal sonoma target-cpu-64 ] webgpu:shader,execution,expression,call,builtin,textureLoad:multisampled:stage="*";texture_type="texture_multisampled_2d";* [ Failure ]
-crbug.com/407088846 [ angle-d3d11 arch-x86_64 desktop intel-0x4680 memory_ge_16gb no-asan no-clang-coverage release-x64 renderer-graphite-dawn-d3d11 target-cpu-64 webgpu-dxc-disabled win10 ] webgpu:shader,execution,expression,call,builtin,textureLoad:multisampled:stage="*";texture_type="texture_multisampled_2d";* [ Failure ]
 
 # external_texture failures
 crbug.com/407109053 [ intel-0x9bc5 linux no-clang-coverage webgpu-adapter-default ] webgpu:web_platform,external_texture,* [ Failure ]
@@ -780,8 +779,6 @@ crbug.com/407076127 [ intel-0x9bc5 linux ] webgpu:shader,execution,expression,ca
 crbug.com/407076127 [ intel-0x9bc5 linux ] webgpu:shader,execution,expression,call,builtin,textureSampleLevel:sampled_array_2d_coords:stage="*";format="astc-8x6-unorm";* [ Failure ] # CAT:Accuracy
 crbug.com/407076127 [ intel-0x9bc5 linux ] webgpu:shader,execution,expression,call,builtin,textureSampleLevel:sampled_2d_coords,compressed_unaligned:stage="*";format="astc-8x6-unorm";* [ Failure ] # CAT:Accuracy
 
-# textureLoad:multisampled failures on Windows FXC
-crbug.com/407088851 [ angle-d3d11 desktop no-clang-coverage release-x64 renderer-graphite-dawn-d3d11 webgpu-dxc-disabled win ] webgpu:shader,execution,expression,call,builtin,textureLoad:multisampled:stage="*";texture_type="texture_depth_multisampled_2d";* [ Failure ] # CAT:Accuracy
 
 # One case of textureSampleGrad fails on NVIDIA (Linux/Win)
 crbug.com/407088852 [ linux nvidia ] webgpu:shader,execution,expression,call,builtin,textureSampleGrad:sampled_array_2d_coords:stage="c";format="rgba16float";filt="linear";modeU="r";modeV="m";offset=false [ Failure ] # CAT:Accuracy
@@ -1384,11 +1381,8 @@ crbug.com/565375480 [ android-pixel-10 dawn-no-backend-validation webgpu-service
 crbug.com/565375480 [ android-pixel-4 dawn-no-backend-validation webgpu-service-worker ] webgpu:api,operation,buffers,map_detach:while_mapped: [ RetryOnFailure ]
 crbug.com/565375480 [ android-pixel-6 dawn-no-backend-validation webgpu-service-worker ] webgpu:api,operation,buffers,map_detach:while_mapped: [ RetryOnFailure ]
 crbug.com/565375480 [ android-pixel-6 dawn-no-backend-validation webgpu-service-worker ] webgpu:api,operation,command_buffer,copyBufferToBuffer:copy_order: [ RetryOnFailure ]
-crbug.com/565375480 [ android-pixel-4 dawn-no-backend-validation webgpu-service-worker ] webgpu:api,operation,command_buffer,copyBufferToBuffer:single:newSig=false [ RetryOnFailure ]
-crbug.com/565375480 [ android-pixel-10 dawn-no-backend-validation webgpu-service-worker ] webgpu:api,operation,render_pass,storeop2:storeOp_controls_whether_1x1_drawn_quad_is_stored:storeOp="discard" [ RetryOnFailure ]
 crbug.com/565375480 [ android-pixel-10 dawn-no-backend-validation webgpu-service-worker ] webgpu:idl,javascript:device,EventTarget:* [ RetryOnFailure ]
 crbug.com/565375480 [ android-pixel-6 dawn-no-backend-validation webgpu-service-worker ] webgpu:idl,javascript:device,EventTarget:* [ RetryOnFailure ]
-crbug.com/565375480 [ android-pixel-10 dawn-no-backend-validation webgpu-service-worker ] webgpu:web_platform,canvas,context_creation:return_type:* [ RetryOnFailure ]
 crbug.com/565375480 [ android-pixel-6 dawn-no-backend-validation webgpu-service-worker ] webgpu:web_platform,canvas,context_creation:return_type:* [ RetryOnFailure ]
 crbug.com/565375480 [ android-pixel-10 dawn-no-backend-validation webgpu-service-worker ] webgpu:web_platform,canvas,getCurrentTexture:compatibility:canvasType="offscreen" [ RetryOnFailure ]
 crbug.com/565375480 [ android-pixel-4 dawn-no-backend-validation webgpu-service-worker ] webgpu:web_platform,canvas,getCurrentTexture:compatibility:canvasType="onscreen" [ RetryOnFailure ]
@@ -1401,8 +1395,6 @@ crbug.com/565375480 [ android-pixel-6 android-t dawn-no-backend-validation webgp
 crbug.com/565375480 [ android-pixel-4 dawn-no-backend-validation webgpu-service-worker ] webgpu:web_platform,copyToTexture,video:copy_from_video:* [ RetryOnFailure ]
 crbug.com/565375480 [ android-pixel-6 android-t dawn-no-backend-validation webgpu-service-worker ] webgpu:web_platform,copyToTexture,video:copy_from_video:* [ RetryOnFailure ]
 crbug.com/565375480 [ dawn-no-backend-validation no-asan no-clang-coverage nvidia release-x64 target-cpu-64 webgpu-adapter-default webgpu-dxc-enabled webgpu-service-worker win ] webgpu:web_platform,copyToTexture,video:copy_from_video:videoName="four-colors-h264-bt601-hflip.mp4";sourceType="VideoElement";srcDoFlipYDuringCopy=false;dstColorSpace="display-p3" [ RetryOnFailure ]
-crbug.com/565375480 [ android-pixel-6 dawn-no-backend-validation webgpu-service-worker ] webgpu:web_platform,copyToTexture,canvas:color_space_conversion:srcColorSpace="display-p3";dstColorSpace="display-p3";dstColorFormat="bgra8unorm";dstPremultiplied=false;srcDoFlipYDuringCopy=false [ RetryOnFailure ]
-crbug.com/565375480 [ android-pixel-4 dawn-no-backend-validation webgpu-service-worker ] webgpu:web_platform,copyToTexture,canvas:color_space_conversion:srcColorSpace="display-p3";dstColorSpace="display-p3";dstColorFormat="bgra8unorm";dstPremultiplied=false;srcDoFlipYDuringCopy=true [ RetryOnFailure ]
 
 # concrete_matrix_elements fails on Android T
 crbug.com/565417348 [ android-t ] webgpu:shader,execution,expression,constructor,non_zero:concrete_matrix_elements:* [ Failure ]
@@ -1442,8 +1434,9 @@ crbug.com/565370020 [ dawn-backend-validation intel-0x4680 release-x64 target-cp
 crbug.com/565370020 [ dawn-no-backend-validation intel release-x64 target-cpu-64 webgpu-dxc-disabled win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersInFragmentStage:createPipeline,at_over:* [ RetryOnFailure ]
 crbug.com/565370020 [ intel-0x4680 release-x64 target-cpu-64 webgpu-dxc-enabled win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersInFragmentStage:createPipeline,at_over:* [ RetryOnFailure ]
 crbug.com/565370020 [ dawn-no-backend-validation intel-0x4680 release-x64 target-cpu-64 webgpu-dxc-disabled win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersInVertexStage:createPipeline,at_over:* [ RetryOnFailure ]
-crbug.com/565370020 [ intel-0x4680 release-x64 target-cpu-64 webgpu-dxc-enabled win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersInVertexStage:createPipeline,at_over:* [ RetryOnFailure ]
-crbug.com/565370020 [ intel win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersPerShaderStage:createPipeline,at_over:* [ RetryOnFailure ]
+crbug.com/565370020 [ dawn-no-backend-validation intel-0x4680 release-x64 target-cpu-64 webgpu-dxc-enabled win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersInVertexStage:createPipeline,at_over:* [ RetryOnFailure ]
+crbug.com/565370020 [ intel release-x64 target-cpu-64 webgpu-dxc-enabled win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersPerShaderStage:createPipeline,at_over:* [ RetryOnFailure ]
+crbug.com/565370020 [ intel-0x4680 release-x64 target-cpu-64 webgpu-dxc-disabled win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersPerShaderStage:createPipeline,at_over:* [ RetryOnFailure ]
 
 # bufferView struct_inner_align cases intermittently lose the device with FXC on Windows Intel UHD 770
 crbug.com/571547220 [ intel win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersInFragmentStage:createPipeline,at_over:limitTest="underDefault";testValueName="overLimit";async=false [ Failure ]
@@ -1460,17 +1453,15 @@ crbug.com/587454988 [ linux renderer-skia-vulkan webgpu-adapter-swiftshader ] we
 # ##ROLLER_AUTOGENERATED_FAILURES##
 ################################################################################
 crbug.com/0000 [ android-pixel-6 dawn-no-backend-validation webgpu-service-worker ] webgpu:api,operation,command_buffer,copyBufferToBuffer:single:newSig=false [ Failure ]
-crbug.com/0000 [ android-pixel-4 ] webgpu:api,operation,command_buffer,copyTextureToTexture:color_textures,non_compressed,array:srcFormat="rgb10a2uint";dstFormat="rgb10a2uint";dimension="2d" [ Failure ]
-crbug.com/0000 [ android-pixel-4 ] webgpu:api,operation,command_buffer,copyTextureToTexture:color_textures,non_compressed,array:srcFormat="rgb10a2unorm";dstFormat="rgb10a2unorm";dimension="3d" [ Failure ]
+crbug.com/0000 [ android-pixel-4 dawn-no-backend-validation ] webgpu:api,operation,command_buffer,copyTextureToTexture:color_textures,non_compressed,array:srcFormat="rgb10a2uint";dstFormat="rgb10a2uint";dimension="2d" [ Failure ]
+crbug.com/0000 [ android-pixel-4 dawn-no-backend-validation ] webgpu:api,operation,command_buffer,copyTextureToTexture:color_textures,non_compressed,array:srcFormat="rgb10a2unorm";dstFormat="rgb10a2unorm";dimension="3d" [ Failure ]
 crbug.com/0000 [ android-pixel-6 ] webgpu:api,operation,command_buffer,copyTextureToTexture:color_textures,non_compressed,array:srcFormat="rgb10a2unorm";dstFormat="rgb10a2unorm";dimension="3d" [ Failure ]
 crbug.com/0000 [ android-pixel-6 dawn-no-backend-validation webgpu-service-worker ] webgpu:api,operation,render_pass,storeop2:storeOp_controls_whether_1x1_drawn_quad_is_stored:storeOp="store" [ Failure ]
 crbug.com/0000 [ android-pixel-4 ] webgpu:api,operation,render_pipeline,overrides:shared_shader_module:isAsync=true [ Failure ]
 crbug.com/0000 [ android qualcomm ] webgpu:api,operation,texture_view,texture_component_swizzle:read_swizzle:format="depth24plus-stencil8";func="textureSampleCompare" [ Failure ]
-crbug.com/0000 [ android-pixel-10 dawn-no-backend-validation webgpu-service-worker ] webgpu:api,validation,buffer,mapping:gc_behavior,mapAsync: [ Failure ]
 crbug.com/0000 [ android-pixel-6 dawn-no-backend-validation webgpu-service-worker ] webgpu:api,validation,buffer,mapping:gc_behavior,mapAsync: [ Failure ]
-crbug.com/0000 [ android-pixel-10 dawn-no-backend-validation webgpu-service-worker ] webgpu:api,validation,buffer,mapping:gc_behavior,mappedAtCreation: [ Failure ]
 crbug.com/0000 [ android-pixel-6 dawn-no-backend-validation webgpu-service-worker ] webgpu:api,validation,buffer,mapping:gc_behavior,mappedAtCreation: [ Failure ]
-crbug.com/0000 [ apple mac ] webgpu:api,validation,capability_checks,features,texture_component_swizzle:compatibility_mode: [ Failure ]
+crbug.com/0000 [ apple dawn-no-backend-validation mac ] webgpu:api,validation,capability_checks,features,texture_component_swizzle:compatibility_mode: [ Failure ]
 crbug.com/0000 [ intel win ] webgpu:api,validation,capability_checks,limits,maxBindGroupsPlusVertexBuffers:draw,at_over:limitTest="underDefault";testValueName="overLimit";encoderType="render" [ Failure ]
 crbug.com/0000 [ intel-0x3e9b sequoia ] webgpu:api,validation,capability_checks,limits,maxComputeWorkgroupStorageSize:createComputePipeline,at_over:limitTest="atDefault";testValueName="atLimit";async=false;wgslType="mat2x3%3Cf16%3E" [ Failure ]
 crbug.com/0000 [ intel-0x3e9b sequoia ] webgpu:api,validation,capability_checks,limits,maxComputeWorkgroupStorageSize:createComputePipeline,at_over:limitTest="atDefault";testValueName="atLimit";async=true;wgslType="mat2x3%3Cf16%3E" [ Failure ]
@@ -1486,9 +1477,7 @@ crbug.com/0000 [ android-pixel-10 ] webgpu:api,validation,capability_checks,limi
 crbug.com/0000 [ linux nvidia ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersPerShaderStage:createPipeline,at_over:limitTest="atDefault";testValueName="overLimit";async=true;bindingCombination="fragment" [ Failure ]
 crbug.com/0000 [ android-pixel-10 ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersPerShaderStage:createPipeline,at_over:limitTest="atDefault";testValueName="overLimit";async=true;bindingCombination="vertexAndFragmentWithPossibleFragmentStageOverflow" [ Failure ]
 crbug.com/0000 [ microsoft win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersPerShaderStage:createPipeline,at_over:limitTest="atMaximum";testValueName="overLimit";async=false;bindingCombination="compute" [ Failure ]
-crbug.com/0000 [ android-pixel-10 ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersPerShaderStage:createPipeline,at_over:limitTest="atMaximum";testValueName="overLimit";async=false;bindingCombination="vertex" [ Failure ]
 crbug.com/0000 [ microsoft win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersPerShaderStage:createPipeline,at_over:limitTest="atMaximum";testValueName="overLimit";async=false;bindingCombination="vertexAndFragmentWithPossibleVertexStageOverflow" [ Failure ]
-crbug.com/0000 [ android-pixel-10 ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersPerShaderStage:createPipeline,at_over:limitTest="atMaximum";testValueName="overLimit";async=true;bindingCombination="compute" [ Failure ]
 crbug.com/0000 [ linux nvidia ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersPerShaderStage:createPipeline,at_over:limitTest="atMaximum";testValueName="overLimit";async=true;bindingCombination="vertexAndFragmentWithPossibleFragmentStageOverflow" [ Failure ]
 crbug.com/0000 [ microsoft win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersPerShaderStage:createPipeline,at_over:limitTest="atMaximum";testValueName="overLimit";async=true;bindingCombination="vertexAndFragmentWithPossibleFragmentStageOverflow" [ Failure ]
 crbug.com/0000 [ microsoft win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersPerShaderStage:createPipeline,at_over:limitTest="betweenDefaultAndMaximum";testValueName="overLimit";async=false;bindingCombination="compute" [ Failure ]
@@ -1496,16 +1485,14 @@ crbug.com/0000 [ android-pixel-10 ] webgpu:api,validation,capability_checks,limi
 crbug.com/0000 [ microsoft win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersPerShaderStage:createPipeline,at_over:limitTest="betweenDefaultAndMaximum";testValueName="overLimit";async=false;bindingCombination="vertexAndFragmentWithPossibleFragmentStageOverflow" [ Failure ]
 crbug.com/0000 [ linux nvidia ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersPerShaderStage:createPipeline,at_over:limitTest="underDefault";testValueName="overLimit";async=true;bindingCombination="compute" [ Failure ]
 crbug.com/0000 [ microsoft win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersPerShaderStage:createPipeline,at_over:limitTest="underDefault";testValueName="overLimit";async=true;bindingCombination="vertex" [ Failure ]
-crbug.com/0000 [ intel win ] webgpu:api,validation,capability_checks,limits,maxStorageTexturesInVertexStage:createPipeline,at_over:limitTest="atMaximum";testValueName="overLimit";async=true [ Failure ]
 crbug.com/0000 [ intel webgpu-dxc-disabled win ] webgpu:api,validation,compute_pipeline:limits,workgroup_storage_size:isAsync=false;type="mat4x4%3Cf32%3E" [ Failure ]
-crbug.com/0000 [ microsoft win ] webgpu:api,validation,compute_pipeline:limits,workgroup_storage_size:isAsync=false;type="mat4x4%3Cf32%3E" [ Failure ]
+crbug.com/0000 [ arch-x86_64 microsoft no-clang-coverage unsafe-webgpu-enabled webgpu-dxc-disabled win ] webgpu:api,validation,compute_pipeline:limits,workgroup_storage_size:isAsync=false;type="mat4x4%3Cf32%3E" [ Failure ]
 crbug.com/0000 [ intel webgpu-dxc-disabled win ] webgpu:api,validation,compute_pipeline:limits,workgroup_storage_size:isAsync=false;type="vec4%3Cf32%3E" [ Failure ]
 crbug.com/0000 [ microsoft win ] webgpu:api,validation,compute_pipeline:limits,workgroup_storage_size:isAsync=false;type="vec4%3Cf32%3E" [ Failure ]
 crbug.com/0000 [ intel webgpu-dxc-disabled win ] webgpu:api,validation,compute_pipeline:limits,workgroup_storage_size:isAsync=true;type="mat4x4%3Cf32%3E" [ Failure ]
-crbug.com/0000 [ microsoft win ] webgpu:api,validation,compute_pipeline:limits,workgroup_storage_size:isAsync=true;type="mat4x4%3Cf32%3E" [ Failure ]
+crbug.com/0000 [ arch-x86_64 microsoft no-clang-coverage unsafe-webgpu-enabled webgpu-dxc-disabled win ] webgpu:api,validation,compute_pipeline:limits,workgroup_storage_size:isAsync=true;type="mat4x4%3Cf32%3E" [ Failure ]
 crbug.com/0000 [ intel webgpu-dxc-disabled win ] webgpu:api,validation,compute_pipeline:limits,workgroup_storage_size:isAsync=true;type="vec4%3Cf32%3E" [ Failure ]
-crbug.com/0000 [ microsoft win ] webgpu:api,validation,compute_pipeline:limits,workgroup_storage_size:isAsync=true;type="vec4%3Cf32%3E" [ Failure ]
-crbug.com/0000 [ android-pixel-4 ] webgpu:idl,javascript:device,EventTarget:test="canPassEventThroughDevice" [ Failure ]
+crbug.com/0000 [ arch-x86_64 microsoft no-clang-coverage unsafe-webgpu-enabled webgpu-dxc-disabled win ] webgpu:api,validation,compute_pipeline:limits,workgroup_storage_size:isAsync=true;type="vec4%3Cf32%3E" [ Failure ]
 crbug.com/0000 [ intel win ] webgpu:shader,execution,expression,binary,af_matrix_addition:matrix:inputSource="const";cols=3;rows=2 [ Failure ]
 crbug.com/0000 [ android qualcomm ] webgpu:shader,execution,expression,call,builtin,bufferArrayView:mixed_types_aliasing:buffer="workgroup";pair="i32_paddedtf";overlap="offset";access="dynamic_base";aliased=true [ Failure ]
 crbug.com/0000 [ android qualcomm ] webgpu:shader,execution,expression,call,builtin,bufferArrayView:mixed_types_aliasing:buffer="workgroup";pair="i32_vec2f";overlap="same_start";access="dynamic_base";aliased=true [ Failure ]
@@ -1521,10 +1508,9 @@ crbug.com/0000 [ android qualcomm ] webgpu:shader,execution,expression,call,buil
 crbug.com/0000 [ android qualcomm ] webgpu:shader,execution,expression,call,builtin,bufferView:mixed_types_aliasing:buffer="workgroup";pair="vec2i_vec2f";overlap="same_start";offset="dynamic";aliased=true [ Failure ]
 crbug.com/0000 [ android qualcomm ] webgpu:shader,execution,expression,call,builtin,bufferView:mixed_types_aliasing:buffer="workgroup";pair="vec4i_vec4f";overlap="same_start";offset="dynamic";aliased=true [ Failure ]
 crbug.com/0000 [ android qualcomm ] webgpu:shader,execution,expression,call,builtin,bufferView:mixed_types_aliasing:buffer="workgroup";pair="vec4u_vec4f";overlap="same_start";offset="dynamic";aliased=true [ Failure ]
-crbug.com/0000 [ intel win ] webgpu:shader,execution,expression,call,builtin,bufferView:read_layout:case="struct_inner_align" [ Failure ]
+crbug.com/0000 [ intel-0x4680 release-x64 target-cpu-64 webgpu-dxc-disabled win ] webgpu:shader,execution,expression,call,builtin,bufferView:read_layout:case="struct_inner_align" [ Failure ]
 crbug.com/0000 [ dawn-no-backend-validation intel-0x4680 release-x64 target-cpu-64 webgpu-dxc-disabled win ] webgpu:shader,execution,expression,call,builtin,bufferView:write_layout:case="struct_inner_align" [ Failure ]
-crbug.com/0000 [ android-pixel-6 ] webgpu:shader,execution,expression,call,builtin,textureLoad:sampled_3d:stage="v";format="bgra8unorm" [ Failure ]
-crbug.com/0000 [ android-pixel-4 ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d_array:stage="f";format="rg11b10ufloat" [ Failure ]
+crbug.com/0000 [ android-pixel-4 dawn-no-backend-validation ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d_array:stage="f";format="rg11b10ufloat" [ Failure ]
 crbug.com/0000 [ android-pixel-4 dawn-no-backend-validation ] webgpu:shader,execution,expression,call,builtin,textureLoad:storage_textures_2d_array:stage="v";format="rg11b10ufloat" [ Failure ]
 crbug.com/0000 [ android qualcomm ] webgpu:shader,execution,expression,call,builtin,textureSampleCompare:2d_coords:format="depth16unorm";filt="linear";modeU="r";modeV="c";offset=false [ Failure ]
 crbug.com/0000 [ android qualcomm ] webgpu:shader,execution,expression,call,builtin,textureSampleCompare:2d_coords:format="depth24plus";filt="linear";modeU="r";modeV="c";offset=false [ Failure ]
@@ -1592,7 +1578,6 @@ crbug.com/0000 [ android-pixel-4 ] webgpu:shader,execution,expression,call,user,
 crbug.com/0000 [ android-pixel-4 ] webgpu:shader,execution,expression,call,user,ptr_aliasing:two_pointers:address_space="workgroup";target="scalar";aliased=false [ Failure ]
 crbug.com/0000 [ android-pixel-4 ] webgpu:shader,execution,expression,call,user,ptr_aliasing:two_pointers:address_space="workgroup";target="struct_member";aliased=false [ Failure ]
 crbug.com/0000 [ microsoft win ] webgpu:shader,execution,limits:struct_members: [ Failure ]
-crbug.com/0000 [ apple mac ] webgpu:shader,validation,decl,var:binding_point_on_resources:decl="texture";group="";binding="%40binding(0)" [ Failure ]
 crbug.com/0000 [ android-pixel-4 ] webgpu:shader,validation,expression,call,builtin,sqrt:values:stage="override";type="f32" [ Failure ]
 crbug.com/0000 [ android-pixel-4 dawn-backend-validation ] webgpu:shader,validation,extension,dual_source_blending:blend_src_same_type:blendSrc0Type="f32";blendSrc1Type="vec4i" [ Failure ]
 crbug.com/0000 [ android-pixel-4 ] webgpu:shader,validation,extension,dual_source_blending:blend_src_same_type:blendSrc0Type="i32";blendSrc1Type="i32" [ Failure ]
