@@ -27,7 +27,6 @@
 {% from 'art/api_jni_types.cpp' import jni_signature, needs_global_clz, needs_local_clz with context %}
 #include "JNIClasses.h"
 
-#include <cstdio>
 #include <cstdlib>
 #include <string>
 
@@ -215,11 +214,6 @@ void DispatchUncaughtException(JNIEnv* env,
 
     dawn::ErrorLog() << abortMessage;
 #if defined(__ANDROID__)
-    // Write the exact abort line to stderr for the dalvikvm subprocess tests in AsyncHelperTest,
-    // which capture stdout/stderr and assert on this string (dawn::ErrorLog writes only to logcat
-    // on Android).
-    std::fprintf(stderr, "%s\n", abortMessage.c_str());
-    std::fflush(stderr);
     android_set_abort_message(abortMessage.c_str());
 #endif
     std::abort();

@@ -15,8 +15,27 @@
  */
 package androidx.webgpu
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
+import android.app.Service
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import android.os.Looper
+import android.os.Message
+import android.os.Messenger
+import android.os.ParcelFileDescriptor
 import android.os.Process
+import android.os.RemoteException
+import android.os.SystemClock
 import android.system.OsConstants
+import androidx.annotation.RequiresApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import androidx.test.platform.app.InstrumentationRegistry
@@ -24,9 +43,7 @@ import androidx.webgpu.GPU.createGPUInstance
 import androidx.webgpu.helper.WebGpu
 import androidx.webgpu.helper.createWebGpu
 import androidx.webgpu.helper.initLibrary
-import dalvik.system.BaseDexClassLoader
 import java.io.File
-import java.net.URI
 import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
@@ -34,6 +51,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -54,11 +72,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-
-private const val PROBE_CALLBACK_ENTERED = "PROBE_CALLBACK_ENTERED"
 
 private fun testShaderSource(seed: Int): String = """
         @vertex fn vertexMain(@builtin(vertex_index) i : u32) ->
@@ -101,97 +118,825 @@ private fun GPUDevice.createAsyncPipeline(
   )
 }
 
-internal object CallbackAbortProbe {
-  @JvmStatic
-  fun main(args: Array<String>) {
-    val mode = args.singleOrNull() ?: error("Expected probe mode argument")
-    when (mode) {
-      "unset",
-      "broken-tostring" -> Thread.setDefaultUncaughtExceptionHandler(null)
-      "throwing" ->
-        Thread.setDefaultUncaughtExceptionHandler { _, _ ->
-          throw IllegalArgumentException("Secondary handler failure")
-        }
-      "throwing-thread" ->
-        // Install a no-op default handler so that any fallback to defaultUncaughtExceptionHandler
-        // when the per-thread handler throws would exit cleanly with status 0 instead of SIGABRT.
-        Thread.setDefaultUncaughtExceptionHandler { _, _ -> }
-      else -> error("Unknown probe mode: $mode")
+/**
+ * Runs unhandled-callback death probes in a separate `:probe` process so tests can verify
+ * [ApplicationExitInfo] and native tombstone records in a real Zygote-forked Android app process.
+ */
+class CallbackAbortProbeService : Service() {
+  companion object {
+    const val MSG_RUN_PROBE = 1
+    const val MSG_PROBE_STARTED = 2
+    const val MSG_PROBE_CALLBACK_ENTERED = 3
+    const val MSG_PROBE_SKIPPED = 4
+    const val MSG_PROBE_SURVIVED = 5
+    const val MSG_PROBE_ERROR = 6
+
+    const val EXTRA_MODE = "mode"
+    const val EXTRA_DETAIL = "detail"
+    const val EXTRA_DEFAULT_HANDLER_CLASS = "default_handler_class"
+    const val EXTRA_CALLBACK_THREAD_NAME = "callback_thread_name"
+
+    const val MODE_DEFAULT = "default"
+    const val MODE_UNSET = "unset"
+    const val MODE_THROWING = "throwing"
+    const val MODE_THROWING_THREAD = "throwing-thread"
+    const val MODE_BROKEN_TOSTRING = "broken-tostring"
+
+    // Keep probe serialization process-wide so a cached :probe process cannot overlap two Service
+    // instances across sequential tests.
+    private val started = AtomicBoolean(false)
+    private val probeExecutor = Executors.newSingleThreadExecutor { runnable ->
+      Thread(runnable, "CallbackAbortProbe")
     }
+  }
 
-    val callbackEnteredLatch = CountDownLatch(1)
-    val callbackError = AtomicReference<Exception>()
-    runBlocking {
-      createWebGpu().use { childWebGpu ->
-        val backendType = childWebGpu.execute { childWebGpu.adapter.getInfo().backendType }
-        check(backendType == BackendType.Vulkan) {
-          "Expected Vulkan backend in subprocess, but got ${BackendType.toString(backendType)}"
-        }
-        childWebGpu.execute {
-          childWebGpu.device.createAsyncPipeline(
-            shaderSeed = 201,
-            onResult = {
-              if (mode == "throwing-thread") {
-                Thread.currentThread().uncaughtExceptionHandler =
-                  Thread.UncaughtExceptionHandler { _, _ ->
-                    throw IllegalArgumentException("Per-thread handler failure")
-                  }
+  private lateinit var messenger: Messenger
+
+  override fun onCreate() {
+    super.onCreate()
+    messenger =
+      Messenger(
+        Handler(Looper.getMainLooper()) { msg ->
+          if (msg.what != MSG_RUN_PROBE) {
+            return@Handler false
+          }
+          val mode = msg.data.getString(EXTRA_MODE)
+          val replyTo = msg.replyTo
+          if (started.compareAndSet(false, true)) {
+            probeExecutor.execute { runProbe(mode, replyTo) }
+          } else {
+            sendReply(
+              replyTo = replyTo,
+              what = MSG_PROBE_ERROR,
+              extras = Bundle().apply {
+                putString(EXTRA_DETAIL, "A previous probe is still running in :probe process")
               }
-              println(PROBE_CALLBACK_ENTERED)
-              System.out.flush()
-              callbackEnteredLatch.countDown()
-              when (mode) {
-                "unset" ->
-                  throw IllegalStateException("Uncaught callback failure without default handler")
-                "throwing" -> throw IllegalStateException("Primary callback failure")
-                "throwing-thread" ->
-                  throw IllegalStateException("Primary per-thread callback failure")
-                "broken-tostring" ->
-                  throw object : RuntimeException("Callback failure with broken toString") {
-                    override fun toString(): String {
-                      throw IllegalStateException("toString failure")
+            )
+          }
+          true
+        }
+      )
+  }
+
+  override fun onBind(intent: Intent?): IBinder = messenger.binder
+
+  private fun sendReply(
+    replyTo: Messenger?,
+    what: Int,
+    arg1: Int = 0,
+    extras: Bundle? = null
+  ) {
+    if (replyTo == null) return
+    val message = Message.obtain(null, what, arg1, 0)
+    if (extras != null) {
+      message.data = extras
+    }
+    runCatching { replyTo.send(message) }
+  }
+
+  private fun runProbe(mode: String?, replyTo: Messenger?) {
+    val stockHandler = Thread.getDefaultUncaughtExceptionHandler()
+    var nonFatalReply: Pair<Int, String>? = null
+    try {
+      val probeMode = requireNotNull(mode) { "Expected probe mode argument" }
+      sendReply(
+        replyTo = replyTo,
+        what = MSG_PROBE_STARTED,
+        arg1 = Process.myPid(),
+        extras = Bundle().apply {
+          putString(EXTRA_DEFAULT_HANDLER_CLASS, stockHandler?.javaClass?.name)
+        }
+      )
+
+      when (probeMode) {
+        MODE_DEFAULT -> {
+          checkNotNull(stockHandler) {
+            "Expected stock Android default UncaughtExceptionHandler in :probe process"
+          }
+        }
+        MODE_UNSET,
+        MODE_THROWING,
+        MODE_THROWING_THREAD,
+        MODE_BROKEN_TOSTRING -> Unit
+        else -> error("Unknown probe mode: $probeMode")
+      }
+
+      val callbackEntered = CompletableDeferred<Unit>()
+      val callbackError = AtomicReference<Exception>()
+      runBlocking {
+        createWebGpu().use { childWebGpu ->
+          val backendType = childWebGpu.execute { childWebGpu.adapter.getInfo().backendType }
+          if (backendType != BackendType.Vulkan) {
+            nonFatalReply =
+              MSG_PROBE_SKIPPED to
+                ("Expected Vulkan backend in probe service, but got " +
+                  BackendType.toString(backendType))
+            return@runBlocking
+          }
+
+          when (probeMode) {
+            MODE_DEFAULT -> Unit
+            MODE_UNSET,
+            MODE_BROKEN_TOSTRING -> Thread.setDefaultUncaughtExceptionHandler(null)
+            MODE_THROWING ->
+              Thread.setDefaultUncaughtExceptionHandler { _, _ ->
+                throw IllegalArgumentException("Secondary handler failure")
+              }
+            MODE_THROWING_THREAD ->
+              // Install a no-op default handler so that any fallback to
+              // defaultUncaughtExceptionHandler when the per-thread handler throws would survive
+              // instead of aborting with SIGABRT.
+              Thread.setDefaultUncaughtExceptionHandler { _, _ -> }
+          }
+
+          childWebGpu.execute {
+            childWebGpu.device.createAsyncPipeline(
+              shaderSeed = 201,
+              onResult = {
+                if (probeMode == MODE_THROWING_THREAD) {
+                  Thread.currentThread().uncaughtExceptionHandler =
+                    Thread.UncaughtExceptionHandler { _, _ ->
+                      throw IllegalArgumentException("Per-thread handler failure")
                     }
+                }
+                sendReply(
+                  replyTo = replyTo,
+                  what = MSG_PROBE_CALLBACK_ENTERED,
+                  arg1 = Process.myPid(),
+                  extras = Bundle().apply {
+                    putString(EXTRA_CALLBACK_THREAD_NAME, Thread.currentThread().name)
                   }
-                else -> error("Unknown probe mode: $mode")
+                )
+                callbackEntered.complete(Unit)
+                when (probeMode) {
+                  MODE_DEFAULT ->
+                    throw IllegalStateException("Uncaught callback failure with default handler")
+                  MODE_UNSET ->
+                    throw IllegalStateException("Uncaught callback failure without default handler")
+                  MODE_THROWING -> throw IllegalStateException("Primary callback failure")
+                  MODE_THROWING_THREAD ->
+                    throw IllegalStateException("Primary per-thread callback failure")
+                  MODE_BROKEN_TOSTRING ->
+                    throw object : RuntimeException("Callback failure with broken toString") {
+                      override fun toString(): String {
+                        throw IllegalStateException("toString failure")
+                      }
+                    }
+                  else -> error("Unknown probe mode: $probeMode")
+                }
+              },
+              onError = { exception ->
+                callbackError.set(exception)
+                callbackEntered.complete(Unit)
               }
-            },
-            onError = { exception ->
-              callbackError.set(exception)
-              callbackEnteredLatch.countDown()
-            }
-          )
-        }
+            )
+          }
 
-        check(callbackEnteredLatch.await(10, TimeUnit.SECONDS)) {
-          "Timed out waiting for async callback in subprocess"
-        }
-        callbackError.get()?.let {
-          throw IllegalStateException("Unexpected pipeline error in subprocess", it)
-        }
+          checkNotNull(withTimeoutOrNull(10_000L) { callbackEntered.await() }) {
+            "Timed out waiting for async callback in probe service"
+          }
+          callbackError.get()?.let {
+            throw IllegalStateException("Unexpected pipeline error in probe service", it)
+          }
 
-        // Enqueue a sequential follow-up task after callbackEnteredLatch unblocks (when tasks is
-        // empty and numJobs == 1 in AsyncWorkerThreadPool) so the same DawnWorker thread runs this
-        // callback immediately if ScopedCallbackException returns without aborting.
-        val followUpLatch = CountDownLatch(1)
-        val followUpError = AtomicReference<Exception>()
-        childWebGpu.execute {
-          childWebGpu.device.createAsyncPipeline(
-            shaderSeed = 202,
-            onResult = { followUpLatch.countDown() },
-            onError = { exception ->
-              followUpError.set(exception)
-              followUpLatch.countDown()
-            }
-          )
-        }
-        check(followUpLatch.await(10, TimeUnit.SECONDS)) {
-          "Timed out waiting for follow-up async callback in subprocess"
-        }
-        followUpError.get()?.let {
-          throw IllegalStateException("Unexpected follow-up pipeline error in subprocess", it)
+          // Enqueue a sequential follow-up task after callbackEntered unblocks so the same
+          // DawnWorker thread runs it immediately if ScopedCallbackException returns without
+          // terminating the process.
+          val followUpDone = CompletableDeferred<Unit>()
+          val followUpError = AtomicReference<Exception>()
+          childWebGpu.execute {
+            childWebGpu.device.createAsyncPipeline(
+              shaderSeed = 202,
+              onResult = { followUpDone.complete(Unit) },
+              onError = { exception ->
+                followUpError.set(exception)
+                followUpDone.complete(Unit)
+              }
+            )
+          }
+          checkNotNull(withTimeoutOrNull(10_000L) { followUpDone.await() }) {
+            "Timed out waiting for follow-up async callback in probe service"
+          }
+          followUpError.get()?.let {
+            throw IllegalStateException("Unexpected follow-up pipeline error in probe service", it)
+          }
+          nonFatalReply =
+            MSG_PROBE_SURVIVED to
+              "Follow-up async callback completed without process termination"
         }
       }
+    } catch (t: Throwable) {
+      nonFatalReply = MSG_PROBE_ERROR to t.stackTraceToString()
+    } finally {
+      // Restore the stock handler and probe lock after childWebGpu.close() has finished and before
+      // replying to the test, so unbinding/rebinding a cached :probe process cannot overlap cleanup
+      // or observe mutated global handler state.
+      Thread.setDefaultUncaughtExceptionHandler(stockHandler)
+      started.set(false)
     }
+    nonFatalReply?.let { (what, detail) ->
+      sendReply(
+        replyTo = replyTo,
+        what = what,
+        extras = Bundle().apply { putString(EXTRA_DETAIL, detail) }
+      )
+    }
+  }
+}
+
+private data class TombstoneSummary(
+  val pid: Int,
+  val tid: Int,
+  val signalNumber: Int,
+  val signalName: String?,
+  val abortMessage: String?,
+  val crashingThreadName: String?,
+)
+
+private class ProtoWireReader(
+  private val bytes: ByteArray,
+  start: Int = 0,
+  private val end: Int = bytes.size,
+) {
+  private var pos: Int = start
+
+  fun hasRemaining(): Boolean = pos < end
+
+  fun readVarint(): Long {
+    var shift = 0
+    var value = 0L
+    while (pos < end) {
+      val b = bytes[pos++].toInt() and 0xFF
+      value = value or ((b and 0x7F).toLong() shl shift)
+      if ((b and 0x80) == 0) {
+        return value
+      }
+      shift += 7
+      check(shift < 64) { "Malformed protobuf varint at offset $pos" }
+    }
+    error("Truncated protobuf varint at offset $pos")
+  }
+
+  private fun readLength(): Int {
+    val len = readVarint()
+    check(len in 0L..(end - pos).toLong()) {
+      "Invalid protobuf length $len at offset $pos (end=$end)"
+    }
+    return len.toInt()
+  }
+
+  fun readSubReader(): ProtoWireReader {
+    val len = readLength()
+    val subStart = pos
+    pos += len
+    return ProtoWireReader(bytes, subStart, pos)
+  }
+
+  fun readString(): String {
+    val len = readLength()
+    val strStart = pos
+    pos += len
+    return String(bytes, strStart, len, Charsets.UTF_8)
+  }
+
+  private fun skipVarint() {
+    var shift = 0
+    while (pos < end) {
+      val b = bytes[pos++].toInt() and 0xFF
+      if ((b and 0x80) == 0) {
+        return
+      }
+      shift += 7
+      check(shift < 64) { "Malformed protobuf varint at offset $pos" }
+    }
+    error("Truncated protobuf varint at offset $pos")
+  }
+
+  fun skipField(wireType: Int) {
+    when (wireType) {
+      0 -> skipVarint()
+      1 -> {
+        check(pos + 8 <= end) { "Truncated 64-bit protobuf field at offset $pos" }
+        pos += 8
+      }
+      2 -> {
+        val len = readLength()
+        pos += len
+      }
+      5 -> {
+        check(pos + 4 <= end) { "Truncated 32-bit protobuf field at offset $pos" }
+        pos += 4
+      }
+      else -> error("Unsupported protobuf wire type $wireType at offset $pos")
+    }
+  }
+}
+
+/**
+ * Decodes the fields used by assertions from an Android protobuf Tombstone stream
+ * (`system/core/debuggerd/proto/tombstone.proto`) without pulling in a protobuf dependency.
+ */
+private fun parseTombstoneSummary(bytes: ByteArray): TombstoneSummary {
+  val reader = ProtoWireReader(bytes)
+  var pid = 0
+  var tid = 0
+  var signalNumber = 0
+  var signalName: String? = null
+  var abortMessage: String? = null
+  val threadNames = mutableMapOf<Int, String>()
+
+  while (reader.hasRemaining()) {
+    val tag = reader.readVarint()
+    val fieldNumber = (tag ushr 3).toInt()
+    val wireType = (tag and 0x7L).toInt()
+    when {
+      fieldNumber == 5 && wireType == 0 -> pid = reader.readVarint().toInt()
+      fieldNumber == 6 && wireType == 0 -> tid = reader.readVarint().toInt()
+      fieldNumber == 10 && wireType == 2 -> {
+        val signalReader = reader.readSubReader()
+        while (signalReader.hasRemaining()) {
+          val sigTag = signalReader.readVarint()
+          val sigField = (sigTag ushr 3).toInt()
+          val sigWire = (sigTag and 0x7L).toInt()
+          when {
+            sigField == 1 && sigWire == 0 -> signalNumber = signalReader.readVarint().toInt()
+            sigField == 2 && sigWire == 2 -> signalName = signalReader.readString()
+            else -> signalReader.skipField(sigWire)
+          }
+        }
+      }
+      // Android 12/12L (API 31-32) libdebuggerd includes the trailing NUL byte from
+      // android_set_abort_message() in Tombstone.abort_message; Android 13+ trims it.
+      fieldNumber == 14 && wireType == 2 -> abortMessage = reader.readString().trimEnd('\u0000')
+      fieldNumber == 16 && wireType == 2 -> {
+        val entryReader = reader.readSubReader()
+        var entryTid = -1
+        var entryName: String? = null
+        while (entryReader.hasRemaining()) {
+          val entryTag = entryReader.readVarint()
+          val entryField = (entryTag ushr 3).toInt()
+          val entryWire = (entryTag and 0x7L).toInt()
+          when {
+            entryField == 1 && entryWire == 0 -> entryTid = entryReader.readVarint().toInt()
+            entryField == 2 && entryWire == 2 -> {
+              val threadReader = entryReader.readSubReader()
+              while (threadReader.hasRemaining()) {
+                val threadTag = threadReader.readVarint()
+                val threadField = (threadTag ushr 3).toInt()
+                val threadWire = (threadTag and 0x7L).toInt()
+                if (threadField == 2 && threadWire == 2) {
+                  entryName = threadReader.readString()
+                } else {
+                  threadReader.skipField(threadWire)
+                }
+              }
+            }
+            else -> entryReader.skipField(entryWire)
+          }
+        }
+        if (entryTid >= 0 && entryName != null) {
+          threadNames[entryTid] = entryName
+        }
+      }
+      else -> reader.skipField(wireType)
+    }
+  }
+
+  return TombstoneSummary(
+    pid = pid,
+    tid = tid,
+    signalNumber = signalNumber,
+    signalName = signalName,
+    abortMessage = abortMessage,
+    crashingThreadName = threadNames[tid],
+  )
+}
+
+private data class ProbeStartInfo(
+  val pid: Int,
+  val defaultHandlerClass: String?,
+)
+
+private sealed class ProbeOutcome {
+  data object Died : ProbeOutcome()
+  data class Skipped(val reason: String) : ProbeOutcome()
+  data class Survived(val detail: String) : ProbeOutcome()
+  data class Error(val detail: String) : ProbeOutcome()
+}
+
+private sealed class ProbeStartOrOutcome {
+  data class Started(val info: ProbeStartInfo) : ProbeStartOrOutcome()
+  data class EarlyOutcome(val outcome: ProbeOutcome) : ProbeStartOrOutcome()
+}
+
+private data class ProbeExitResult(
+  val pid: Int,
+  val defaultHandlerClass: String?,
+  val callbackThreadName: String?,
+  val reason: Int,
+  val status: Int,
+  val tombstone: TombstoneSummary?,
+  val hasTraceStream: Boolean,
+  val exitHistorySummary: String,
+)
+
+private fun executeShellCommand(command: String): String {
+  val uiAutomation = InstrumentationRegistry.getInstrumentation().uiAutomation
+  return ParcelFileDescriptor.AutoCloseInputStream(uiAutomation.executeShellCommand(command))
+    .bufferedReader()
+    .use { it.readText().trim() }
+}
+
+private fun runShellCommand(command: String) {
+  val uiAutomation = InstrumentationRegistry.getInstrumentation().uiAutomation
+  ParcelFileDescriptor.AutoCloseInputStream(uiAutomation.executeShellCommand(command)).use { stream
+    ->
+    val buffer = ByteArray(1024)
+    while (stream.read(buffer) != -1) {
+      // Drain stdout so the shell command completes before returning.
+    }
+  }
+}
+
+/**
+ * Suppresses Android crash dialogs around `:probe` crashes so `ActivityManager` does not block
+ * `RuntimeInit.KillApplicationHandler.handleApplicationCrash()` behind an `AppErrorDialog` on
+ * awake, unlocked devices when `:probe` crashes repeatedly within `MIN_CRASH_INTERVAL`.
+ */
+private suspend fun <T> withHiddenErrorDialogs(block: suspend () -> T): T {
+  val overrides =
+    listOf(
+      Triple("global", "hide_error_dialogs", "1"),
+      Triple("secure", "anr_show_background", "0"),
+    )
+  val savedSettings = mutableListOf<Triple<String, String, String?>>()
+  for ((namespace, key, desiredValue) in overrides) {
+    val previous =
+      runCatching { executeShellCommand("settings get $namespace $key") }.getOrNull() ?: continue
+    // UiAutomation.executeShellCommand drops stderr and exit code, so empty stdout may indicate a
+    // failed command; only literal "null" represents an unset key.
+    val isUnset = previous == "null"
+    val isValidPrevious = isUnset || (previous.isNotEmpty() && previous.all { it.isDigit() })
+    val alreadySatisfied = previous == desiredValue || (desiredValue == "0" && isUnset)
+    if (isValidPrevious && !alreadySatisfied) {
+      val updated =
+        runCatching {
+            runShellCommand("settings put $namespace $key $desiredValue")
+            executeShellCommand("settings get $namespace $key") == desiredValue
+          }
+          .getOrDefault(false)
+      if (updated) {
+        savedSettings.add(Triple(namespace, key, if (isUnset) null else previous))
+      }
+    }
+  }
+  try {
+    return block()
+  } finally {
+    for ((namespace, key, previous) in savedSettings.asReversed()) {
+      try {
+        if (previous == null) {
+          runShellCommand("settings delete $namespace $key")
+        } else {
+          runShellCommand("settings put $namespace $key $previous")
+        }
+      } catch (_: Throwable) {
+        // Best-effort cleanup of test device settings.
+      }
+    }
+  }
+}
+
+@RequiresApi(Build.VERSION_CODES.R)
+private suspend fun runCallbackAbortProbeService(
+  mode: String,
+  expectedReason: Int,
+): ProbeExitResult = withHiddenErrorDialogs {
+  val context = InstrumentationRegistry.getInstrumentation().context
+  val activityManager =
+    checkNotNull(context.getSystemService(ActivityManager::class.java)) {
+      "ActivityManager service is unavailable"
+    }
+
+  val serviceConnected = CompletableDeferred<Messenger>()
+  val probeStarted = CompletableDeferred<ProbeStartInfo>()
+  val callbackEntered = CompletableDeferred<String?>()
+  val probeOutcome = CompletableDeferred<ProbeOutcome>()
+  val startOrOutcome = CompletableDeferred<ProbeStartOrOutcome>()
+
+  fun completeStarted(info: ProbeStartInfo) {
+    probeStarted.complete(info)
+    startOrOutcome.complete(ProbeStartOrOutcome.Started(info))
+  }
+
+  fun completeOutcome(outcome: ProbeOutcome) {
+    probeOutcome.complete(outcome)
+    startOrOutcome.complete(ProbeStartOrOutcome.EarlyOutcome(outcome))
+  }
+
+  val replyThread = HandlerThread("CallbackAbortProbeReply").apply { start() }
+  val unbound = AtomicBoolean(false)
+  fun unbindOnce(conn: ServiceConnection) {
+    if (unbound.compareAndSet(false, true)) {
+      runCatching { context.unbindService(conn) }
+    }
+  }
+
+  val connection =
+    object : ServiceConnection {
+      override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+        try {
+          binder.linkToDeath(
+            {
+              unbindOnce(this)
+              completeOutcome(ProbeOutcome.Died)
+            },
+            0
+          )
+        } catch (_: RemoteException) {
+          unbindOnce(this)
+          completeOutcome(ProbeOutcome.Died)
+        }
+        serviceConnected.complete(Messenger(binder))
+      }
+
+      override fun onServiceDisconnected(name: ComponentName) {
+        unbindOnce(this)
+        completeOutcome(ProbeOutcome.Died)
+      }
+
+      override fun onBindingDied(name: ComponentName) {
+        unbindOnce(this)
+        completeOutcome(ProbeOutcome.Died)
+      }
+    }
+
+  var serviceBound = false
+  try {
+    val replyMessenger =
+      Messenger(
+        Handler(replyThread.looper) { msg ->
+          when (msg.what) {
+            CallbackAbortProbeService.MSG_PROBE_STARTED -> {
+              completeStarted(
+                ProbeStartInfo(
+                  pid = msg.arg1,
+                  defaultHandlerClass =
+                    msg.data.getString(CallbackAbortProbeService.EXTRA_DEFAULT_HANDLER_CLASS),
+                )
+              )
+              true
+            }
+            CallbackAbortProbeService.MSG_PROBE_CALLBACK_ENTERED -> {
+              callbackEntered.complete(
+                msg.data.getString(CallbackAbortProbeService.EXTRA_CALLBACK_THREAD_NAME)
+              )
+              true
+            }
+            CallbackAbortProbeService.MSG_PROBE_SKIPPED -> {
+              completeOutcome(
+                ProbeOutcome.Skipped(
+                  msg.data.getString(CallbackAbortProbeService.EXTRA_DETAIL)
+                    ?: "Probe skipped on unsupported backend"
+                )
+              )
+              true
+            }
+            CallbackAbortProbeService.MSG_PROBE_SURVIVED -> {
+              completeOutcome(
+                ProbeOutcome.Survived(
+                  msg.data.getString(CallbackAbortProbeService.EXTRA_DETAIL)
+                    ?: "Probe survived unexpectedly"
+                )
+              )
+              true
+            }
+            CallbackAbortProbeService.MSG_PROBE_ERROR -> {
+              completeOutcome(
+                ProbeOutcome.Error(
+                  msg.data.getString(CallbackAbortProbeService.EXTRA_DETAIL)
+                    ?: "Unknown probe error"
+                )
+              )
+              true
+            }
+            else -> false
+          }
+        }
+      )
+
+    val intent = Intent(context, CallbackAbortProbeService::class.java)
+    serviceBound = context.bindService(intent, connection, Context.BIND_AUTO_CREATE)
+    assertTrue(
+      "Failed to bind CallbackAbortProbeService; check androidTest AndroidManifest.xml",
+      serviceBound
+    )
+
+    val serviceMessenger =
+      checkNotNull(withTimeoutOrNull(10_000L) { serviceConnected.await() }) {
+        "Timed out binding to CallbackAbortProbeService($mode)"
+      }
+
+    val probeStartTimeMs = System.currentTimeMillis()
+    val runMsg =
+      Message.obtain(null, CallbackAbortProbeService.MSG_RUN_PROBE).apply {
+        replyTo = replyMessenger
+        data = Bundle().apply { putString(CallbackAbortProbeService.EXTRA_MODE, mode) }
+      }
+    serviceMessenger.send(runMsg)
+
+    fun handleNonFatalOutcome(outcome: ProbeOutcome) {
+      when (outcome) {
+        is ProbeOutcome.Skipped -> assumeTrue(outcome.reason, false)
+        is ProbeOutcome.Error -> fail("CallbackAbortProbeService($mode) failed:\n${outcome.detail}")
+        is ProbeOutcome.Survived ->
+          fail(
+            "CallbackAbortProbeService($mode) survived unhandled callback exception: " +
+              outcome.detail
+          )
+        ProbeOutcome.Died -> Unit
+      }
+    }
+
+    val startInfo =
+      when (
+        val startEvent =
+          checkNotNull(withTimeoutOrNull(10_000L) { startOrOutcome.await() }) {
+            "Timed out waiting for CallbackAbortProbeService($mode) startup acknowledgement"
+          }
+      ) {
+        is ProbeStartOrOutcome.Started -> startEvent.info
+        is ProbeStartOrOutcome.EarlyOutcome -> {
+          handleNonFatalOutcome(startEvent.outcome)
+          // Drain any oneway startup IPC queued right before process death.
+          checkNotNull(withTimeoutOrNull(2_000L) { probeStarted.await() }) {
+            "CallbackAbortProbeService($mode) exited before sending startup acknowledgement"
+          }
+        }
+      }
+
+    val outcome =
+      checkNotNull(withTimeoutOrNull(30_000L) { probeOutcome.await() }) {
+        "Timed out waiting for CallbackAbortProbeService($mode) pid=${startInfo.pid} to exit"
+      }
+    handleNonFatalOutcome(outcome)
+
+    // Drain any oneway callback-entered IPC queued before the crash.
+    val callbackThreadName = withTimeoutOrNull(2_000L) { callbackEntered.await() }
+    assertTrue(
+      "CallbackAbortProbeService($mode) pid=${startInfo.pid} died before entering async callback",
+      callbackEntered.isCompleted
+    )
+
+    val expectedProcessName = "${context.packageName}:probe"
+    var lastMatchingInfo: ApplicationExitInfo? = null
+    var lastTraceBytes: ByteArray? = null
+    var lastHistorySummary = "<none>"
+    var api30NativeZeroStatusFirstSeenAtMs: Long? = null
+
+    val pollResult: Pair<ApplicationExitInfo, ByteArray?>? =
+      withTimeoutOrNull(15_000L) {
+        var found: Pair<ApplicationExitInfo, ByteArray?>? = null
+        while (found == null) {
+          val exitInfos =
+            activityManager
+              .getHistoricalProcessExitReasons(context.packageName, startInfo.pid, 0)
+              .filter { info ->
+                info.timestamp >= probeStartTimeMs - 1_000L &&
+                  info.processName == expectedProcessName
+              }
+          if (exitInfos.isNotEmpty()) {
+            lastHistorySummary =
+              exitInfos.joinToString(separator = "; ") { info ->
+                "pid=${info.pid},proc=${info.processName},ts=${info.timestamp}," +
+                  "reason=${info.reason},status=${info.status},desc=${info.description}"
+              }
+            val matching =
+              exitInfos.firstOrNull { it.reason == expectedReason } ?: exitInfos.first()
+            val traceBytes =
+              runCatching { matching.traceInputStream?.use { it.readBytes() } }.getOrNull()
+            lastMatchingInfo = matching
+            lastTraceBytes = traceBytes
+
+            val ready =
+              when (expectedReason) {
+                ApplicationExitInfo.REASON_CRASH_NATIVE ->
+                  if (matching.reason != ApplicationExitInfo.REASON_CRASH_NATIVE) {
+                    false
+                  } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    // On API 31+, the protobuf Tombstone carries the authoritative SIGABRT signal
+                    // even when AMS resets ApplicationExitInfo.status to 0 after Zygote status
+                    // consumption.
+                    traceBytes != null && traceBytes.isNotEmpty()
+                  } else if (matching.status == OsConstants.SIGABRT) {
+                    true
+                  } else if (matching.status == 0) {
+                    val nowMs = SystemClock.elapsedRealtime()
+                    val firstSeenMs =
+                      api30NativeZeroStatusFirstSeenAtMs
+                        ?: nowMs.also { api30NativeZeroStatusFirstSeenAtMs = it }
+                    nowMs - firstSeenMs >= 1_000L
+                  } else {
+                    false
+                  }
+                ApplicationExitInfo.REASON_CRASH ->
+                  matching.reason == ApplicationExitInfo.REASON_CRASH ||
+                    matching.reason == ApplicationExitInfo.REASON_CRASH_NATIVE
+                else -> matching.reason == expectedReason
+              }
+            if (ready) {
+              found = matching to traceBytes
+            }
+          }
+          if (found == null) {
+            delay(50)
+          }
+        }
+        found
+      }
+
+    val finalInfo =
+      pollResult?.first
+        ?: lastMatchingInfo
+        ?: throw AssertionError(
+          "No ApplicationExitInfo found for CallbackAbortProbeService($mode) " +
+            "pid=${startInfo.pid}; history=[$lastHistorySummary]"
+        )
+    val finalTraceBytes = if (pollResult != null) pollResult.second else lastTraceBytes
+    val tombstone =
+      if (
+        finalTraceBytes != null &&
+          finalTraceBytes.isNotEmpty() &&
+          finalInfo.reason == ApplicationExitInfo.REASON_CRASH_NATIVE
+      ) {
+        parseTombstoneSummary(finalTraceBytes)
+      } else {
+        null
+      }
+
+    ProbeExitResult(
+      pid = startInfo.pid,
+      defaultHandlerClass = startInfo.defaultHandlerClass,
+      callbackThreadName = callbackThreadName,
+      reason = finalInfo.reason,
+      status = finalInfo.status,
+      tombstone = tombstone,
+      hasTraceStream = finalTraceBytes != null && finalTraceBytes.isNotEmpty(),
+      exitHistorySummary = lastHistorySummary,
+    )
+  } finally {
+    if (serviceBound) {
+      unbindOnce(connection)
+    }
+    replyThread.quitSafely()
+  }
+}
+
+@RequiresApi(Build.VERSION_CODES.R)
+private fun assertNativeAbortExit(result: ProbeExitResult, expectedAbortMessage: String) {
+  assertEquals("DawnWorker", result.callbackThreadName)
+  assertEquals(
+    "Expected REASON_CRASH_NATIVE (${ApplicationExitInfo.REASON_CRASH_NATIVE}); " +
+      "history=[${result.exitHistorySummary}]",
+    ApplicationExitInfo.REASON_CRASH_NATIVE,
+    result.reason
+  )
+  // AMS can reset ApplicationExitInfo.status to 0 if MSG_CHILD_PROC_DIED was consumed before
+  // NativeCrashReporter's noteAppKill(REASON_CRASH_NATIVE); on API 31+, tombstone.signalNumber is
+  // authoritative.
+  assertTrue(
+    "Expected SIGABRT (${OsConstants.SIGABRT}) or 0; got status=${result.status}, " +
+      "history=[${result.exitHistorySummary}]",
+    result.status == OsConstants.SIGABRT || result.status == 0
+  )
+  // ApplicationExitInfo.description only reports "crash" for native crashes on Android;
+  // android_set_abort_message() is attached in the protobuf Tombstone trace starting on API 31.
+  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    val tombstone =
+      checkNotNull(result.tombstone) {
+        "Expected native tombstone trace on API ${Build.VERSION.SDK_INT}; " +
+          "history=[${result.exitHistorySummary}]"
+      }
+    assertEquals(
+      "Expected tombstone PID to match probe PID, got $tombstone",
+      result.pid,
+      tombstone.pid
+    )
+    assertEquals(
+      "Expected tombstone signal SIGABRT, got $tombstone",
+      OsConstants.SIGABRT,
+      tombstone.signalNumber
+    )
+    assertEquals(
+      "Expected crashing thread DawnWorker, got $tombstone",
+      "DawnWorker",
+      tombstone.crashingThreadName
+    )
+    assertEquals(
+      "Expected exact abort message in tombstone, got $tombstone",
+      expectedAbortMessage,
+      tombstone.abortMessage
+    )
   }
 }
 
@@ -692,197 +1437,102 @@ class AsyncHelperTest {
     }
   }
 
-  private data class SubprocessResult(val exitCode: Int, val output: String)
-
-  private fun runCallbackAbortProbe(mode: String): SubprocessResult {
-    assumeAsyncPipelineUsesWorkerThread()
-    val classLoader = checkNotNull(AsyncHelperTest::class.java.classLoader)
-    val dexLoader = classLoader as? BaseDexClassLoader
-    assumeTrue(
-      "Subprocess callback abort test requires libwebgpu_c_bundled.so",
-      dexLoader?.findLibrary("webgpu_c_bundled") != null
-    )
-
-    val vmNames =
-      if (Process.is64Bit()) listOf("dalvikvm64", "dalvikvm") else listOf("dalvikvm32", "dalvikvm")
-    val dalvikVm =
-      sequenceOf("/apex/com.android.art/bin", "/system/bin")
-        .flatMap { dir -> vmNames.asSequence().map { name -> File(dir, name) } }
-        .firstOrNull { it.canExecute() }
-        ?: throw IllegalStateException("Could not find executable dalvikvm binary")
-
-    val classPathEntries = linkedSetOf<String>()
-    val resources = classLoader.getResources("classes.dex")
-    while (resources.hasMoreElements()) {
-      val rawJarPart = resources.nextElement().path.substringBefore("!/")
-      val jarPath =
-        runCatching { File(URI(rawJarPart)).absolutePath }
-          .getOrElse { rawJarPart.removePrefix("file:") }
-      if (jarPath.isNotEmpty()) {
-        classPathEntries.add(jarPath)
-      }
-    }
-    assertTrue("Could not resolve test APK classpath for dalvikvm", classPathEntries.isNotEmpty())
-
-    val nativeLibDirs = linkedSetOf<String>()
-    fun addNativeLibDir(dirPath: String) {
-      if (dirPath.isEmpty()) return
-      if ("!/" in dirPath) {
-        if (File(dirPath.substringBefore("!/")).isFile) {
-          nativeLibDirs.add(dirPath)
-        }
-        return
-      }
-      val dir = File(dirPath)
-      if (dir.isDirectory) {
-        nativeLibDirs.add(dir.absolutePath)
-        runCatching { dir.canonicalPath }.getOrNull()?.let { nativeLibDirs.add(it) }
-      }
-    }
-    for (libName in listOf("webgpu_c_bundled", "c++_shared")) {
-      val libPath = dexLoader?.findLibrary(libName) ?: continue
-      addNativeLibDir(libPath.substringBeforeLast('/', missingDelimiterValue = ""))
-    }
-    System.getProperty("java.library.path")
-      ?.split(File.pathSeparator)
-      ?.forEach { addNativeLibDir(it) }
-    val nativeLibSearchPath = nativeLibDirs.joinToString(File.pathSeparator)
-
-    val cacheRoot = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
-    val androidDataDir = File(cacheRoot, "webgpu_dalvik_data_${Process.myPid()}_$mode")
-    val dalvikCacheDir = File(androidDataDir, "dalvik-cache")
-    check(dalvikCacheDir.mkdirs() || dalvikCacheDir.isDirectory) {
-      "Failed to create dalvik-cache directory at ${dalvikCacheDir.absolutePath}"
-    }
-
-    try {
-      val processBuilder =
-        ProcessBuilder(
-          dalvikVm.absolutePath,
-          "-Xcompiler-option",
-          "--compiler-filter=verify",
-          "-cp",
-          classPathEntries.joinToString(File.pathSeparator),
-          "-Djava.library.path=$nativeLibSearchPath",
-          CallbackAbortProbe::class.java.name,
-          mode
+  @Test
+  fun asyncCallbackCrashesWithStockAndroidHandler() =
+    ApiLevelSkipRule.assumeMinApi(Build.VERSION_CODES.R) {
+      assumeAsyncPipelineUsesWorkerThread()
+      val result = runBlocking {
+        runCallbackAbortProbeService(
+          mode = CallbackAbortProbeService.MODE_DEFAULT,
+          expectedReason = ApplicationExitInfo.REASON_CRASH,
         )
-      processBuilder.environment()["ANDROID_DATA"] = androidDataDir.absolutePath
-      processBuilder.redirectErrorStream(true)
-
-      val process = processBuilder.start()
-      val outputBuffer = StringBuffer()
-      val readerThread =
-        Thread {
-            runCatching {
-              process.inputStream.bufferedReader().useLines { lines ->
-                lines.forEach { line -> outputBuffer.append(line).append('\n') }
-              }
-            }
-          }
-          .apply { start() }
-
-      val exited = process.waitFor(30, TimeUnit.SECONDS)
-      if (!exited) {
-        process.destroyForcibly()
-        runCatching { process.inputStream.close() }
       }
-      readerThread.join(5_000L)
-      val output = outputBuffer.toString()
-      assertTrue(
-        "Timed out waiting for CallbackAbortProbe($mode) subprocess; output:\n$output",
-        exited
+      assertEquals("DawnWorker", result.callbackThreadName)
+      assertNotNull(
+        "Expected stock Android default UncaughtExceptionHandler in :probe process",
+        result.defaultHandlerClass
       )
-      assumeTrue(
-        "CallbackAbortProbe($mode) exited before entering callback; output:\n$output",
-        output.lineSequence().any { it == PROBE_CALLBACK_ENTERED }
+      assertEquals(
+        "Expected Java crash REASON_CRASH (${ApplicationExitInfo.REASON_CRASH}) via stock " +
+          "Android handler (${result.defaultHandlerClass}); history=[${result.exitHistorySummary}]",
+        ApplicationExitInfo.REASON_CRASH,
+        result.reason
       )
-      return SubprocessResult(exitCode = process.exitValue(), output = output)
-    } finally {
-      androidDataDir.deleteRecursively()
+      assertFalse(
+        "Expected no native tombstone trace for stock Java crash; " +
+          "history=[${result.exitHistorySummary}]",
+        result.hasTraceStream
+      )
     }
-  }
 
   @Test
-  fun asyncCallbackAbortsWhenDefaultUncaughtExceptionHandlerIsUnset() {
-    val result = runCallbackAbortProbe("unset")
-    assertEquals(
-      "Expected SIGABRT when no UncaughtExceptionHandler is configured; output:\n${result.output}",
-      128 + OsConstants.SIGABRT,
-      result.exitCode
-    )
-    val expectedAbortLine =
-      "Uncaught exception in WebGPU callback: java.lang.IllegalStateException: " +
-        "Uncaught callback failure without default handler"
-    assertTrue(
-      "Expected exact abort message line in subprocess output, got:\n${result.output}",
-      result.output.lineSequence().any { it == expectedAbortLine }
-    )
-  }
+  fun asyncCallbackAbortsWhenDefaultUncaughtExceptionHandlerIsUnset() =
+    ApiLevelSkipRule.assumeMinApi(Build.VERSION_CODES.R) {
+      assumeAsyncPipelineUsesWorkerThread()
+      val result = runBlocking {
+        runCallbackAbortProbeService(
+          mode = CallbackAbortProbeService.MODE_UNSET,
+          expectedReason = ApplicationExitInfo.REASON_CRASH_NATIVE,
+        )
+      }
+      assertNativeAbortExit(
+        result,
+        "Uncaught exception in WebGPU callback: java.lang.IllegalStateException: " +
+          "Uncaught callback failure without default handler"
+      )
+    }
 
   @Test
-  fun asyncCallbackAbortsWhenUncaughtExceptionHandlerThrows() {
-    val result = runCallbackAbortProbe("throwing")
-    assertEquals(
-      "Expected SIGABRT when UncaughtExceptionHandler throws; output:\n${result.output}",
-      128 + OsConstants.SIGABRT,
-      result.exitCode
-    )
-    val expectedAbortLine =
-      "Uncaught exception in WebGPU callback: java.lang.IllegalStateException: " +
-        "Primary callback failure (UncaughtExceptionHandler threw: " +
-        "java.lang.IllegalArgumentException: Secondary handler failure)"
-    assertTrue(
-      "Expected exact abort message line in subprocess output, got:\n${result.output}",
-      result.output.lineSequence().any { it == expectedAbortLine }
-    )
-    val primaryTraceIndex = result.output.indexOf("Primary callback failure")
-    val secondaryTraceIndex = result.output.indexOf("Secondary handler failure")
-    assertTrue(
-      "Expected primary exception stack trace before secondary handler failure, got:\n${result.output}",
-      primaryTraceIndex in 0 until secondaryTraceIndex
-    )
-  }
+  fun asyncCallbackAbortsWhenUncaughtExceptionHandlerThrows() =
+    ApiLevelSkipRule.assumeMinApi(Build.VERSION_CODES.R) {
+      assumeAsyncPipelineUsesWorkerThread()
+      val result = runBlocking {
+        runCallbackAbortProbeService(
+          mode = CallbackAbortProbeService.MODE_THROWING,
+          expectedReason = ApplicationExitInfo.REASON_CRASH_NATIVE,
+        )
+      }
+      assertNativeAbortExit(
+        result,
+        "Uncaught exception in WebGPU callback: java.lang.IllegalStateException: " +
+          "Primary callback failure (UncaughtExceptionHandler threw: " +
+          "java.lang.IllegalArgumentException: Secondary handler failure)"
+      )
+    }
 
   @Test
-  fun asyncCallbackAbortsWhenThreadUncaughtExceptionHandlerThrows() {
-    val result = runCallbackAbortProbe("throwing-thread")
-    assertEquals(
-      "Expected SIGABRT when per-thread UncaughtExceptionHandler throws; output:\n${result.output}",
-      128 + OsConstants.SIGABRT,
-      result.exitCode
-    )
-    val expectedAbortLine =
-      "Uncaught exception in WebGPU callback: java.lang.IllegalStateException: " +
-        "Primary per-thread callback failure (UncaughtExceptionHandler threw: " +
-        "java.lang.IllegalArgumentException: Per-thread handler failure)"
-    assertTrue(
-      "Expected exact abort message line in subprocess output, got:\n${result.output}",
-      result.output.lineSequence().any { it == expectedAbortLine }
-    )
-    val primaryTraceIndex = result.output.indexOf("Primary per-thread callback failure")
-    val secondaryTraceIndex = result.output.indexOf("Per-thread handler failure")
-    assertTrue(
-      "Expected primary exception stack trace before secondary handler failure, got:\n${result.output}",
-      primaryTraceIndex in 0 until secondaryTraceIndex
-    )
-  }
+  fun asyncCallbackAbortsWhenThreadUncaughtExceptionHandlerThrows() =
+    ApiLevelSkipRule.assumeMinApi(Build.VERSION_CODES.R) {
+      assumeAsyncPipelineUsesWorkerThread()
+      val result = runBlocking {
+        runCallbackAbortProbeService(
+          mode = CallbackAbortProbeService.MODE_THROWING_THREAD,
+          expectedReason = ApplicationExitInfo.REASON_CRASH_NATIVE,
+        )
+      }
+      assertNativeAbortExit(
+        result,
+        "Uncaught exception in WebGPU callback: java.lang.IllegalStateException: " +
+          "Primary per-thread callback failure (UncaughtExceptionHandler threw: " +
+          "java.lang.IllegalArgumentException: Per-thread handler failure)"
+      )
+    }
 
   @Test
-  fun asyncCallbackAbortsWhenThrowableToStringThrows() {
-    val result = runCallbackAbortProbe("broken-tostring")
-    assertEquals(
-      "Expected SIGABRT when Throwable.toString() throws; output:\n${result.output}",
-      128 + OsConstants.SIGABRT,
-      result.exitCode
-    )
-    val expectedAbortLine =
-      "Uncaught exception in WebGPU callback: <Throwable.toString() failed>"
-    assertTrue(
-      "Expected exact fallback abort message line in subprocess output, got:\n${result.output}",
-      result.output.lineSequence().any { it == expectedAbortLine }
-    )
-  }
+  fun asyncCallbackAbortsWhenThrowableToStringThrows() =
+    ApiLevelSkipRule.assumeMinApi(Build.VERSION_CODES.R) {
+      assumeAsyncPipelineUsesWorkerThread()
+      val result = runBlocking {
+        runCallbackAbortProbeService(
+          mode = CallbackAbortProbeService.MODE_BROKEN_TOSTRING,
+          expectedReason = ApplicationExitInfo.REASON_CRASH_NATIVE,
+        )
+      }
+      assertNativeAbortExit(
+        result,
+        "Uncaught exception in WebGPU callback: <Throwable.toString() failed>"
+      )
+    }
 
   private fun assertSyncRequestAdapterPropagatesCallbackException(expectedMessage: String) {
     initLibrary()
