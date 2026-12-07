@@ -1336,13 +1336,9 @@ Eval::Result Eval::bitcast(const core::type::Type* ty,
         return Switch(
             src_el_ty,
             [&](const core::type::AbstractInt*) -> tint::Result<SuccessType> {
-                if (element->ValueAs<AInt>() < 0) {
-                    TINT_CHECK_RESULT_UNWRAP(res, Conv(mgr.types.i32(), Vector{element}, source));
-                    return push_32_bits(tint::Bitcast<u32>(res->ValueAs<i32>()));
-                } else {
-                    TINT_CHECK_RESULT_UNWRAP(res, Conv(mgr.types.u32(), Vector{element}, source));
-                    return push_32_bits(res->ValueAs<u32>());
-                }
+                TINT_ASSERT(dst_el_ty->Is<core::type::U32>());
+                TINT_CHECK_RESULT_UNWRAP(res, Conv(mgr.types.u32(), Vector{element}, source));
+                return push_32_bits(res->ValueAs<u32>());
             },
             [&](const core::type::U32*) -> tint::Result<SuccessType> {
                 return push_32_bits(element->ValueAs<u32>());
