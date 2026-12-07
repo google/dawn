@@ -782,7 +782,7 @@ MaybeError RecordBeginDynamicRenderPass(CommandRecordingContext* recordingContex
     // to hit compiler errors if Vulkan struct members are assigned to VK_NULL_HANDLE directly.
     static const VkImageView nullImageView = VK_NULL_HANDLE;
 
-    VkRenderingInfoKHR renderInfo;
+    VkRenderingInfoKHR renderInfo = {};
     renderInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO_KHR;
     renderInfo.pNext = nullptr;
     renderInfo.flags = 0;
@@ -806,6 +806,7 @@ MaybeError RecordBeginDynamicRenderPass(CommandRecordingContext* recordingContex
     // attachments to be sparse.
     for (auto i : Range(attachmentCount)) {
         auto& colorAttachment = colorAttachments[i];
+        colorAttachment = {};
         colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR;
         colorAttachment.pNext = nullptr;
         colorAttachment.imageView = nullImageView;
@@ -859,8 +860,8 @@ MaybeError RecordBeginDynamicRenderPass(CommandRecordingContext* recordingContex
     renderInfo.pColorAttachments = colorAttachments.data();
 
     // Set the depth/stencil attachment used by this pass.
-    VkRenderingAttachmentInfoKHR depthAttachment;
-    VkRenderingAttachmentInfoKHR stencilAttachment;
+    VkRenderingAttachmentInfoKHR depthAttachment = {};
+    VkRenderingAttachmentInfoKHR stencilAttachment = {};
     if (renderPass->attachmentState->HasDepthStencilAttachment()) {
         const auto& attachmentInfo = renderPass->depthStencilAttachment;
         TextureView* view = ToBackend(attachmentInfo.view.Get());
@@ -985,7 +986,7 @@ MaybeError RecordBeginRenderPass(CommandRecordingContext* recordingContext,
             auto& attachmentInfo = renderPass->depthStencilAttachment;
             TextureView* view = ToBackend(attachmentInfo.view.Get());
 
-            VkClearValue clearValue;
+            VkClearValue clearValue = {};
             clearValue.depthStencil.depth = attachmentInfo.clearDepth;
             clearValue.depthStencil.stencil = attachmentInfo.clearStencil;
 
@@ -1004,7 +1005,7 @@ MaybeError RecordBeginRenderPass(CommandRecordingContext* recordingContext,
             device->GetFramebufferCache()->GetOrCreate(
                 framebufferQuery,
                 [&](const FramebufferCacheQuery& query) -> ResultOrError<VkFramebuffer> {
-                    VkFramebufferCreateInfo createInfo;
+                    VkFramebufferCreateInfo createInfo = {};
                     createInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
                     createInfo.pNext = nullptr;
                     createInfo.flags = 0;
@@ -1024,7 +1025,7 @@ MaybeError RecordBeginRenderPass(CommandRecordingContext* recordingContext,
                 }));
     }
 
-    VkRenderPassBeginInfo beginInfo;
+    VkRenderPassBeginInfo beginInfo = {};
     beginInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
     beginInfo.pNext = nullptr;
     beginInfo.renderPass = renderPassInfo.renderPass;
