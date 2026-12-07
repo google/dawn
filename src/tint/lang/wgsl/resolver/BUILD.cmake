@@ -96,7 +96,6 @@ if(TINT_BUILD_WGSL_READER)
 # Condition: TINT_BUILD_WGSL_READER
 ################################################################################
 tint_add_target(tint_lang_wgsl_resolver_test test
-  lang/wgsl/resolver/address_space_layout_validation_test.cc
   lang/wgsl/resolver/address_space_validation_test.cc
   lang/wgsl/resolver/alias_analysis_test.cc
   lang/wgsl/resolver/array_accessor_test.cc

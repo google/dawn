@@ -156,6 +156,7 @@ cc_binary(
       "//src/tint/lang/wgsl/reader/lower:test",
       "//src/tint/lang/wgsl/reader/parser:test",
       "//src/tint/lang/wgsl/reader/program_to_ir:test",
+      "//src/tint/lang/wgsl/reader/validation:test",
       "//src/tint/lang/wgsl/reader:test",
       "//src/tint/lang/wgsl/resolver:test",
     ],

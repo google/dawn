@@ -25,20 +25,15 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-#include "gmock/gmock.h"
-#include "src/tint/lang/wgsl/resolver/resolver.h"
-#include "src/tint/lang/wgsl/resolver/resolver_helper_test.h"
+#include "src/tint/lang/wgsl/reader/validation/helper_test.h"
 
-namespace tint::resolver {
+namespace tint::wgsl::reader {
 namespace {
 
-using namespace tint::core::fluent_types;     // NOLINT
-using namespace tint::core::number_suffixes;  // NOLINT
-
-using ResolverAddressSpaceLayoutValidationTest = ResolverTest;
+using ValAddressSpaceLayoutValidationTest = ValidationTest;
 
 // Detect unaligned member for storage buffers
-TEST_F(ResolverAddressSpaceLayoutValidationTest, StorageBuffer_UnalignedMember) {
+TEST_F(ValAddressSpaceLayoutValidationTest, StorageBuffer_UnalignedMember) {
     EXPECT_ERROR(R"(
 struct S {
     @size(5) a : f32,
@@ -53,7 +48,7 @@ input.wgsl:4:12 error: alignment must be a multiple of '4' bytes
 )");
 }
 
-TEST_F(ResolverAddressSpaceLayoutValidationTest, StorageBuffer_UnalignedMember_SuggestedFix) {
+TEST_F(ValAddressSpaceLayoutValidationTest, StorageBuffer_UnalignedMember_SuggestedFix) {
     EXPECT_SUCCESS(R"(
 struct S {
     @size(5) a : f32,
@@ -64,7 +59,7 @@ struct S {
 }
 
 // Detect unaligned struct member for uniform buffers
-TEST_F(ResolverAddressSpaceLayoutValidationTest, UniformBuffer_UnalignedMember_Struct) {
+TEST_F(ValAddressSpaceLayoutValidationTest, UniformBuffer_UnalignedMember_Struct) {
     EXPECT_ERROR(
         R"(
 struct Inner {
@@ -85,8 +80,7 @@ input.wgsl:8:12 error: alignment must be a multiple of '4' bytes
 )");
 }
 
-TEST_F(ResolverAddressSpaceLayoutValidationTest,
-       UniformBuffer_UnalignedMember_Struct_SuggestedFix) {
+TEST_F(ValAddressSpaceLayoutValidationTest, UniformBuffer_UnalignedMember_Struct_SuggestedFix) {
     EXPECT_SUCCESS(R"(
 struct Inner {
     scalar : i32,
@@ -100,7 +94,7 @@ struct Outer {
 @group(0) @binding(0) var<uniform> a : Outer;)");
 }
 
-TEST_F(ResolverAddressSpaceLayoutValidationTest,
+TEST_F(ValAddressSpaceLayoutValidationTest,
        UniformBuffer_MembersOffsetNotMultipleOf16_SuggestedFix) {
     EXPECT_SUCCESS(R"(
 struct Inner {
@@ -117,7 +111,7 @@ struct Outer {
 
 // Make sure that this doesn't fail validation because vec3's align is 16, but
 // size is 12. 's' should be at offset 12, which is okay here.
-TEST_F(ResolverAddressSpaceLayoutValidationTest, UniformBuffer_Vec3MemberOffset_NoFail) {
+TEST_F(ValAddressSpaceLayoutValidationTest, UniformBuffer_Vec3MemberOffset_NoFail) {
     EXPECT_SUCCESS(R"(
 struct ScalarPackedAtEndOfVec3 {
     v : vec3<f32>,
@@ -128,7 +122,7 @@ struct ScalarPackedAtEndOfVec3 {
 
 // Make sure that this doesn't fail validation because vec3's align is 8, but
 // size is 6. 's' should be at offset 6, which is okay here.
-TEST_F(ResolverAddressSpaceLayoutValidationTest, UniformBuffer_Vec3F16MemberOffset_NoFail) {
+TEST_F(ValAddressSpaceLayoutValidationTest, UniformBuffer_Vec3F16MemberOffset_NoFail) {
     EXPECT_SUCCESS(R"(
 enable f16;
 struct ScalarPackedAtEndOfVec3 {
@@ -139,7 +133,7 @@ struct ScalarPackedAtEndOfVec3 {
 }
 
 // Detect unaligned member for immediate data buffers
-TEST_F(ResolverAddressSpaceLayoutValidationTest, Immediate_UnalignedMember) {
+TEST_F(ValAddressSpaceLayoutValidationTest, Immediate_UnalignedMember) {
     EXPECT_ERROR(R"(
 struct S {
     @size(5) a : f32,
@@ -154,7 +148,7 @@ input.wgsl:4:12 error: alignment must be a multiple of '4' bytes
 )");
 }
 
-TEST_F(ResolverAddressSpaceLayoutValidationTest, Immediate_Aligned) {
+TEST_F(ValAddressSpaceLayoutValidationTest, Immediate_Aligned) {
     EXPECT_SUCCESS(R"(
 struct S {
     @size(5) a : f32,
@@ -165,4 +159,4 @@ var<immediate> a : S;
 }
 
 }  // namespace
-}  // namespace tint::resolver
+}  // namespace tint::wgsl::reader

@@ -161,6 +161,7 @@ if(TINT_BUILD_WGSL_READER)
     tint_lang_wgsl_reader_lower_test
     tint_lang_wgsl_reader_parser_test
     tint_lang_wgsl_reader_program_to_ir_test
+    tint_lang_wgsl_reader_validation_test
     tint_lang_wgsl_reader_test
     tint_lang_wgsl_resolver_test
   )

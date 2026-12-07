@@ -94,7 +94,6 @@ cc_library(
   name = "test",
   alwayslink = True,
   srcs = [
-    "address_space_layout_validation_test.cc",
     "address_space_validation_test.cc",
     "alias_analysis_test.cc",
     "array_accessor_test.cc",
