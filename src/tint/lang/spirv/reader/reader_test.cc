@@ -824,6 +824,68 @@ $B1: {  # root
 )");
 }
 
+TEST_F(SpirvReaderTest, ResolveBindingConflicts_UnusedTextures) {
+    auto got = Run(R"(
+               OpCapability Shader
+          %1 = OpExtInstImport "GLSL.std.450"
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint Fragment %4 "main" %9
+               OpExecutionMode %4 OriginUpperLeft
+               OpSource GLSL 450
+               OpName %4 "main"
+               OpName %9 "fragColor"
+               OpName %15 "tex0"
+               OpName %16 "tex1"
+               OpDecorate %9 Location 0
+               OpDecorate %15 Binding 0
+               OpDecorate %15 DescriptorSet 0
+               OpDecorate %16 Binding 1
+               OpDecorate %16 DescriptorSet 0
+          %2 = OpTypeVoid
+          %3 = OpTypeFunction %2
+          %6 = OpTypeFloat 32
+          %7 = OpTypeVector %6 4
+          %8 = OpTypePointer Output %7
+          %9 = OpVariable %8 Output
+         %10 = OpConstant %6 1
+         %11 = OpConstantComposite %7 %10 %10 %10 %10
+         %12 = OpTypeImage %6 2D 0 0 0 1 Unknown
+         %13 = OpTypeSampledImage %12
+         %14 = OpTypePointer UniformConstant %13
+         %15 = OpVariable %14 UniformConstant
+         %16 = OpVariable %14 UniformConstant
+          %4 = OpFunction %2 None %3
+          %5 = OpLabel
+               OpStore %9 %11
+               OpReturn
+               OpFunctionEnd
+)");
+    ASSERT_EQ(got, Success);
+    EXPECT_EQ(got, R"(
+$B1: {  # root
+  %fragColor:ptr<private, vec4<f32>, read_write> = var
+  %tex0_sampler:ptr<handle, sampler, read> = var @binding_point(0, 1)
+  %tex0_image:ptr<handle, texture_2d<f32>, read> = var @binding_point(0, 0)
+  %tex1_sampler:ptr<handle, sampler, read> = var @binding_point(0, 3)
+  %tex1_image:ptr<handle, texture_2d<f32>, read> = var @binding_point(0, 2)
+}
+
+%main_inner = func():void {
+  $B2: {
+    store %fragColor, vec4<f32>(1.0f)
+    ret
+  }
+}
+%main = @fragment func():vec4<f32> [@location(0)] {
+  $B3: {
+    %8:void = call %main_inner
+    %9:vec4<f32> = load %fragColor
+    ret %9
+  }
+}
+)");
+}
+
 TEST_F(SpirvReaderTest, UniformBufferStandardLayout) {
     auto got = Run(R"(
                OpCapability Shader
