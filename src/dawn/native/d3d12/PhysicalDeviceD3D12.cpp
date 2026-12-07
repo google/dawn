@@ -528,15 +528,14 @@ FeatureValidationResult PhysicalDevice::ValidateFeatureSupportedWithTogglesImpl(
                                     feature));
             }
             break;
-        // Subgroup matrix produces incorrect results on Intel drivers through 101.9034.
-        // Fixed on Intel driver >=101.9150.
+        // Subgroup matrix produces incorrect results on Intel drivers < 101.9261.
         case wgpu::FeatureName::ChromiumExperimentalSubgroupMatrix: {
-            const gpu_info::IntelWindowsDriverVersion kBuggyDriverVersion = {32, 0, 101, 9034};
+            const gpu_info::IntelWindowsDriverVersion kBuggyDriverVersion = {32, 0, 101, 9261};
             if (gpu_info::IsIntel(GetVendorId()) &&
-                gpu_info::IntelWindowsDriverVersion(GetDriverVersion()) <= kBuggyDriverVersion &&
+                gpu_info::IntelWindowsDriverVersion(GetDriverVersion()) < kBuggyDriverVersion &&
                 !toggles.IsEnabled(Toggle::D3D12ForceEnableSubgroupMatrixOnBuggyIntelDrivers)) {
                 return FeatureValidationResult(
-                    absl::StrFormat("Intel D3D12 drivers through version 101.9034 require "
+                    absl::StrFormat("Intel D3D12 drivers version < 101.9261 require "
                                     "`d3d12_force_enable_subgroup_matrix_on_buggy_intel_drivers` "
                                     "to enable %s.",
                                     feature));
