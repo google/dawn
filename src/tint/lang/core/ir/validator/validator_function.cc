@@ -34,33 +34,13 @@
 #include "src/tint/lang/core/type/void.h"
 
 namespace tint::core::ir::validator {
-namespace {
-
-/// @returns true if @p ty is a non-struct and decorated with @builtin(position), or if it is a
-/// struct and one of its members is decorated, otherwise false.
-/// @param attr attributes attached to data
-/// @param ty type of the data being tested
-bool IsPositionPresent(const IOAttributes& attr, const core::type::Type* ty) {
-    if (auto* ty_struct = ty->As<core::type::Struct>()) {
-        for (const auto* mem : ty_struct->Members()) {
-            if (mem->Attributes().builtin == BuiltinValue::kPosition) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    return attr.builtin == BuiltinValue::kPosition;
-}
-
-}  // namespace
 
 void Validator::CheckEntryPoint(const Function* func) {
     if (!func->IsEntryPoint()) {
         return;
     }
 
-    // Check that there is at most one entry point unless we allow multiple entry points.
+    // Check that there is at most one entry point unless multiple entry points are allowed.
     if (!ir_.properties.Contains(Property::kAllowMultipleEntryPoints) &&
         !entry_point_names_.IsEmpty()) {
         AddError(func) << "a module with multiple entry points requires the "
@@ -79,30 +59,10 @@ void Validator::CheckEntryPoint(const Function* func) {
         }
     }
 
-    ValidateShaderIOAnnotations(func, func->ReturnType(), func->ReturnAttributes(),
-                                ShaderIOKind::kResultValue);
-
-    WalkTypeAndMembers(func, func->ReturnType(), func->ReturnAttributes(),
-                       [this](const Function* f, const core::type::Type* t, const IOAttributes&) {
-                           CheckNotBool(f, t, "entry point returns can not be 'bool'");
-                       });
-
-    Hashset<BindingPoint, 4> binding_points{};
     bool seen_immediate = false;
     for (auto var : referenced_module_vars_.TransitiveReferences(func)) {
-        if (!ir_.properties.Contains(Property::kAllowDuplicateBindings) &&
-            var->BindingPoint().has_value()) {
-            auto bp = var->BindingPoint().value();
-            if (!binding_points.Add(bp)) {
-                AddError(var) << "found non-unique binding point, " << bp
-                              << ", being referenced in entry point, " << NameOf(func);
-            }
-        }
-
         const auto* mv = var->Result()->Type()->As<core::type::MemoryView>();
-        const auto* ty = var->Result()->Type()->UnwrapPtrOrRef();
-        const auto attr = var->Attributes();
-        if (!mv || !ty) {
+        if (!mv) {
             continue;
         }
 
@@ -127,27 +87,8 @@ void Validator::CheckEntryPoint(const Function* func) {
                                   << " shader";
                 }
                 continue;
-            case AddressSpace::kIn:
-            case AddressSpace::kOut:
-                break;
             default:
                 continue;
-        }
-
-        if (func->IsFragment() && mv->AddressSpace() == AddressSpace::kIn) {
-            WalkTypeAndMembers(var, ty, attr, [this](const auto* v, const auto* t, const auto& a) {
-                CheckFrontFacingIfBool(v->Result(), a, t,
-                                       "input address space values referenced by fragment shaders "
-                                       "can only be 'bool' if decorated with "
-                                       "@builtin(front_facing)");
-            });
-        } else {
-            WalkTypeAndMembers(var, ty, attr, [this](const auto* v, const auto* t, const auto&) {
-                CheckNotBool(v->Result(), t,
-                             "IO address space values referenced by shader entry points can "
-                             "only be 'bool' if in the input space, used only by fragment "
-                             "shaders and decorated with @builtin(front_facing)");
-            });
         }
     }
 
@@ -156,36 +97,7 @@ void Validator::CheckEntryPoint(const Function* func) {
             AddError(func) << "compute entry point must not have a return type, found "
                            << NameOf(func->ReturnType());
         }
-    } else if (func->IsVertex()) {
-        CheckPositionPresentForVertexOutput(func);
     }
-}
-
-void Validator::CheckPositionPresentForVertexOutput(const Function* ep) {
-    if (IsPositionPresent(ep->ReturnAttributes(), ep->ReturnType())) {
-        return;
-    }
-
-    for (const auto& var : referenced_module_vars_.TransitiveReferences(ep)) {
-        const auto* ty = var->Result()->Type()->UnwrapPtrOrRef();
-        if (!ty) {
-            continue;
-        }
-
-        const auto attr = var->Attributes();
-        if (IsPositionPresent(attr, ty)) {
-            if (!ir_.properties.Contains(Property::kAllowBackendSpecificShaderIO)) {
-                AddError(var) << "position as part of a `var`, it must be part of the return";
-                AddNote(ep) << "used in entry point here";
-                return;
-            }
-            return;
-        }
-    }
-    if (ir_.properties.Contains(Property::kAllowMissingVertexPosition)) {
-        return;
-    }
-    AddError(ep) << "position must be declared on the return of a vertex entry point";
 }
 
 void Validator::CheckFunction(const Function* func) {
@@ -277,26 +189,7 @@ bool Validator::CheckFunctionParam(const Function* func,
     CheckType(param->Type(), [&]() -> diag::Diagnostic& { return AddError(param); });
     CheckFunctionParamType(param, param->Type());
 
-    if (func->IsFragment()) {
-        WalkTypeAndMembers(param, param->Type(), param->Attributes(),
-                           [this](const auto* p, const auto* t, const auto& a) {
-                               CheckFrontFacingIfBool(
-                                   p, a, t,
-                                   "fragment entry point params can only be a bool if "
-                                   "decorated with @builtin(front_facing)");
-                           });
-    } else if (func->IsEntryPoint()) {
-        WalkTypeAndMembers(
-            param, param->Type(), param->Attributes(),
-            [this](const auto* p, const auto* t, const auto&) {
-                CheckNotBool(p, t, "entry point params can only be a bool for fragment shaders");
-            });
-    }
-
-    if (func->IsEntryPoint()) {
-        ValidateShaderIOAnnotations(param, param->Type(), param->Attributes(),
-                                    ShaderIOKind::kInputParam);
-    } else {
+    if (!func->IsEntryPoint()) {
         if (param->BindingPoint().has_value()) {
             AddError(param) << "input param to non-entry point function has a binding point set";
             return false;

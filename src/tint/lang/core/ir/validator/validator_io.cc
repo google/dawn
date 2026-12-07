@@ -802,8 +802,19 @@ void Validator::ValidateIOAttributes(const Function* func) {
     tasks.Push({func, func->ReturnType(), func->ReturnAttributes(), IODirection::kOutput,
                 ShaderIOKind::kResultValue});
 
-    // Gather referenced module variables.
+    // Gather referenced module variables and check binding point uniqueness for entry points.
+    Hashset<BindingPoint, 4> binding_points{};
     for (auto* var : referenced_module_vars_.TransitiveReferences(func)) {
+        if (stage != Function::PipelineStage::kUndefined &&
+            !ir_.properties.Contains(Property::kAllowDuplicateBindings) &&
+            var->BindingPoint().has_value()) {
+            auto bp = var->BindingPoint().value();
+            if (!binding_points.Add(bp)) {
+                AddError(var) << "found non-unique binding point, " << bp
+                              << ", being referenced in entry point, " << NameOf(func);
+            }
+        }
+
         auto* mv = var->Result()->Type()->As<core::type::MemoryView>();
         if (mv == nullptr) {
             continue;
@@ -817,6 +828,16 @@ void Validator::ValidateIOAttributes(const Function* func) {
     }
 
     if (stage != Function::PipelineStage::kUndefined) {
+        // Validate primary shader IO annotations on entry point params and return values.
+        // Root-block `in`/`out` module-scope vars are validated in CheckVar so unreferenced
+        // variables are also checked.
+        for (const auto& task : tasks) {
+            if (task.io_kind == ShaderIOKind::kInputParam ||
+                task.io_kind == ShaderIOKind::kResultValue) {
+                ValidateShaderIOAnnotations(task.anchor, task.type, task.attr, task.io_kind);
+            }
+        }
+
         // Shared context for blend_src and location validation
         BlendSrcContext input_ctx{func->Stage(), {}, {}, nullptr, IODirection::kInput};
         BlendSrcContext output_ctx{func->Stage(), {}, {}, nullptr, IODirection::kOutput};
@@ -877,6 +898,10 @@ void Validator::ValidateIOAttributes(const Function* func) {
         ValidateIOAttributesImpl(impl_ctx, task.anchor, task.type, task.attr, stage, task.dir,
                                  task.io_kind);
     }
+
+    if (func->IsVertex()) {
+        CheckPositionPresentForVertexOutput(func);
+    }
 }
 
 void Validator::ValidateIOAttributesImpl(IOAttributeContext& ctx,
@@ -891,8 +916,46 @@ void Validator::ValidateIOAttributesImpl(IOAttributeContext& ctx,
     const IOAttributeUsage usage = IOAttributeUsageFor(stage, dir);
     WalkTypeAndMembers(
         *this, ty, attr,
-        [&ctx, msg_anchor, usage, io_kind, skip_builtins, dir, this](
+        [&ctx, msg_anchor, usage, io_kind, skip_builtins, dir, stage, this](
             Validator& v, const core::type::Type* t, const IOAttributes& a) {
+            if (usage != IOAttributeUsage::kUndefinedUsage) {
+                switch (io_kind) {
+                    case ShaderIOKind::kInputParam:
+                        if (stage == Function::PipelineStage::kFragment) {
+                            v.CheckFrontFacingIfBool(
+                                msg_anchor, a, t,
+                                "fragment entry point params can only be a bool if "
+                                "decorated with @builtin(front_facing)");
+                        } else {
+                            v.CheckNotBool(
+                                msg_anchor, t,
+                                "entry point params can only be a bool for fragment shaders");
+                        }
+                        break;
+                    case ShaderIOKind::kResultValue:
+                        v.CheckNotBool(msg_anchor, t, "entry point returns can not be 'bool'");
+                        break;
+                    case ShaderIOKind::kModuleScopeVar:
+                        if (dir == IODirection::kInput || dir == IODirection::kOutput) {
+                            if (stage == Function::PipelineStage::kFragment &&
+                                dir == IODirection::kInput) {
+                                v.CheckFrontFacingIfBool(
+                                    msg_anchor, a, t,
+                                    "input address space values referenced by fragment shaders "
+                                    "can only be 'bool' if decorated with "
+                                    "@builtin(front_facing)");
+                            } else {
+                                v.CheckNotBool(
+                                    msg_anchor, t,
+                                    "IO address space values referenced by shader entry points can "
+                                    "only be 'bool' if in the input space, used only by fragment "
+                                    "shaders and decorated with @builtin(front_facing)");
+                            }
+                        }
+                        break;
+                }
+            }
+
             const auto checkers = IOAttributeCheckersFor(a, skip_builtins);
             if (checkers.IsEmpty()) {
                 return;
@@ -1015,6 +1078,43 @@ void Validator::CheckFrontFacingIfBool(const Value* msg_anchor,
     if (ty->Is<core::type::Bool>() && attr.builtin != BuiltinValue::kFrontFacing) {
         AddError(msg_anchor) << err;
     }
+}
+
+void Validator::CheckPositionPresentForVertexOutput(const Function* ep) {
+    auto has_position = [&](const IOAttributes& attr, const core::type::Type* ty) {
+        bool found = false;
+        WalkTypeAndMembers(found, ty, attr,
+                           [](bool& f, const core::type::Type*, const IOAttributes& a) {
+                               if (a.builtin == BuiltinValue::kPosition) {
+                                   f = true;
+                               }
+                           });
+        return found;
+    };
+
+    if (has_position(ep->ReturnAttributes(), ep->ReturnType())) {
+        return;
+    }
+
+    for (const auto& var : referenced_module_vars_.TransitiveReferences(ep)) {
+        const auto* ty = var->Result()->Type()->UnwrapPtrOrRef();
+        if (!ty) {
+            continue;
+        }
+
+        if (has_position(var->Attributes(), ty)) {
+            if (!ir_.properties.Contains(Property::kAllowBackendSpecificShaderIO)) {
+                AddError(var) << "position as part of a `var`, it must be part of the return";
+                AddNote(ep) << "used in entry point here";
+                return;
+            }
+            return;
+        }
+    }
+    if (ir_.properties.Contains(Property::kAllowMissingVertexPosition)) {
+        return;
+    }
+    AddError(ep) << "position must be declared on the return of a vertex entry point";
 }
 
 void Validator::CheckBlendSrc(BlendSrcContext& ctx,
