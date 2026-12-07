@@ -919,10 +919,15 @@ MaybeValError ValidateRenderPipelineDescriptor(DeviceBase* device,
                                             *(descriptor->fragment), fragmentEntryPoint));
     }
 
+    bool hasColorAttachments = false;
+    if (descriptor->fragment != nullptr) {
+        for (const auto& target : descriptor->fragment->targets) {
+            hasColorAttachments |= target.format != wgpu::TextureFormat::Undefined;
+        }
+    }
+
     bool hasStorageAttachments =
         descriptor->layout != nullptr && descriptor->layout->HasAnyStorageAttachments();
-    bool hasColorAttachments =
-        descriptor->fragment != nullptr && !descriptor->fragment->targets.empty();
     bool hasDepthStencilAttachment = descriptor->depthStencil != nullptr;
     DAWN_INVALID_IF(!hasColorAttachments && !hasDepthStencilAttachment && !hasStorageAttachments,
                     "No attachment was specified.");

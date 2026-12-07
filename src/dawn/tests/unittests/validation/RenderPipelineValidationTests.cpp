@@ -448,8 +448,10 @@ TEST_F(RenderPipelineValidationTest, UndefinedColorStateFormatWithBlend) {
         utils::ComboRenderPipelineDescriptor descriptor;
         descriptor.vertex.module = vsModule;
         descriptor.cFragment.module = fsModule;
-        descriptor.cFragment.targetCount = 1;
-        descriptor.cTargets[0].format = wgpu::TextureFormat::Undefined;
+        descriptor.cFragment.targetCount = 2;
+        descriptor.cTargets[0].format = wgpu::TextureFormat::RGBA8Unorm;
+
+        descriptor.cTargets[1].format = wgpu::TextureFormat::Undefined;
 
         device.CreateRenderPipeline(&descriptor);
     }
@@ -458,14 +460,16 @@ TEST_F(RenderPipelineValidationTest, UndefinedColorStateFormatWithBlend) {
         utils::ComboRenderPipelineDescriptor descriptor;
         descriptor.vertex.module = vsModule;
         descriptor.cFragment.module = fsModule;
-        descriptor.cFragment.targetCount = 1;
-        descriptor.cTargets[0].format = wgpu::TextureFormat::Undefined;
-        descriptor.cTargets[0].blend = &descriptor.cBlends[0];
-        descriptor.cTargets[0].writeMask = wgpu::ColorWriteMask::None;
+        descriptor.cFragment.targetCount = 2;
+        descriptor.cTargets[0].format = wgpu::TextureFormat::RGBA8Unorm;
+
+        descriptor.cTargets[1].format = wgpu::TextureFormat::Undefined;
+        descriptor.cTargets[1].blend = &descriptor.cBlends[1];
+        descriptor.cTargets[1].writeMask = wgpu::ColorWriteMask::None;
 
         ASSERT_DEVICE_ERROR(
             device.CreateRenderPipeline(&descriptor),
-            HasSubstr("Color target[0] blend state is set when the format is undefined."));
+            HasSubstr("Color target[1] blend state is set when the format is undefined."));
     }
 }
 
@@ -1114,23 +1118,53 @@ TEST_F(RenderPipelineValidationTest, VertexOnlyPipelineRequireDepthStencilAttach
 
 // Tests that render pipeline without attachments are disallowed.
 TEST_F(RenderPipelineValidationTest, NoAttachments) {
-    utils::ComboRenderPipelineDescriptor desc;
-    desc.vertex.module = vsModule;
-    desc.fragment = nullptr;
-    ASSERT_DEVICE_ERROR(device.CreateRenderPipeline(&desc));
-
-    // Setting a fragment state with no targets is also 0 attachments.
-    wgpu::FragmentState fragment;
-    fragment.targetCount = 0;
-    fragment.module = utils::CreateShaderModule(device, R"(
+    wgpu::ShaderModule fsModuleNoOutput = utils::CreateShaderModule(device, R"(
         @fragment fn fs() {}
     )");
-    desc.fragment = &fragment;
-    ASSERT_DEVICE_ERROR(device.CreateRenderPipeline(&desc));
 
-    // Control case, with a DS attachment, creating the pipeline is allowed.
-    desc.EnableDepthStencil(wgpu::TextureFormat::Depth32Float);
-    device.CreateRenderPipeline(&desc);
+    // Success case: a pipeline using a single color attachment is allowed.
+    {
+        utils::ComboRenderPipelineDescriptor desc;
+        desc.vertex.module = vsModule;
+        desc.cFragment.module = fsModule;
+        desc.cFragment.targetCount = 1;
+        desc.cTargets[0].format = wgpu::TextureFormat::RGBA8Unorm;
+        device.CreateRenderPipeline(&desc);
+    }
+    // Success case: a pipeline using only a depth stencil attachment is allowed.
+    {
+        utils::ComboRenderPipelineDescriptor desc;
+        desc.vertex.module = vsModule;
+        desc.cFragment.module = fsModuleNoOutput;
+        desc.cFragment.targetCount = 0;
+        desc.EnableDepthStencil();
+        device.CreateRenderPipeline(&desc);
+    }
+
+    // Error case: setting no fragment state and no attachments is an error.
+    {
+        utils::ComboRenderPipelineDescriptor desc;
+        desc.vertex.module = vsModule;
+        desc.fragment = nullptr;
+        ASSERT_DEVICE_ERROR(device.CreateRenderPipeline(&desc));
+    }
+    // Error case: setting a fragment state and no attachments is an error.
+    {
+        utils::ComboRenderPipelineDescriptor desc;
+        desc.vertex.module = vsModule;
+        desc.cFragment.module = fsModuleNoOutput;
+        desc.cFragment.targetCount = 0;
+        ASSERT_DEVICE_ERROR(device.CreateRenderPipeline(&desc));
+    }
+    // Error case: setting a fragment state and a skipped attachment is an error.
+    {
+        utils::ComboRenderPipelineDescriptor desc;
+        desc.vertex.module = vsModule;
+        desc.cFragment.module = fsModuleNoOutput;
+        desc.cFragment.targetCount = 1;
+        desc.cTargets[0].format = wgpu::TextureFormat::Undefined;  // skipped
+        ASSERT_DEVICE_ERROR(device.CreateRenderPipeline(&desc));
+    }
 }
 
 // Tests that the sample count of the render pipeline must be valid
