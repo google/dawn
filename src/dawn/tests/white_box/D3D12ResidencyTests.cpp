@@ -348,6 +348,84 @@ TEST_P(D3D12ResourceResidencyTests, SetExternalReservation) {
     }
 }
 
+// Regression test for EnsureHeapsAreResident returning early after making local heaps resident,
+// skipping MakeResident for non-local heaps referenced by the same command list.
+TEST_P(D3D12ResourceResidencyTests, MakeLocalAndNonLocalHeapsResidentInSameSubmit) {
+    DAWN_TEST_UNSUPPORTED_IF(IsUMA());
+
+    constexpr uint32_t kData = 0x12345678;
+
+    // Create a local buffer and a non-local (readback) buffer.
+    wgpu::Buffer localBuffer = CreateBuffer(
+        kDirectlyAllocatedResourceSize, wgpu::BufferUsage::CopySrc | wgpu::BufferUsage::CopyDst);
+    wgpu::Buffer nonLocalBuffer = CreateBuffer(kDirectlyAllocatedResourceSize, kMapReadBufferUsage);
+    queue.WriteBuffer(localBuffer, 0, &kData, sizeof(kData));
+
+    EXPECT_TRUE(CheckIfBufferIsResident(localBuffer));
+    EXPECT_TRUE(CheckIfBufferIsResident(nonLocalBuffer));
+
+    // Advance the execution serial so localBuffer is eligible for eviction.
+    {
+        wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+        wgpu::CommandBuffer commands = encoder.Finish();
+        queue.Submit(1, &commands);
+    }
+
+    // Evict localBuffer by overcommitting local memory.
+    std::vector<wgpu::Buffer> localEvictionBuffers = AllocateBuffers(
+        kDirectlyAllocatedResourceSize, kRestrictedBudgetSize / kDirectlyAllocatedResourceSize,
+        kNonMappableBufferUsage);
+    TouchBuffers(0, localEvictionBuffers.size(), localEvictionBuffers);
+    EXPECT_FALSE(CheckIfBufferIsResident(localBuffer));
+    for (const wgpu::Buffer& buffer : localEvictionBuffers) {
+        EXPECT_TRUE(CheckIfBufferIsResident(buffer));
+    }
+
+    // Evict nonLocalBuffer by overcommitting non-local memory.
+    std::vector<wgpu::Buffer> nonLocalEvictionBuffers = AllocateBuffers(
+        kDirectlyAllocatedResourceSize, kRestrictedBudgetSize / kDirectlyAllocatedResourceSize,
+        kMapReadBufferUsage);
+    TouchBuffers(0, nonLocalEvictionBuffers.size(), nonLocalEvictionBuffers);
+    EXPECT_FALSE(CheckIfBufferIsResident(nonLocalBuffer));
+    for (const wgpu::Buffer& buffer : nonLocalEvictionBuffers) {
+        EXPECT_TRUE(CheckIfBufferIsResident(buffer));
+    }
+
+    // Submit a single command list referencing both the evicted local buffer and the evicted
+    // non-local buffer. Both heaps must be made resident before execution, which requires evicting
+    // from both the local and non-local LRUs since both segments are at budget.
+    {
+        wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+        encoder.CopyBufferToBuffer(localBuffer, 0, nonLocalBuffer, 0, sizeof(kData));
+        wgpu::CommandBuffer commands = encoder.Finish();
+        queue.Submit(1, &commands);
+    }
+
+    EXPECT_TRUE(CheckIfBufferIsResident(localBuffer));
+    EXPECT_TRUE(CheckIfBufferIsResident(nonLocalBuffer));
+    EXPECT_FALSE(CheckIfBufferIsResident(localEvictionBuffers[0]));
+    EXPECT_FALSE(CheckIfBufferIsResident(nonLocalEvictionBuffers[0]));
+
+    // Map and verify the copied data arrived intact.
+    bool done = false;
+    wgpu::MapAsyncStatus mapStatus = wgpu::MapAsyncStatus::Error;
+    nonLocalBuffer.MapAsync(wgpu::MapMode::Read, 0, sizeof(kData),
+                            wgpu::CallbackMode::AllowProcessEvents,
+                            [&done, &mapStatus](wgpu::MapAsyncStatus status, wgpu::StringView) {
+                                mapStatus = status;
+                                done = true;
+                            });
+    while (!done) {
+        WaitABit();
+    }
+    ASSERT_EQ(mapStatus, wgpu::MapAsyncStatus::Success);
+    const uint32_t* mappedData =
+        static_cast<const uint32_t*>(nonLocalBuffer.GetConstMappedRange(0, sizeof(kData)));
+    ASSERT_NE(mappedData, nullptr);
+    EXPECT_EQ(*mappedData, kData);
+    nonLocalBuffer.Unmap();
+}
+
 // Checks that when a descriptor heap is bound, it is locked resident. Also checks that when a
 // previous descriptor heap becomes unbound, it is unlocked, placed in the LRU and can be evicted.
 TEST_P(D3D12DescriptorResidencyTests, SwitchedViewHeapResidency) {
