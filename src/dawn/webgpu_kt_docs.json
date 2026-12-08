@@ -2395,10 +2395,10 @@
           "type": "struct.instance_descriptor"
         }
       ],
-      "doc": "Creates a new WebGPU instance.",
+      "doc": "Creates a new [GPUInstance]. Automatically loads the native WebGPU library on first call. Callers own the returned instance and should close it via [GPUInstance.close] after closing all adapters, devices, and surfaces created from it.",
       "name": "create_instance",
       "returns": {
-        "doc": "A handle to the created instance.",
+        "doc": "A new [GPUInstance].",
         "passed_with_ownership": true,
         "type": "object.instance"
       }
@@ -2428,7 +2428,7 @@
       "doc": "Retrieves the limits supported by the instance.",
       "name": "get_instance_limits",
       "returns": {
-        "doc": "The status of the operation.",
+        "doc": "The limits supported by the instance.",
         "type": "enum.status"
       }
     },
@@ -2587,7 +2587,7 @@
             }
           ],
           "callback": "callback.buffer_map",
-          "doc": "Asynchronously maps a range of the buffer for CPU access.",
+          "doc": "Asynchronously maps a range of the buffer for CPU access. Callers must invoke [GPUInstance.processEvents] while the operation is pending for it to complete.",
           "name": "map_async"
         },
         {
@@ -3166,7 +3166,7 @@
       "name": "compute_pipeline"
     },
     {
-      "doc": "A logical graphics device.",
+      "doc": "A logical graphics device. WebGPU devices are not safe for concurrent unsynchronized access: on Vulkan backends a single [GPUDevice] must only be used by one thread at a time (external synchronization), and matching [GPUDevice.pushErrorScope]/[GPUDevice.popErrorScope] calls must stay on the same thread because error scope stacks are tracked per OS thread. Separate [GPUDevice] instances may run concurrently on separate threads only if they use separate [GPUInstance] instances (or serialize [GPUInstance.processEvents] across them), since [GPUInstance.processEvents] polls queues for all devices created from that instance. On OpenGL ES fallback backends a [GPUDevice] is bound to the thread that created it. Running all calls for a [GPUDevice] and its [GPUInstance.processEvents] on a dedicated render thread works safely on all backends.",
       "methods": [
         {
           "args": [
@@ -3514,7 +3514,7 @@
       "name": "device"
     },
     {
-      "doc": "A top-level object representing a WebGPU instance.",
+      "doc": "A top-level object representing a WebGPU instance. This library does not run an internal event thread; callers must invoke [GPUInstance.processEvents] periodically (for example, once per frame in a render loop or while awaiting asynchronous operations) to dispatch pending callbacks. Call [GPUInstance.close] after closing all child objects created from this instance.",
       "methods": [
         {
           "args": [
@@ -3564,7 +3564,7 @@
           }
         },
         {
-          "doc": "Processes pending asynchronous events and invokes their callbacks.",
+          "doc": "Processes pending asynchronous events and invokes their callbacks. This library has no internal event thread, so GPU-gated asynchronous operations such as [GPUBuffer.mapAsync], [GPUBuffer.mapAndAwait], [GPUQueue.onSubmittedWorkDone], and [createBitmap] may remain pending until this method is called. Serialize calls to [GPUInstance.processEvents] with [GPUDevice] operations (for example, by running both on the same render thread).",
           "name": "process_events"
         },
         {
@@ -3682,7 +3682,7 @@
         },
         {
           "callback": "callback.queue_work_done",
-          "doc": "Schedules a callback to be invoked when all previously submitted work is complete.",
+          "doc": "Schedules a callback to be invoked when all previously submitted work is complete. Callers must invoke [GPUInstance.processEvents] while work is pending for completion to be signaled.",
           "name": "on_submitted_work_done"
         },
         {

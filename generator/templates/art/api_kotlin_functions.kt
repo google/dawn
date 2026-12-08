@@ -22,6 +22,12 @@ package {{ kotlin_package }}
 
 import dalvik.annotation.optimization.FastNative
 
+/**
+ * Entry point for creating a [GPUInstance] and querying instance capabilities.
+ *
+ * All methods on [GPU] automatically load the native WebGPU library on first invocation; callers
+ * do not need to load the native library manually.
+ */
 public object GPU {
     {% set all_functions_info = kdocs.functions %}
     {% for function in by_category['function'] if include_method(function) %}
