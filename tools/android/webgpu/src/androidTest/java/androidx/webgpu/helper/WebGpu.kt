@@ -29,11 +29,9 @@ import androidx.webgpu.GPUInstanceDescriptor
 import androidx.webgpu.GPURequestAdapterOptions
 import androidx.webgpu.GPUSurface
 import androidx.webgpu.GPUSurfaceDescriptor
-import androidx.webgpu.GPUSurfaceSourceAndroidNativeWindow
 import androidx.webgpu.UncapturedErrorCallback
 import androidx.webgpu.GPU.createGPUInstance
 import androidx.webgpu.WebGpuRuntimeException
-import androidx.webgpu.helper.Util.windowFromSurface
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineDispatcher
@@ -170,15 +168,7 @@ private suspend fun createWebGpuInternal(
     deviceDescriptor: GPUDeviceDescriptor,
 ): WebGpu = withContext(dispatcher) {
     val instance = createGPUInstance(instanceDescriptor)
-    val webgpuSurface =
-        surface?.let {
-            instance.createSurface(
-                GPUSurfaceDescriptor(
-                    surfaceSourceAndroidNativeWindow =
-                        GPUSurfaceSourceAndroidNativeWindow(windowFromSurface(it))
-                )
-            )
-        }
+    val webgpuSurface = surface?.let { instance.createSurface(GPUSurfaceDescriptor(surface = it)) }
 
     val adapter = requestAdapter(instance, requestAdapterOptions)
     val device = requestDevice(adapter, deviceDescriptor)

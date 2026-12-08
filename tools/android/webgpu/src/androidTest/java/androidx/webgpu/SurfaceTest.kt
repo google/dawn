@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assume
 import org.junit.Before
@@ -138,6 +139,87 @@ class SurfaceTest {
 
         // Assert that calling configure with this invalid descriptor throws an error.
         assertThrows(ValidationException::class.java) { surface.configure(invalidConfig) }
+      }
+    }
+  }
+
+  /**
+   * Verifies that [GPUSurfaceDescriptor] binds a valid Android [Surface] (both directly and via
+   * [GPUSurfaceDescriptor.Builder]) and rejects a released [Surface] with
+   * [IllegalArgumentException].
+   */
+  @Test
+  fun createSurface_withValidAndReleasedSurface() {
+    runBlocking {
+      webGpu.execute {
+        webGpu.instance.createSurface(
+          GPUSurfaceDescriptor(label = "test-surface", surface = validSurface)
+        ).use { gpuSurface ->
+          assertNotEquals(0L, gpuSurface.handle)
+          gpuSurface.getCapabilities(webGpu.adapter)
+        }
+
+        webGpu.instance.createSurface(
+          GPUSurfaceDescriptor.Builder()
+            .setLabel("builder-surface")
+            .setSurface(validSurface)
+            .build()
+        ).use { gpuSurface ->
+          assertNotEquals(0L, gpuSurface.handle)
+          gpuSurface.getCapabilities(webGpu.adapter)
+        }
+
+        val tempTexture = SurfaceTexture(0)
+        val releasedSurface = Surface(tempTexture)
+        releasedSurface.release()
+        try {
+          assertThrows(IllegalArgumentException::class.java) {
+            webGpu.instance.createSurface(GPUSurfaceDescriptor(surface = releasedSurface))
+          }
+        } finally {
+          tempTexture.release()
+        }
+      }
+    }
+  }
+
+  /**
+   * Verifies that Dawn retains its own native window reference for the lifetime of a [GPUSurface]:
+   * releasing the Android [Surface] before closing [GPUSurface] does not crash, and repeated
+   * [GPUSurface] creation/destruction does not over-release the underlying window.
+   */
+  @Test
+  fun createSurface_retainsAndReleasesNativeWindowSafely() {
+    runBlocking {
+      webGpu.execute {
+        val tempTexture = SurfaceTexture(0)
+        tempTexture.setDefaultBufferSize(WIDTH, HEIGHT)
+        val tempSurface = Surface(tempTexture)
+        var gpuSurface: GPUSurface? = null
+        try {
+          gpuSurface = webGpu.instance.createSurface(
+            GPUSurfaceDescriptor(label = "temp-surface", surface = tempSurface)
+          )
+          assertNotEquals(0L, gpuSurface.handle)
+          // Release the Java Surface while GPUSurface is still alive; Dawn must hold its own ref.
+          tempSurface.release()
+          // Exercise Dawn's retained ANativeWindow before releasing tempTexture.
+          gpuSurface.getCapabilities(webGpu.adapter)
+        } finally {
+          gpuSurface?.close()
+          tempSurface.release()
+          tempTexture.release()
+        }
+
+        // Repeatedly create and close GPUSurfaces for validSurface to verify refcount balance.
+        repeat(10) {
+          webGpu.instance.createSurface(
+            GPUSurfaceDescriptor(surface = validSurface)
+          ).use { repeatedSurface ->
+            assertNotEquals(0L, repeatedSurface.handle)
+          }
+        }
+        webGpu.webgpuSurface.getCapabilities(webGpu.adapter)
       }
     }
   }

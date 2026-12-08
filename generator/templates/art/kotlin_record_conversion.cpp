@@ -30,14 +30,7 @@
     struct {{struct_name}} {
         {% for member in kotlin_record_members(members) %}
             {% if not member.kotlin_only %}
-                //* HACK: Hardcode that ANativeWindow is a jlong instead of an actual pointer. Instead
-                //* of this, we should have manually written method that directly creates the
-                //* wgpu::Surface from the Java Surface.
-                {% if member.name.get() == "window" and member.type.name.get() == "void *"%}
-                    jlong {{ as_varName(member.name) }};
-                {% else %}
-                    {{ arg_to_jni_type(member) }} {{ as_varName(member.name) }};
-                {% endif %}
+                {{ arg_to_jni_type(member) }} {{ as_varName(member.name) }};
             {% endif %}
         {% endfor%}
     };
@@ -421,11 +414,6 @@
                     if (env->ExceptionCheck()) {
                         return;
                     }
-                {% elif member.name.get() == "window" and member.type.name.get() == "void *" %}
-                    //* HACK: Hardcode that ANativeWindow is a jlong instead of an actual pointer. Instead
-                    //* of this, we should have manually written method that directly creates the
-                    //* wgpu::Surface from the Java Surface.
-                    out = reinterpret_cast<{{as_cType(member.type.name)}}>(static_cast<uintptr_t>(in));
                 {% elif member.type.category == "enum" %}
                     //* C WGPU enums are unscoped with values in [0, 0x7FFFFFFF]. Negative jint
                     //* values are UB under -fsanitize=enum, so map them to *_Force32 (0x7FFFFFFF),

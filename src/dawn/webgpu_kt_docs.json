@@ -3531,6 +3531,9 @@
             "doc": "The created surface.",
             "passed_with_ownership": true,
             "type": "object.surface"
+          },
+          "throws": {
+            "IllegalArgumentException": "if [GPUSurfaceDescriptor.surface] is invalid or has already been released."
           }
         },
         {

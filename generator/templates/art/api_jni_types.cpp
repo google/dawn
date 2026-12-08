@@ -178,10 +178,10 @@
 {%- endmacro %}
 
 //* Whether convert_to_kotlin() declares a JNI local reference for `member` that ToKotlin must
-//* delete: arrays and object or structure members. `kotlin type` members pass nullptr without
-//* declaring a local.
+//* delete: arrays and object or structure members. `kotlin type` and inlined `chained_struct`
+//* members pass nullptr without declaring a local.
 {%- macro member_needs_n2k_local_release(member) -%}
-    {%- if member.type.category != 'kotlin type' and (member_is_array(member) or member.type.category in ['object', 'structure']) -%}
+    {%- if member.chained_struct is not defined and member.type.category != 'kotlin type' and (member_is_array(member) or member.type.category in ['object', 'structure']) -%}
         true
     {%- endif -%}
 {%- endmacro %}

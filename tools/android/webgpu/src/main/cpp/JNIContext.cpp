@@ -27,6 +27,11 @@
 
 #include "JNIContext.h"
 
+#if defined(__ANDROID__)
+#include <android/native_window.h>
+#include <android/native_window_jni.h>
+#endif
+
 #include <algorithm>
 
 #include "JNIClasses.h"
@@ -51,6 +56,11 @@ JNIContext::~JNIContext() {
     for (auto [s, utf] : mStringsToRelease) {
         env->ReleaseStringUTFChars(s, utf);
     }
+#if defined(__ANDROID__)
+    for (void* window : mNativeWindowsToRelease) {
+        ANativeWindow_release(static_cast<ANativeWindow*>(window));
+    }
+#endif
 }
 
 void JNIContext::ReleasePendingCallbacks() {
@@ -66,6 +76,22 @@ const char* JNIContext::GetStringUTFChars(jstring s) {
         mStringsToRelease.emplace_back(s, utf);
     }
     return utf;
+}
+
+void* JNIContext::AcquireNativeWindow(jobject surface) {
+#if defined(__ANDROID__)
+    if (!surface) {
+        return nullptr;
+    }
+    ANativeWindow* window = ANativeWindow_fromSurface(env, surface);
+    if (window != nullptr) {
+        mNativeWindowsToRelease.push_back(window);
+    }
+    return window;
+#else
+    (void)surface;
+    return nullptr;
+#endif
 }
 
 void* JNIContext::AllocateRaw(size_t size, size_t alignment) {

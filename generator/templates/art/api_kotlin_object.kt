@@ -55,9 +55,10 @@ public class {{ kotlin_name(obj) }} private constructor(public val handle: Long)
         {% set main_doc = method_info.doc if method_info else "" %}
         {% set return_doc = method_info.returns_doc if method_info else "" %}
         {% set arg_docs_map = method_info.args if method_info else {} %}
+        {% set throws_docs_map = method_info.throws if method_info else {} %}
         {% set method_args = kotlin_record_members(method.arguments) | list %}
         {% if check_if_doc_present(main_doc, return_doc, arg_docs_map, method_args) == 'True' %}
-        {{ generate_kdoc(main_doc, return_doc, arg_docs_map, method_args, "\n     * ", indent_prefix = "    ") }}
+        {{ generate_kdoc(main_doc, return_doc, arg_docs_map, method_args, "\n     * ", indent_prefix = "    ", throws_docs_map = throws_docs_map) }}
 
         {%- endif %}
         {% set experimental = kotlin_member_optin(method, parent=obj) -%}

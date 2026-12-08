@@ -186,7 +186,6 @@ dawn_json_generator("kotlin_gen") {
     "java/androidx/webgpu/GPUSurfaceColorManagement.kt",
     "java/androidx/webgpu/GPUSurfaceConfiguration.kt",
     "java/androidx/webgpu/GPUSurfaceDescriptor.kt",
-    "java/androidx/webgpu/GPUSurfaceSourceAndroidNativeWindow.kt",
     "java/androidx/webgpu/GPUSurfaceTexture.kt",
     "java/androidx/webgpu/GPUTexelCopyBufferInfo.kt",
     "java/androidx/webgpu/GPUTexelCopyBufferLayout.kt",

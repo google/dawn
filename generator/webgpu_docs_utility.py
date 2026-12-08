@@ -362,6 +362,13 @@ def build_doc_map(by_category, json_data, params=None):
             doc_map[category][item_name]["entries"] = extract_named_docs(
                 data_item["entries"])
 
+    def extract_throws_docs(throws_dict):
+        """Extracts exception-doc pairs from a throws dictionary."""
+        return {
+            exc: clean_raw_doc(doc)
+            for exc, doc in throws_dict.items() if exc and doc
+        }
+
     def process_function(category, item_name, data_item):
         """Extracts documentation for a function, its arguments, and return value."""
         process_common_doc(category, item_name, data_item)
@@ -371,6 +378,8 @@ def build_doc_map(by_category, json_data, params=None):
         if data_item.get("returns", {}).get("doc"):
             item_docs["returns_doc"] = clean_raw_doc(
                 data_item["returns"]["doc"])
+        if "throws" in data_item:
+            item_docs["throws"] = extract_throws_docs(data_item["throws"])
 
     def process_object(category, item_name, data_item):
         """Extracts documentation for an object, its methods, and their parameters."""
@@ -386,6 +395,8 @@ def build_doc_map(by_category, json_data, params=None):
                 m_docs["returns_doc"] = clean_raw_doc(method["returns"]["doc"])
             if "args" in method:
                 m_docs["args"] = extract_named_docs(method["args"])
+            if "throws" in method:
+                m_docs["throws"] = extract_throws_docs(method["throws"])
         if method_docs:
             doc_map[category][item_name]["methods"] = method_docs
 

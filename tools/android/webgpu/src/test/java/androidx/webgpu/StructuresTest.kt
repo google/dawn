@@ -1,9 +1,13 @@
 package androidx.webgpu
 
+import android.view.Surface
 import java.lang.reflect.Modifier
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.Mockito.mock
 
 class StructuresTest {
   @Test
@@ -18,6 +22,26 @@ class StructuresTest {
     val sampler = GPUSamplerBindingLayout()
     assertEquals("Non-defaulted structure not initialized enum to IDL-specified default",
       SamplerBindingType.Filtering, sampler.type)
+  }
+
+  @Test
+  fun surfaceDescriptorDefaultsAndBuilderTest() {
+    val defaultDesc = GPUSurfaceDescriptor()
+    assertNull(defaultDesc.label)
+    assertNull(defaultDesc.surface)
+    assertNull(defaultDesc.surfaceColorManagement)
+
+    val mockSurface = mock(Surface::class.java)
+    val directDesc = GPUSurfaceDescriptor(label = "direct", surface = mockSurface)
+    assertEquals("direct", directDesc.label)
+    assertSame(mockSurface, directDesc.surface)
+
+    val builtDesc = GPUSurfaceDescriptor.Builder()
+      .setLabel("built")
+      .setSurface(mockSurface)
+      .build()
+    assertEquals("built", builtDesc.label)
+    assertSame(mockSurface, builtDesc.surface)
   }
 
   @Test

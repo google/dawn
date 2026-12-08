@@ -298,6 +298,9 @@ if (ANDROID)
     list(APPEND sources
         "AHBFunctions.cpp"
     )
+    list(APPEND conditional_private_platform_depends
+        android
+    )
 endif()
 
 find_package(Threads REQUIRED)

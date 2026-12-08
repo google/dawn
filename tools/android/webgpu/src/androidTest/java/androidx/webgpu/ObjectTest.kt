@@ -27,12 +27,7 @@ class ObjectTest {
 
   @Test
   fun sameObjectCompare() {
-    val surface = createGPUInstance().createSurface(
-      GPUSurfaceDescriptor(
-        surfaceSourceAndroidNativeWindow =
-          GPUSurfaceSourceAndroidNativeWindow(0)
-      )
-    )
+    val surface = createGPUInstance().createSurface(GPUSurfaceDescriptor())
 
     val texture1 = surface.getCurrentTexture().texture
 
@@ -51,10 +46,7 @@ class ObjectTest {
   fun differentObjectCompare() {
     val instance = createGPUInstance()
 
-    val surfaceDescriptor = GPUSurfaceDescriptor(
-      surfaceSourceAndroidNativeWindow =
-        GPUSurfaceSourceAndroidNativeWindow(0)
-    )
+    val surfaceDescriptor = GPUSurfaceDescriptor()
 
     val surface1 = instance.createSurface(surfaceDescriptor)
 

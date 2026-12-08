@@ -292,14 +292,23 @@ def compute_kotlin_params(loaded_json,
                 typ = params_kotlin['types'][type_name]
             else:
                 typ = Type(type_name, {'category': category})
-            struct.members.append(
-                RecordMember(name,
-                             typ,
-                             added_member.get('annotation', 'value'), {},
-                             optional=added_member.get('optional', False),
-                             default_value=added_member.get(
-                                 'default_value', None),
-                             kotlin_only=True))
+            member = RecordMember(name,
+                                  typ,
+                                  added_member.get('annotation', 'value'), {},
+                                  optional=added_member.get('optional', False),
+                                  default_value=added_member.get(
+                                      'default_value', None),
+                                  kotlin_only=True)
+            if 'doc' in added_member:
+                member.doc = added_member['doc']
+            if 'chained_struct' in added_member:
+                chained_struct = params_kotlin['types'][
+                    added_member['chained_struct']]
+                member.chained_struct = chained_struct
+                member.chained_member = next(
+                    m for m in chained_struct.members
+                    if m.name.get() == added_member['chained_member'])
+            struct.members.append(member)
 
     def kotlin_record_members(members):
         # Members are sorted in the following order.
@@ -535,8 +544,9 @@ def compute_kotlin_params(loaded_json,
     chain_children = defaultdict(list)
     by_category = params_kotlin['by_category']
     for structure in by_category['structure']:
-        for chain_root in structure.chain_roots:
-            chain_children[chain_root.name.get()].append(structure)
+        if include_structure(structure):
+            for chain_root in structure.chain_roots:
+                chain_children[chain_root.name.get()].append(structure)
 
     kdocs_params = {
         'language': 'kotlin',

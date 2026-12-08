@@ -166,6 +166,22 @@
             "proc": {
                 "omitted": true
             },
+            "surface descriptor": {
+                "additional_members": [
+                    {
+                        "name": "surface",
+                        "type": "android.view.Surface",
+                        "category": "kotlin type",
+                        "optional": true,
+                        "chained_struct": "surface source android native window",
+                        "chained_member": "window",
+                        "doc": "The Android [android.view.Surface] to bind to WebGPU. If non-null, it must be valid and not released; passing an invalid or released surface to [GPUInstance.createSurface] throws [IllegalArgumentException]. Passing `null` omits the native window and causes [GPUInstance.createSurface] to return an invalid [GPUSurface]. The created [GPUSurface] retains a native window reference for its lifetime."
+                    }
+                ]
+            },
+            "surface source android native window": {
+                "omitted": true
+            },
             "wait status": {
                 "omitted": true
             }

@@ -229,6 +229,9 @@ package {{ kotlin_package }}
         {% for member in members %}
             //* Generating KDocs
             {% set member_doc = struct_info.members.get(member.name.get(), "") if struct_info and struct_info.members else "" %}
+            {% if not member_doc and member.doc is defined %}
+                {% set member_doc = member.doc %}
+            {% endif %}
             {% if member_doc %}
                 {{ generate_simple_kdoc(member_doc, indent_prefix = "    ", line_wrap_prefix = '\n     * ') }}
             {% endif %}
@@ -261,6 +264,9 @@ package {{ kotlin_package }}
         {% for member in members %}
             //* Generating KDocs
             {% set member_doc = struct_info.members.get(member.name.get(), "") if struct_info and struct_info.members else "" %}
+            {% if not member_doc and member.doc is defined %}
+                {% set member_doc = member.doc %}
+            {% endif %}
             {% if member_doc %}
                 {{ generate_simple_kdoc(member_doc, indent_prefix = "        ", line_wrap_prefix = '\n         * ') }}
             {% endif %}
