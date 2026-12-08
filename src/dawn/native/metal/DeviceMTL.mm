@@ -473,6 +473,33 @@ CounterSampleBufferAllocator* Device::GetCounterSampleBufferAllocator() const {
     return mCounterSampleBufferAllocator.get();
 }
 
+void Device::OnAsyncPipelineTaskQueued() {
+    uint32_t inFlight = mInFlightAsyncPipelines.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (inFlight >= kConcurrentCompilationBurstThreshold &&
+        IsToggleEnabled(Toggle::MetalMaximizeConcurrentCompilationOnBurst) &&
+        !mDidMaximizeConcurrentCompilation.exchange(true, std::memory_order_acq_rel)) {
+#if DAWN_PLATFORM_IS(MACOS)
+        if (@available(macOS 13.3, *)) {
+            // Note MTLDevices are process singletons, so this affects global state. If someone else
+            // in the same process enabled shouldMaximizeConcurrentCompilation, we won't disable it.
+            (*mMtlDevice).shouldMaximizeConcurrentCompilation = YES;
+        }
+#endif
+    }
+}
+
+void Device::OnAsyncPipelineTaskFinished() {
+    mInFlightAsyncPipelines.fetch_sub(1, std::memory_order_relaxed);
+}
+
+bool Device::DidMaximizeConcurrentCompilationForTesting() const {
+    return mDidMaximizeConcurrentCompilation.load(std::memory_order_acquire);
+}
+
+uint32_t Device::GetInFlightAsyncPipelinesForTesting() const {
+    return mInFlightAsyncPipelines.load(std::memory_order_acquire);
+}
+
 void Device::StartTrace() {
     DAWN_ASSERT(!mTraceInProgress);
 
