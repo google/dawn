@@ -674,6 +674,8 @@ source_set("sources") {
       "d3d12/SharedBufferMemoryD3D12.h",
       "d3d12/SharedFenceD3D12.cpp",
       "d3d12/SharedFenceD3D12.h",
+      "d3d12/SharedHostMemory.cpp",
+      "d3d12/SharedHostMemory.h",
       "d3d12/SharedTextureMemoryD3D12.cpp",
       "d3d12/SharedTextureMemoryD3D12.h",
       "d3d12/StagingDescriptorAllocatorD3D12.cpp",

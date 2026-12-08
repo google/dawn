@@ -42,6 +42,7 @@ namespace dawn::native::d3d12 {
 class CommandRecordingContext;
 class Device;
 class SharedBufferMemory;
+class SharedHostMemory;
 
 // Number of bytes at the start of a persistently mapped resource that are zeroed right before it is
 // unmapped and released, see `Toggle::D3D12PersistentlyMapBuffersAndClearBufferBeforeDestroy`.
@@ -119,10 +120,10 @@ class Buffer final : public BufferBase {
     // evicted under memory pressure.
     bool mUsePersistentMapping = false;
 
-    // The CPU memory backing the buffer when it is created from a SharedBufferMemory imported from
-    // a host pointer. Such buffers are mapped by using this memory directly without calling
-    // `ID3D12Resource::Map()` or `ID3D12Resource::Unmap()`.
-    Span<std::byte> mHostMemory;
+    // Keeps the host-pointer SharedBufferMemory's D3D12 resource, heap, and CPU memory alive for
+    // as long as this buffer is alive. Such buffers are mapped directly via this memory without
+    // calling `ID3D12Resource::Map()` or `ID3D12Resource::Unmap()`.
+    Ref<SharedHostMemory> mHostMemory;
 
     std::unique_ptr<Heap> mHostMappedHeap;
     wgpu::Callback mHostMappedDisposeCallback = nullptr;

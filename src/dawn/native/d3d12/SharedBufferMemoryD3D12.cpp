@@ -44,6 +44,7 @@
 #include "src/dawn/native/d3d12/QueueD3D12.h"
 #include "src/dawn/native/d3d12/ResidencyManagerD3D12.h"
 #include "src/utils/compiler.h"
+#include "src/utils/span.h"
 
 namespace dawn::native::d3d12 {
 
@@ -171,48 +172,12 @@ SharedBufferMemory::SharedBufferMemory(Device* device,
 void SharedBufferMemory::DestroyImpl(DestroyReason reason) {
     SharedBufferMemoryBase::DestroyImpl(reason);
 
-    if (!mHostPointerDispose.has_value()) {
+    if (mHostMemory) {
+        DAWN_ASSERT(!mResource && !mHeap);
+        mHostMemory = nullptr;
+    } else {
         ToBackend(GetDevice())->ReferenceUntilUnused(std::move(mResource));
-        return;
     }
-
-    // TODO(386255678): Now using `TrackEvent()` will greatly increase the peak memory compared with
-    // `TrackTaskAfterEventualFlush()`. Use TrackEvent again once the peak memory usage issue is
-    // fixed.
-    class DisposeTask : public TrackTaskCallback {
-      public:
-        DisposeTask(ComPtr<ID3D12Resource> resource,
-                    std::unique_ptr<Heap> heap,
-                    WGPUDisposeCallbackInfo dispose)
-            : TrackTaskCallback(nullptr),
-              resource(std::move(resource)),
-              heap(std::move(heap)),
-              mCallback(dispose.callback),
-              mUserdata1(dispose.userdata1),
-              mUserdata2(dispose.userdata2) {}
-        ~DisposeTask() override = default;
-
-        void FinishImpl() override {
-            resource = nullptr;
-            heap = nullptr;
-            mCallback(WGPUCallbackStatus_Success, mUserdata1.ExtractAsDangling(),
-                      mUserdata2.ExtractAsDangling());
-        }
-
-        void HandleDeviceLossImpl() override { FinishImpl(); }
-        void HandleShutDownImpl() override { FinishImpl(); }
-
-        ComPtr<ID3D12Resource> resource;
-        std::unique_ptr<Heap> heap;
-        WGPUDisposeCallback mCallback = nullptr;
-        raw_ptr<void> mUserdata1 = nullptr;
-        raw_ptr<void> mUserdata2 = nullptr;
-    };
-
-    auto disposeTask = std::make_unique<DisposeTask>(std::move(mResource), std::move(mHeap),
-                                                     mHostPointerDispose.value());
-    GetDevice()->GetQueue()->TrackTaskAfterEventualFlush(std::move(disposeTask));
-    mHostPointerDispose = std::nullopt;
 }
 
 // static
@@ -347,8 +312,9 @@ ResultOrUnknownError<Ref<SharedBufferMemory>> SharedBufferMemory::Create(
     StringView label,
     const SharedBufferMemoryHostPointerDescriptor* descriptor) {
     // `disposeCallback` must be called exactly once. If this function returns a SharedBufferMemory,
-    // ownership of the callback is transferred to it and it is called on destruction. Otherwise,
-    // this guard invokes it here with an error status before returning.
+    // ownership of the callback is transferred to its `SharedHostMemory` and it is called after
+    // both the SharedBufferMemory and all Buffers created from it are destroyed. Otherwise, this
+    // guard invokes it here with an error status before returning.
     // TODO(386255678): this only covers errors produced inside this function. It doesn't help if
     // Device::CreateSharedBufferMemory errors before or after calling this, e.g. due to unpacking
     // the chained struct, or a device loss / D3D12 error raised elsewhere in the meantime.
@@ -380,11 +346,13 @@ ResultOrUnknownError<Ref<SharedBufferMemory>> SharedBufferMemory::Create(
     Ref<SharedBufferMemory> result;
     DAWN_TRY_ASSIGN(result, CreateFromHeap(device, label, std::move(d3d12Heap), descriptor->size,
                                            descriptor->pointer, wgpu::BufferUsage::None));
-    result->mHostPointerDispose = descriptor->disposeCallbackInfo;
     // SAFETY: The caller guarantees that `descriptor->pointer` points to at least
     // `descriptor->size` bytes that stay valid until the dispose callback is called.
-    result->mHostMemory = DAWN_UNSAFE_BUFFERS(
+    Span<std::byte> hostMemory = DAWN_UNSAFE_BUFFERS(
         {static_cast<std::byte*>(descriptor->pointer), checked_cast<size_t>(descriptor->size)});
+    result->mHostMemory = AcquireRef(
+        new SharedHostMemory(device, std::move(result->mResource), std::move(result->mHeap),
+                             descriptor->disposeCallbackInfo, hostMemory));
     std::move(disposeOnFailure).Cancel();
     return result;
 }
@@ -395,11 +363,11 @@ ResultOrError<Ref<BufferBase>> SharedBufferMemory::CreateBufferImpl(
 }
 
 ID3D12Resource* SharedBufferMemory::GetD3DResource() const {
-    return mResource.Get();
+    return mHostMemory ? mHostMemory->GetD3DResource() : mResource.Get();
 }
 
-Span<std::byte> SharedBufferMemory::GetHostMemory() const {
-    return mHostMemory;
+SharedHostMemory* SharedBufferMemory::GetHostMemory() const {
+    return mHostMemory.Get();
 }
 
 MaybeValError SharedBufferMemory::BeginAccessImpl(

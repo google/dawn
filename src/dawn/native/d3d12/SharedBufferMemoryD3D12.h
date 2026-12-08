@@ -28,15 +28,14 @@
 #ifndef SRC_DAWN_NATIVE_D3D12_SHARED_BUFFER_MEMORY_D3D12_H_
 #define SRC_DAWN_NATIVE_D3D12_SHARED_BUFFER_MEMORY_D3D12_H_
 
-#include <cstddef>
 #include <memory>
 
 #include "dawn/native/D3D12Backend.h"
 #include "src/dawn/native/Error.h"
 #include "src/dawn/native/SharedBufferMemory.h"
 #include "src/dawn/native/d3d12/HeapD3D12.h"
+#include "src/dawn/native/d3d12/SharedHostMemory.h"
 #include "src/dawn/native/d3d12/d3d12_platform.h"
-#include "src/utils/span.h"
 
 namespace dawn::native::d3d12 {
 class Device;
@@ -59,9 +58,9 @@ class SharedBufferMemory final : public SharedBufferMemoryBase {
         const SharedBufferMemoryHostPointerDescriptor* descriptor);
 
     ID3D12Resource* GetD3DResource() const;
-    // Returns the CPU memory backing this shared buffer memory if it is created from a host
-    // pointer, or an empty span otherwise.
-    Span<std::byte> GetHostMemory() const;
+    // Returns the shared host memory if this shared buffer memory was created from a host pointer,
+    // or nullptr otherwise.
+    SharedHostMemory* GetHostMemory() const;
 
   private:
     SharedBufferMemory(Device* device,
@@ -95,8 +94,7 @@ class SharedBufferMemory final : public SharedBufferMemoryBase {
 
     std::unique_ptr<Heap> mHeap;
     ComPtr<ID3D12Resource> mResource;
-    std::optional<WGPUDisposeCallbackInfo> mHostPointerDispose;
-    Span<std::byte> mHostMemory;
+    Ref<SharedHostMemory> mHostMemory;
 };
 
 }  // namespace dawn::native::d3d12
