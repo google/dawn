@@ -1785,6 +1785,7 @@ bool Converter::Convert(interop::GPUFeatureName& out, wgpu::FeatureName in) {
         case wgpu::FeatureName::DawnDeviceAllocatorControl:
         case wgpu::FeatureName::DawnInternalUsages:
         case wgpu::FeatureName::DawnMultiPlanarFormats:
+        case wgpu::FeatureName::DawnMultiPlanarPlaneCopy:
         case wgpu::FeatureName::DawnNative:
         case wgpu::FeatureName::DawnDrmFormatCapabilities:
         case wgpu::FeatureName::DawnFormatCapabilities:

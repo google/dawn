@@ -479,7 +479,10 @@ MaybeValError ValidateTextureCopyRange(DeviceBase const* device,
     const Format& format = textureCopy.texture->GetFormat();
     const Aspect aspect = ConvertAspect(format, textureCopy.aspect);
 
-    DAWN_CHECK(!format.IsMultiPlanar() || HasOneBit(aspect));
+    // The copy range is computed from the size of a single plane.
+    DAWN_INVALID_IF(format.IsMultiPlanar() && !HasOneBit(aspect),
+                    "More than a single plane is selected by aspect (%s) for multi-planar %s.",
+                    textureCopy.aspect, texture);
 
     // Validation for the copy being in-bounds:
     Extent3D mipSize =
@@ -598,20 +601,38 @@ MaybeValError ValidateTextureToTextureCopyCommonRestrictions(DeviceBase const* d
                     "compatibility mode.",
                     src.texture, dst.texture, srcSamples);
 
-    // Metal cannot select a single aspect for texture-to-texture copies.
-    const Format& format = src.texture->GetFormat();
+    const Format& srcFormat = src.texture->GetFormat();
+    const Format& dstFormat = dst.texture->GetFormat();
+
+    // Multi-planar formats must opt in to texture-to-texture copies. See Format.cpp.
+    DAWN_INVALID_IF(!dstFormat.SupportsCopyT2TDst(),
+                    "Destination %s format (%s) doesn't support texture-to-texture copies.",
+                    dst.texture, dstFormat.format);
+    DAWN_INVALID_IF(!srcFormat.SupportsCopyT2TSrc(),
+                    "Source %s format (%s) doesn't support texture-to-texture copies.", src.texture,
+                    srcFormat.format);
+
+    const Aspect srcAspect = SelectFormatAspects(srcFormat, src.aspect);
+    const Aspect dstAspect = SelectFormatAspects(dstFormat, dst.aspect);
+
+    // Metal cannot select a single aspect of a depth/stencil format for texture-to-texture copies.
+    // Color multi-planar formats can copy a single plane, so this restriction does not apply to
+    // them.
     DAWN_INVALID_IF(
-        SelectFormatAspects(format, src.aspect) != format.aspects,
+        srcFormat.HasDepthOrStencil() && srcAspect != srcFormat.aspects,
         "Source %s aspect (%s) doesn't select all the aspects of the source format (%s).",
-        src.texture, src.aspect, format.format);
+        src.texture, src.aspect, srcFormat.format);
 
     DAWN_INVALID_IF(
-        SelectFormatAspects(format, dst.aspect) != format.aspects,
+        dstFormat.HasDepthOrStencil() && dstAspect != dstFormat.aspects,
         "Destination %s aspect (%s) doesn't select all the aspects of the destination format "
         "(%s).",
-        dst.texture, dst.aspect, format.format);
+        dst.texture, dst.aspect, dstFormat.format);
 
-    if (src.texture == dst.texture) {
+    // Copies only conflict if they use the same aspect of the texture. This currently always holds
+    // for copies within one texture since multi-planar destinations are not allowed, but it will
+    // matter once a plane can be copied to another plane of the same texture.
+    if (src.texture == dst.texture && (srcAspect & dstAspect) != Aspect::None) {
         switch (src.texture->GetDimension()) {
             case wgpu::TextureDimension::Undefined:
                 DAWN_UNREACHABLE();
@@ -641,16 +662,36 @@ MaybeValError ValidateTextureToTextureCopyCommonRestrictions(DeviceBase const* d
     return {};
 }
 
+namespace {
+
+// Returns the format whose texels the copy actually reads or writes. Selecting a single plane of
+// a multi-planar texture copies that plane's own format, so the plane format must be used for the
+// compatibility check instead of the multi-planar format.
+const Format& GetCopiedFormat(DeviceBase const* device, const TexelCopyTextureInfo& copy) {
+    const Format& format = copy.texture->GetFormat();
+    if (format.IsMultiPlanar()) {
+        const Aspect aspect = SelectFormatAspects(format, copy.aspect);
+        return device->GetValidInternalFormat(format.GetAspectInfo(aspect).format);
+    }
+
+    return format;
+}
+
+}  // anonymous namespace
+
 MaybeValError ValidateTextureToTextureCopyRestrictions(DeviceBase const* device,
                                                        const TexelCopyTextureInfo& src,
                                                        const TexelCopyTextureInfo& dst,
                                                        const Extent3D& copySize) {
     // Metal requires texture-to-texture copies happens between texture formats that equal to
     // each other or only have diff on srgb-ness.
-    DAWN_INVALID_IF(!src.texture->GetFormat().CopyCompatibleWith(dst.texture->GetFormat()),
-                    "Source %s format (%s) and destination %s format (%s) are not copy compatible.",
-                    src.texture, src.texture->GetFormat().format, dst.texture,
-                    dst.texture->GetFormat().format);
+    // For a single plane of a multi-planar texture, the plane's format is used.
+    const Format& srcCopyFormat = GetCopiedFormat(device, src);
+    const Format& dstCopyFormat = GetCopiedFormat(device, dst);
+    DAWN_INVALID_IF(!srcCopyFormat.CopyCompatibleWith(dstCopyFormat),
+                    "Source %s format (%s) and destination %s format (%s) are not copy "
+                    "compatible.",
+                    src.texture, srcCopyFormat.format, dst.texture, dstCopyFormat.format);
 
     return ValidateTextureToTextureCopyCommonRestrictions(device, src, dst, copySize);
 }

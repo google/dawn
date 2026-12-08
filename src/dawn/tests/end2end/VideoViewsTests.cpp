@@ -27,6 +27,7 @@
 
 #include "src/dawn/tests/end2end/VideoViewsTests.h"
 
+#include <algorithm>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -39,6 +40,7 @@
 #include "src/dawn/utils/TextureUtils.h"
 #include "src/dawn/utils/WGPUHelpers.h"
 #include "src/utils/compiler.h"
+#include "src/utils/span.h"
 
 namespace dawn {
 
@@ -1028,6 +1030,203 @@ TEST_P(VideoViewsTests, SampleYUVAtoRGBAMultipleSamplers) {
                       {kYUVAImageDataWidthInTexels, kYUVAImageDataHeightInTexels}, 0,
                       wgpu::TextureAspect::All, 0, kTolerance);
     mBackend->DestroyVideoTextureForTest(std::move(platformTexture));
+}
+
+class VideoViewsPlaneCopyTests : public VideoViewsTests {
+  protected:
+    // The layout of one plane of the test texture and the samples it contains.
+    struct PlaneInfo {
+        int index;
+        uint32_t width;
+        uint32_t height;
+        uint32_t bytesPerTexel;
+        uint32_t bytesPerRow;
+        wgpu::TextureFormat format;
+        // The samples of the whole plane with tightly packed rows.
+        std::vector<uint8_t> data;
+    };
+
+    std::vector<wgpu::FeatureName> GetRequiredFeatures() override {
+        std::vector<wgpu::FeatureName> requiredFeatures = VideoViewsTests::GetRequiredFeatures();
+        if (SupportsFeatures({wgpu::FeatureName::DawnMultiPlanarPlaneCopy})) {
+            requiredFeatures.push_back(wgpu::FeatureName::DawnMultiPlanarPlaneCopy);
+        }
+        return requiredFeatures;
+    }
+
+    void SetUp() override {
+        VideoViewsTests::SetUp();
+        // Skipping in the base SetUp() only returns from it, and mBackend may not be created yet.
+        if (IsSkipped() || HasFatalFailure()) {
+            return;
+        }
+        DAWN_TEST_UNSUPPORTED_IF(GetFormat() != wgpu::TextureFormat::R8BG8Biplanar420Unorm);
+        DAWN_TEST_UNSUPPORTED_IF(!device.HasFeature(wgpu::FeatureName::DawnMultiPlanarPlaneCopy));
+
+        mPlatformTexture =
+            mBackend->CreateVideoTextureForTest(GetFormat(), wgpu::TextureUsage::CopySrc,
+                                                /*isCheckerboard*/ true,
+                                                /*initialized*/ true);
+        ASSERT_NE(mPlatformTexture.get(), nullptr);
+        // The texture is destroyed in TearDown() even when the test is skipped here.
+        if (!mPlatformTexture->CanWrapAsWGPUTexture()) {
+            GTEST_SKIP() << "Skipped because not supported.";
+        }
+
+        for (int plane : {0, 1}) {
+            mPlanes.push_back(GetPlaneInfo(plane));
+        }
+    }
+
+    void TearDown() override {
+        // The texture must be destroyed before the backend that created it.
+        if (mPlatformTexture) {
+            mBackend->DestroyVideoTextureForTest(std::move(mPlatformTexture));
+        }
+        VideoViewsTests::TearDown();
+    }
+
+    PlaneInfo GetPlaneInfo(int plane) const {
+        const auto subsampleFactor =
+            utils::GetMultiPlaneTextureSubsamplingFactor(GetFormat(), plane);
+        PlaneInfo info;
+        info.index = plane;
+        info.width = kYUVAImageDataWidthInTexels / subsampleFactor.horizontalFactor;
+        info.height = kYUVAImageDataHeightInTexels / subsampleFactor.verticalFactor;
+        info.bytesPerTexel = utils::GetMultiPlaneTextureBytesPerElement(GetFormat(), plane);
+        info.bytesPerRow = info.width * info.bytesPerTexel;
+        info.format = GetPlaneFormat(plane);
+        info.data = GetTestTextureDataWithPlaneIndex<uint8_t>(GetFormat(), plane, info.bytesPerRow,
+                                                              info.height, /*isCheckerboard*/ true,
+                                                              /*hasAlpha*/ false);
+        return info;
+    }
+
+    // Creates a destination texture with the format of the plane.
+    wgpu::Texture CreateDestination(const PlaneInfo& plane,
+                                    wgpu::TextureDimension dimension,
+                                    wgpu::Extent3D size,
+                                    uint32_t mipLevelCount = 1) {
+        wgpu::TextureDescriptor desc;
+        desc.dimension = dimension;
+        desc.size = size;
+        desc.format = plane.format;
+        desc.mipLevelCount = mipLevelCount;
+        desc.usage = wgpu::TextureUsage::CopyDst | wgpu::TextureUsage::CopySrc;
+        return device.CreateTexture(&desc);
+    }
+
+    // Copies a region of the plane to the destination and checks the whole destination layer or
+    // slice: the copied region must contain the plane's samples and the texels around it must
+    // still be zero, so a copy that writes outside of the region is caught too.
+    void CopyPlaneAndCheck(const PlaneInfo& plane,
+                           const wgpu::Texture& dstTexture,
+                           wgpu::Origin3D srcOrigin,
+                           wgpu::Extent3D copySize,
+                           uint32_t dstMipLevel,
+                           wgpu::Origin3D dstOrigin) {
+        const uint32_t dstWidth = std::max(dstTexture.GetWidth() >> dstMipLevel, 1u);
+        const uint32_t dstHeight = std::max(dstTexture.GetHeight() >> dstMipLevel, 1u);
+        const size_t dstBytesPerRow = size_t{dstWidth} * plane.bytesPerTexel;
+        const size_t copyBytesPerRow = size_t{copySize.width} * plane.bytesPerTexel;
+
+        // Start from zeros and place each copied row of the plane at its destination position.
+        std::vector<uint8_t> expected(dstBytesPerRow * dstHeight, 0);
+        const dawn::Span<const uint8_t> planeSpan(plane.data);
+        for (uint32_t row = 0; row < copySize.height; ++row) {
+            const size_t srcOffset = size_t{srcOrigin.y + row} * plane.bytesPerRow +
+                                     size_t{srcOrigin.x} * plane.bytesPerTexel;
+            const size_t dstOffset = size_t{dstOrigin.y + row} * dstBytesPerRow +
+                                     size_t{dstOrigin.x} * plane.bytesPerTexel;
+            dawn::Span<uint8_t>(expected)
+                .subspan(dstOffset, copyBytesPerRow)
+                .CopyFrom(planeSpan.subspan(srcOffset, copyBytesPerRow));
+        }
+
+        wgpu::TexelCopyTextureInfo copySrc = utils::CreateTexelCopyTextureInfo(
+            mPlatformTexture->wgpuTexture, 0, srcOrigin, GetPlaneAspect(plane.index));
+        wgpu::TexelCopyTextureInfo copyDst =
+            utils::CreateTexelCopyTextureInfo(dstTexture, dstMipLevel, dstOrigin);
+        wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+        encoder.CopyTextureToTexture(&copySrc, &copyDst, &copySize);
+        wgpu::CommandBuffer commands = encoder.Finish();
+        queue.Submit(1, &commands);
+
+        EXPECT_TEXTURE_EQ(expected.data(), dstTexture, {0, 0, dstOrigin.z},
+                          {dstWidth, dstHeight, 1}, plane.format, uint8_t{0}, dstMipLevel);
+    }
+
+    std::unique_ptr<VideoViewsTestBackend::PlatformTexture> mPlatformTexture;
+    // The Y and the UV plane of the test texture, computed once in SetUp().
+    std::vector<PlaneInfo> mPlanes;
+};
+
+// Copies each plane of an NV12 texture to a texture with the plane's format and checks that the
+// raw samples are preserved.
+TEST_P(VideoViewsPlaneCopyTests, T2TCopyPlaneToMatchingTexture) {
+    for (const PlaneInfo& plane : mPlanes) {
+        SCOPED_TRACE(testing::Message() << "plane=" << plane.index);
+
+        wgpu::Extent3D planeSize = {plane.width, plane.height, 1};
+        wgpu::Texture dstTexture = CreateDestination(plane, wgpu::TextureDimension::e2D, planeSize);
+        CopyPlaneAndCheck(plane, dstTexture, {0, 0, 0}, planeSize, 0, {0, 0, 0});
+    }
+}
+
+// Copies the bottom-right quarter of each NV12 plane to a non-zero origin of a texture with the
+// plane's format. This checks that the origins are in the texel coordinates of the selected plane.
+TEST_P(VideoViewsPlaneCopyTests, T2TCopyPlaneSubregionWithOrigins) {
+    for (const PlaneInfo& plane : mPlanes) {
+        SCOPED_TRACE(testing::Message() << "plane=" << plane.index);
+
+        // The checkerboard has a different color in each quarter of the plane, so a copy that
+        // reads from the wrong origin produces different samples. The destination is larger than
+        // the copy so that CopyPlaneAndCheck() also checks the texels around the copied region.
+        const wgpu::Origin3D srcOrigin = {plane.width / 2, plane.height / 2, 0};
+        const wgpu::Extent3D copySize = {plane.width / 2, plane.height / 2, 1};
+        const wgpu::Origin3D dstOrigin = {1, 1, 0};
+
+        wgpu::Texture dstTexture = CreateDestination(plane, wgpu::TextureDimension::e2D,
+                                                     {plane.width + 1, plane.height + 1, 1});
+        CopyPlaneAndCheck(plane, dstTexture, srcOrigin, copySize, 0, dstOrigin);
+    }
+}
+
+// Copies each NV12 plane to destinations that need different subresource handling in the backend:
+// a non-zero mip level and array layer of a 2D texture, a slice of a 3D texture, and a 1D texture.
+// The checkerboard has different samples at these locations, so a copy that uses the wrong
+// subresource or origin produces different data.
+TEST_P(VideoViewsPlaneCopyTests, T2TCopyPlaneToDifferentDestinations) {
+    for (const PlaneInfo& plane : mPlanes) {
+        SCOPED_TRACE(testing::Message() << "plane=" << plane.index);
+        const uint32_t width = plane.width;
+        const uint32_t height = plane.height;
+
+        // The whole plane to mip level 1 and array layer 1 of a texture with 2 mip levels and 2
+        // array layers.
+        {
+            SCOPED_TRACE("mip level 1 and array layer 1");
+            wgpu::Texture dstTexture = CreateDestination(plane, wgpu::TextureDimension::e2D,
+                                                         {width * 2, height * 2, 2}, 2);
+            CopyPlaneAndCheck(plane, dstTexture, {0, 0, 0}, {width, height, 1}, 1, {0, 0, 1});
+        }
+
+        // The whole plane to the last slice of a 3D texture.
+        {
+            SCOPED_TRACE("slice of a 3D texture");
+            wgpu::Texture dstTexture =
+                CreateDestination(plane, wgpu::TextureDimension::e3D, {width, height, 3});
+            CopyPlaneAndCheck(plane, dstTexture, {0, 0, 0}, {width, height, 1}, 0, {0, 0, 2});
+        }
+
+        // The last row of the plane to a 1D texture.
+        {
+            SCOPED_TRACE("1D texture");
+            wgpu::Texture dstTexture =
+                CreateDestination(plane, wgpu::TextureDimension::e1D, {width, 1, 1});
+            CopyPlaneAndCheck(plane, dstTexture, {0, height - 1, 0}, {width, 1, 1}, 0, {0, 0, 0});
+        }
+    }
 }
 
 class VideoViewsValidationTests : public VideoViewsTests {
@@ -2731,7 +2930,8 @@ TEST_P(VideoViewsExtendedUsagesTests, T2BCopyAllAspectsFails) {
 }
 
 // Test copying from one multi-planar formatted texture into another fails even if
-// MultiPlanarFormatExtendedUsages is enabled.
+// MultiPlanarFormatExtendedUsages is enabled, because multi-planar formats are never valid
+// texture-to-texture copy destinations.
 TEST_P(VideoViewsExtendedUsagesTests, T2TCopyPlaneAspectFails) {
     DAWN_TEST_UNSUPPORTED_IF(HasToggleEnabled("skip_validation"));
 
@@ -2756,11 +2956,24 @@ TEST_P(VideoViewsExtendedUsagesTests, T2TCopyPlaneAspectFails) {
 
     wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
     encoder.CopyTextureToTexture(&copySrc, &copyDst, &copySize);
-    ASSERT_DEVICE_ERROR_MSG(encoder.Finish(), HasSubstr("not allowed"));
+    ASSERT_DEVICE_ERROR_MSG(encoder.Finish(),
+                            HasSubstr("doesn't support texture-to-texture copies"));
 }
 
 DAWN_INSTANTIATE_TEST_B(VideoViewsTests,
                         VideoViewsTestBackend::Backends(),
+                        VideoViewsTestBackend::Formats());
+// The D3D12 variant forces copies between different dimensions, such as from a plane to a 1D or
+// 3D texture, to go through a temporary buffer as on devices without
+// TextureCopyBetweenDimensionsSupported.
+std::vector<BackendTestConfig> PlaneCopyBackends() {
+    std::vector<BackendTestConfig> backends = VideoViewsTestBackend::Backends();
+    backends.push_back(D3D12Backend(
+        {"d3d12_use_temp_buffer_in_texture_to_texture_copy_between_different_dimensions"}));
+    return backends;
+}
+DAWN_INSTANTIATE_TEST_B(VideoViewsPlaneCopyTests,
+                        PlaneCopyBackends(),
                         VideoViewsTestBackend::Formats());
 DAWN_INSTANTIATE_TEST_B(VideoViewsValidationTests,
                         VideoViewsTestBackend::Backends(),

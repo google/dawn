@@ -2600,7 +2600,8 @@
             {"value": 65, "name": "buffer map write extended usages", "tags": ["dawn"]},
             {"value": 66, "name": "shared buffer memory host pointer", "tags": ["dawn", "native"]},
             {"value": 67, "name": "shared texture memory DXGI Y410", "tags": ["dawn", "native"]},
-            {"value": 68, "name": "shared texture memory DXGI Y210", "tags": ["dawn", "native"]}
+            {"value": 68, "name": "shared texture memory DXGI Y210", "tags": ["dawn", "native"]},
+            {"value": 69, "name": "dawn multi planar plane copy", "tags": ["dawn"]}
         ]
     },
     "filter mode": {

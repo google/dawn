@@ -2102,10 +2102,6 @@ void CommandEncoder::APICopyTextureToTexture(const TexelCopyTextureInfo* sourceO
                 DAWN_TRY(GetDevice()->ValidateObject(source.texture));
                 DAWN_TRY(GetDevice()->ValidateObject(destination.texture));
 
-                DAWN_INVALID_IF(source.texture->GetFormat().IsMultiPlanar() ||
-                                    destination.texture->GetFormat().IsMultiPlanar(),
-                                "Copying between a multiplanar texture and another texture is "
-                                "currently not allowed.");
                 DAWN_TRY_CONTEXT(ValidateTexelCopyTextureInfo(GetDevice(), source, *copySize),
                                  "validating source %s.", source.texture);
                 DAWN_TRY_CONTEXT(ValidateTexelCopyTextureInfo(GetDevice(), destination, *copySize),
@@ -2133,21 +2129,25 @@ void CommandEncoder::APICopyTextureToTexture(const TexelCopyTextureInfo* sourceO
             mTopLevelTextures.insert(source.texture);
             mTopLevelTextures.insert(destination.texture);
 
-            Aspect aspect = ConvertAspect(source.texture->GetFormat(), source.aspect);
-            DAWN_CHECK(aspect ==
-                       ConvertAspect(destination.texture->GetFormat(), destination.aspect));
+            const Aspect srcAspect = ConvertAspect(source.texture->GetFormat(), source.aspect);
+            const Aspect dstAspect =
+                ConvertAspect(destination.texture->GetFormat(), destination.aspect);
+            // The aspects only differ when copying a plane of a multi-planar texture to the color
+            // aspect of a texture with the plane's format.
+            DAWN_CHECK(srcAspect == dstAspect ||
+                       (source.texture->GetFormat().IsMultiPlanar() && dstAspect == Aspect::Color));
 
             TextureCopy src;
             src.texture = source.texture;
             src.origin = source.origin;
             src.mipLevel = source.mipLevel;
-            src.aspect = aspect;
+            src.aspect = srcAspect;
 
             TextureCopy dst;
             dst.texture = destination.texture;
             dst.origin = destination.origin;
             dst.mipLevel = destination.mipLevel;
-            dst.aspect = aspect;
+            dst.aspect = dstAspect;
 
             // Same early out as for APICopyBufferToTexture above.
             if (copySize->width == 0 || copySize->height == 0 ||
@@ -2192,7 +2192,7 @@ void CommandEncoder::APICopyTextureToTexture(const TexelCopyTextureInfo* sourceO
             }
 
             const bool blitDepth =
-                (aspect & Aspect::Depth) &&
+                (srcAspect & Aspect::Depth) &&
                 GetDevice()->IsToggleEnabled(
                     Toggle::UseBlitForDepthTextureToTextureCopyToNonzeroSubresource) &&
                 (dst.mipLevel > 0 || dst.origin.z > TexelCount{0u} ||
@@ -2201,7 +2201,7 @@ void CommandEncoder::APICopyTextureToTexture(const TexelCopyTextureInfo* sourceO
             // If we're not using a blit, or there are aspects other than depth,
             // issue the copy. This is because if there's also stencil, we still need the copy
             // command to copy the stencil portion.
-            if (!blitDepth || aspect != Aspect::Depth) {
+            if (!blitDepth || srcAspect != Aspect::Depth) {
                 CopyTextureToTextureCmd* copy =
                     allocator->Allocate<CopyTextureToTextureCmd>(Command::CopyTextureToTexture);
                 copy->source = src;

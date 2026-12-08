@@ -125,6 +125,12 @@ static constexpr auto kFeatureInfo = std::to_array<FeatureEnumAndInfo>({
       "https://dawn.googlesource.com/dawn/+/refs/heads/main/docs/dawn/features/"
       "multi_planar_formats.md",
       FeatureInfo::FeatureSafety::Unsafe}},
+    {Feature::DawnMultiPlanarPlaneCopy,
+     {"GPU-only copies from multi-planar texture planes (currently only NV12) to matching "
+      "single-plane textures",
+      "https://dawn.googlesource.com/dawn/+/refs/heads/main/docs/dawn/features/"
+      "dawn_multi_planar_plane_copy.md",
+      FeatureInfo::FeatureSafety::Unsafe}},
     {Feature::MultiPlanarFormatP010,
      {"Import and use the P010 multi-planar texture format with per plane views",
       "https://dawn.googlesource.com/dawn/+/refs/heads/main/docs/dawn/features/"

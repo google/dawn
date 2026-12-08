@@ -90,10 +90,15 @@ D3D12_QUERY_TYPE D3D12QueryType(wgpu::QueryType type) {
 bool CanUseCopyResource(const TextureCopy& src,
                         const TextureCopy& dst,
                         const TexelExtent3D& copySize) {
+    // A plane copy only reads one plane of a multi-planar texture and writes a single-plane
+    // texture, so the formats and aspects differ. CopyResource cannot be used.
+    if (src.aspect != dst.aspect) {
+        return false;
+    }
+
     // Checked by validation
     DAWN_ASSERT(src.texture->GetSampleCount() == dst.texture->GetSampleCount());
     DAWN_ASSERT(src.texture->GetFormat().CopyCompatibleWith(dst.texture->GetFormat()));
-    DAWN_ASSERT(src.aspect == dst.aspect);
 
     const TexelExtent3D& srcSize = src.texture->GetSize(src.aspect);
     const TexelExtent3D& dstSize = dst.texture->GetSize(dst.aspect);
@@ -162,7 +167,10 @@ bool ShouldCopyUsingTemporaryBuffer(DeviceBase* device,
     if (device->IsToggleEnabled(
             Toggle::UseTempBufferInSmallFormatTextureToTextureCopyFromGreaterToLessMipLevel)) {
         bool copyToLesserLevel = srcCopy.mipLevel > dstCopy.mipLevel;
-        DAWN_ASSERT(srcCopy.texture->GetFormat().CopyCompatibleWith(dstCopy.texture->GetFormat()));
+        // Skip plane copies: the multi-planar format isn't copy compatible with the destination,
+        // and this workaround never applies to them since multi-planar textures only have mip 0.
+        DAWN_ASSERT(srcCopy.aspect != dstCopy.aspect ||
+                    srcCopy.texture->GetFormat().CopyCompatibleWith(dstCopy.texture->GetFormat()));
 
         // GetAspectInfo(aspect) requires HasOneBit(aspect) == true, plus the texel block
         // sizes of depth stencil formats are always no less than 4 bytes.
@@ -181,8 +189,9 @@ MaybeError RecordCopyTextureWithTemporaryBuffer(CommandRecordingContext* recordi
                                                 const TextureCopy& srcCopy,
                                                 const TextureCopy& dstCopy,
                                                 const BlockExtent3D& copySize) {
-    DAWN_ASSERT(srcCopy.texture->GetFormat().format == dstCopy.texture->GetFormat().format);
-    DAWN_ASSERT(srcCopy.aspect == dstCopy.aspect);
+    // Both copies(T2B and B2T) use the format of the copied aspect for the buffer layout.
+    DAWN_ASSERT(srcCopy.texture->GetFormat().GetAspectInfo(srcCopy.aspect).format ==
+                dstCopy.texture->GetFormat().GetAspectInfo(dstCopy.aspect).format);
     const TypedTexelBlockInfo& blockInfo = GetBlockInfo(srcCopy);
 
     // Create tempBuffer
@@ -1248,7 +1257,14 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* commandContext
                 destination->TrackUsageAndTransitionNow(commandContext, wgpu::TextureUsage::CopyDst,
                                                         dstRange);
 
-                DAWN_ASSERT(srcRange.aspects == dstRange.aspects);
+                // A plane copy reads one plane of a multi-planar texture and writes the color
+                // aspect of a single-plane texture. Other copies use the same aspect on both sides.
+                const bool isPlaneCopy = srcRange.aspects != dstRange.aspects;
+                DAWN_ASSERT(!isPlaneCopy ||
+                            (source->GetFormat().IsMultiPlanar() && HasOneBit(srcRange.aspects) &&
+                             dstRange.aspects == Aspect::Color &&
+                             source->GetFormat().GetAspectInfo(srcRange.aspects).format ==
+                                 destination->GetFormat().format));
                 if (ShouldCopyUsingTemporaryBuffer(GetDevice(), copy->source, copy->destination)) {
                     const TypedTexelBlockInfo& blockInfo = GetBlockInfo(copy->destination);
                     DAWN_TRY(RecordCopyTextureWithTemporaryBuffer(
@@ -1283,7 +1299,8 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* commandContext
                     const TexelExtent3D copyExtentOneSlice = {
                         copy->copySize.width, copy->copySize.height, TexelCount{1u}};
 
-                    for (Aspect aspect : IterateEnumMask(srcRange.aspects)) {
+                    for (Aspect srcAspect : IterateEnumMask(srcRange.aspects)) {
+                        const Aspect dstAspect = isPlaneCopy ? copy->destination.aspect : srcAspect;
                         for (TexelCount z{0u}; z < copy->copySize.depthOrArrayLayers; ++z) {
                             uint32_t sourceLayer = 0;
                             TexelCount sourceZ{0u};
@@ -1320,12 +1337,12 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* commandContext
                             }
                             D3D12_TEXTURE_COPY_LOCATION srcLocation =
                                 ComputeTextureCopyLocationForTexture(source, copy->source.mipLevel,
-                                                                     sourceLayer, aspect);
+                                                                     sourceLayer, srcAspect);
 
                             D3D12_TEXTURE_COPY_LOCATION dstLocation =
                                 ComputeTextureCopyLocationForTexture(destination,
                                                                      copy->destination.mipLevel,
-                                                                     destinationLayer, aspect);
+                                                                     destinationLayer, dstAspect);
 
                             TexelOrigin3D sourceOriginInSubresource = copy->source.origin;
                             sourceOriginInSubresource.z = sourceZ;

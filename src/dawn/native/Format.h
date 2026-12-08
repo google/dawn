@@ -68,6 +68,10 @@ enum class FormatCapability : uint16_t {
     StorageRW = 0x20,     // When set StorageR/WOnly will be set as well.
     PLS = 0x40,
     Blendable = 0x80,
+    // Whether the format can be the source / destination of a texture-to-texture copy. Set for
+    // all formats by default, but multi-planar formats must opt in.
+    CopyT2TSrc = 0x100,
+    CopyT2TDst = 0x200,
 };
 }  // namespace dawn::native
 
@@ -175,6 +179,12 @@ struct Format {
     }
     bool SupportsStorageAttachment() const {
         return static_cast<bool>(caps & FormatCapability::PLS);
+    }
+    bool SupportsCopyT2TSrc() const {
+        return static_cast<bool>(caps & FormatCapability::CopyT2TSrc);
+    }
+    bool SupportsCopyT2TDst() const {
+        return static_cast<bool>(caps & FormatCapability::CopyT2TDst);
     }
     Aspect aspects{};
     // Only used for renderable color formats:

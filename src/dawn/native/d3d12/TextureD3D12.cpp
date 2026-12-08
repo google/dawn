@@ -371,8 +371,9 @@ D3D12_RESOURCE_FLAGS Texture::GetD3D12ResourceFlags() const {
 DXGI_FORMAT Texture::GetD3D12CopyableSubresourceFormat(Aspect aspect) const {
     DAWN_ASSERT(GetFormat().aspects & aspect);
 
-    wgpu::TextureFormat format = GetFormat().format;
-    switch (format) {
+    // Depth/stencil must come before the single-planar return below. GetD3D12Format() maps
+    // Stencil8 to a typeless R24G8 format, but copies of its stencil aspect need R8_UINT.
+    switch (GetFormat().format) {
         case wgpu::TextureFormat::Depth24PlusStencil8:
         case wgpu::TextureFormat::Depth32FloatStencil8:
         case wgpu::TextureFormat::Stencil8:
@@ -381,7 +382,7 @@ DXGI_FORMAT Texture::GetD3D12CopyableSubresourceFormat(Aspect aspect) const {
                     // The depth24 part of a D24_UNORM_S8_UINT texture cannot be copied with D3D and
                     // is also not supported by WebGPU.
                     // See https://gpuweb.github.io/gpuweb/#depth-formats
-                    DAWN_ASSERT(format == wgpu::TextureFormat::Depth32FloatStencil8);
+                    DAWN_ASSERT(GetFormat().format == wgpu::TextureFormat::Depth32FloatStencil8);
                     return DXGI_FORMAT_R32_FLOAT;
                 case Aspect::Stencil:
                     return DXGI_FORMAT_R8_UINT;
@@ -389,9 +390,18 @@ DXGI_FORMAT Texture::GetD3D12CopyableSubresourceFormat(Aspect aspect) const {
                     DAWN_UNREACHABLE();
             }
         default:
-            DAWN_ASSERT(HasOneBit(GetFormat().aspects));
-            return GetD3D12Format();
+            break;
     }
+
+    // Each plane of a multi-planar color format is a subresource with the plane's own format,
+    // for example R8Unorm for the Y plane and RG8Unorm for the UV plane of NV12.
+    if (GetFormat().IsMultiPlanar()) {
+        return d3d::DXGITextureFormat(GetDevice(), GetFormat().GetAspectInfo(aspect).format);
+    }
+
+    // Any other format has exactly one aspect, so the format maps directly to DXGI.
+    DAWN_ASSERT(HasOneBit(GetFormat().aspects));
+    return GetD3D12Format();
 }
 
 MaybeError Texture::SynchronizeTextureBeforeUse(CommandRecordingContext* commandContext) {

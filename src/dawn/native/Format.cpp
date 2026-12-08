@@ -864,8 +864,10 @@ FormatTable BuildFormatTable(const DeviceBase* device) {
     // multi-planar formats
     auto multiPlanarCapabilities = device->HasFeature(Feature::MultiPlanarRenderTargets) ? Cap::Renderable : Cap::None;
     const UnsupportedReason multiPlanarFormatNv12UnsupportedReason = device->HasFeature(Feature::DawnMultiPlanarFormats) ?  Format::supported : RequiresFeature{wgpu::FeatureName::DawnMultiPlanarFormats};
+    // Only NV12 planes can be copied to single-plane textures for now.
+    const Cap nv12Capabilities = multiPlanarCapabilities | (device->HasFeature(Feature::DawnMultiPlanarPlaneCopy) ? Cap::CopyT2TSrc : Cap::None);
     AddMultiAspectFormat(wgpu::TextureFormat::R8BG8Biplanar420Unorm, TextureSubsampling::e420, Aspect::Plane0 | Aspect::Plane1,
-        multiPlanarCapabilities, multiPlanarFormatNv12UnsupportedReason, ComponentCount(3u), wgpu::TextureFormat::R8Unorm, wgpu::TextureFormat::RG8Unorm);
+        nv12Capabilities, multiPlanarFormatNv12UnsupportedReason, ComponentCount(3u), wgpu::TextureFormat::R8Unorm, wgpu::TextureFormat::RG8Unorm);
     const UnsupportedReason multiPlanarFormatNv16UnsupportedReason = device->HasFeature(Feature::MultiPlanarFormatNv16) ?  Format::supported : RequiresFeature{wgpu::FeatureName::MultiPlanarFormatNv16};
     AddMultiAspectFormat(wgpu::TextureFormat::R8BG8Biplanar422Unorm, TextureSubsampling::e422, Aspect::Plane0 | Aspect::Plane1,
         multiPlanarCapabilities, multiPlanarFormatNv16UnsupportedReason, ComponentCount(3u), wgpu::TextureFormat::R8Unorm, wgpu::TextureFormat::RG8Unorm);
@@ -891,6 +893,13 @@ FormatTable BuildFormatTable(const DeviceBase* device) {
     // formats are checked exactly once. If this assertion is failing and texture formats have
     // been added or removed recently, check that kKnownFormatCount has been updated.
     DAWN_CHECK(formatsSet.all());
+
+    // Multi-planar formats must opt in to texture-to-texture copies.
+    for (Format& f : table) {
+        if (f.IsSupported() && !f.IsMultiPlanar()) {
+            f.caps |= Cap::CopyT2TSrc | Cap::CopyT2TDst;
+        }
+    }
 
     for (const Format& f : table) {
         if (f.format != f.baseFormat) {

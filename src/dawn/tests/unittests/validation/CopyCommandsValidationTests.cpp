@@ -156,10 +156,26 @@ class CopyCommandTest : public ValidationTest {
                      wgpu::Origin3D dstOrigin,
                      wgpu::Extent3D extent3D,
                      wgpu::TextureAspect aspect = wgpu::TextureAspect::All) {
+        TestT2TCopy(expectation, srcTexture, srcLevel, srcOrigin, dstTexture, dstLevel, dstOrigin,
+                    extent3D, aspect, aspect);
+    }
+
+    // Same as above, but the source and the destination can select different aspects. This is
+    // needed to copy a plane of a multi-planar texture to a single-plane texture.
+    void TestT2TCopy(utils::Expectation expectation,
+                     wgpu::Texture srcTexture,
+                     uint32_t srcLevel,
+                     wgpu::Origin3D srcOrigin,
+                     wgpu::Texture dstTexture,
+                     uint32_t dstLevel,
+                     wgpu::Origin3D dstOrigin,
+                     wgpu::Extent3D extent3D,
+                     wgpu::TextureAspect srcAspect,
+                     wgpu::TextureAspect dstAspect) {
         wgpu::TexelCopyTextureInfo srcTexelCopyTextureInfo =
-            utils::CreateTexelCopyTextureInfo(srcTexture, srcLevel, srcOrigin, aspect);
+            utils::CreateTexelCopyTextureInfo(srcTexture, srcLevel, srcOrigin, srcAspect);
         wgpu::TexelCopyTextureInfo dstTexelCopyTextureInfo =
-            utils::CreateTexelCopyTextureInfo(dstTexture, dstLevel, dstOrigin, aspect);
+            utils::CreateTexelCopyTextureInfo(dstTexture, dstLevel, dstOrigin, dstAspect);
 
         wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
         encoder.CopyTextureToTexture(&srcTexelCopyTextureInfo, &dstTexelCopyTextureInfo, &extent3D);
@@ -2931,6 +2947,161 @@ TEST_F(CopyCommandTest_TexelCopyBufferRowAlignment, CopyAlignedToLimit) {
                 {4, 4, 1});
     TestB2TCopy(utils::Expectation::Failure, buffer, 0, alignment / 2, 4, texture, 0, {0, 0, 0},
                 {4, 4, 1});
+}
+
+class CopyCommandTest_NV12Planes : public CopyCommandTest {
+  protected:
+    static constexpr wgpu::TextureAspect kY = wgpu::TextureAspect::Plane0Only;
+    static constexpr wgpu::TextureAspect kUV = wgpu::TextureAspect::Plane1Only;
+    static constexpr wgpu::TextureAspect kAll = wgpu::TextureAspect::All;
+
+    std::vector<wgpu::FeatureName> GetRequiredFeatures() override {
+        // P010 and Unorm16TextureFormats are only used to check that formats other than NV12 are
+        // rejected, see OnlyNV12IsAllowed.
+        return {wgpu::FeatureName::DawnMultiPlanarFormats,
+                wgpu::FeatureName::MultiPlanarFormatExtendedUsages,
+                wgpu::FeatureName::MultiPlanarFormatP010, wgpu::FeatureName::Unorm16TextureFormats,
+                wgpu::FeatureName::DawnMultiPlanarPlaneCopy};
+    }
+
+    // Creates a 10x8 NV12 texture. Its Y plane is 10x8 and its UV plane is 5x4.
+    wgpu::Texture CreateNV12Texture(wgpu::TextureUsage usage = wgpu::TextureUsage::CopySrc) {
+        return Create2DTexture(10, 8, 1, 1, wgpu::TextureFormat::R8BG8Biplanar420Unorm, usage);
+    }
+};
+
+// Test that both NV12 planes can be copied to single-plane textures with matching formats.
+TEST_F(CopyCommandTest_NV12Planes, PlaneToMatchingTexture) {
+    auto source = CreateNV12Texture();
+    auto yDestination =
+        Create2DTexture(3, 3, 1, 1, wgpu::TextureFormat::R8Unorm, wgpu::TextureUsage::CopyDst);
+    auto uvDestination =
+        Create2DTexture(3, 3, 1, 1, wgpu::TextureFormat::RG8Unorm, wgpu::TextureUsage::CopyDst);
+    wgpu::Extent3D size = {3, 3, 1};
+
+    TestT2TCopy(utils::Expectation::Success, source, 0, {0, 0, 0}, yDestination, 0, {0, 0, 0}, size,
+                kY, kAll);
+    TestT2TCopy(utils::Expectation::Success, source, 0, {0, 0, 0}, uvDestination, 0, {0, 0, 0},
+                size, kUV, kAll);
+}
+
+// Test that a plane copy must select exactly one plane of the source texture.
+TEST_F(CopyCommandTest_NV12Planes, SourceAspectMustSelectSinglePlane) {
+    auto source = CreateNV12Texture();
+    auto destination =
+        Create2DTexture(3, 3, 1, 1, wgpu::TextureFormat::R8Unorm, wgpu::TextureUsage::CopyDst);
+
+    TestT2TCopy(utils::Expectation::Failure, source, 0, {0, 0, 0}, destination, 0, {0, 0, 0},
+                {3, 3, 1}, kAll, kAll);
+}
+
+// Test that the destination format must match the format of the selected plane.
+TEST_F(CopyCommandTest_NV12Planes, DestinationFormatMustMatchPlaneFormat) {
+    auto source = CreateNV12Texture();
+    auto r8Destination =
+        Create2DTexture(3, 3, 1, 1, wgpu::TextureFormat::R8Unorm, wgpu::TextureUsage::CopyDst);
+    auto rg8Destination =
+        Create2DTexture(3, 3, 1, 1, wgpu::TextureFormat::RG8Unorm, wgpu::TextureUsage::CopyDst);
+    auto rgba8Destination =
+        Create2DTexture(3, 3, 1, 1, wgpu::TextureFormat::RGBA8Unorm, wgpu::TextureUsage::CopyDst);
+    wgpu::Extent3D size = {3, 3, 1};
+
+    struct Case {
+        wgpu::TextureAspect srcAspect;
+        wgpu::Texture destination;
+    };
+    for (const Case& testCase : {Case{kY, rg8Destination}, Case{kY, rgba8Destination},
+                                 Case{kUV, r8Destination}, Case{kUV, rgba8Destination}}) {
+        TestT2TCopy(utils::Expectation::Failure, source, 0, {0, 0, 0}, testCase.destination, 0,
+                    {0, 0, 0}, size, testCase.srcAspect, kAll);
+    }
+}
+
+// Test that the copy range is checked against the size of the selected plane, not the size of the
+// whole texture. The UV plane of a 10x8 NV12 texture is only 5x4.
+TEST_F(CopyCommandTest_NV12Planes, CopyRangeIsBoundedByPlaneSize) {
+    auto source = CreateNV12Texture();
+    auto yDestination =
+        Create2DTexture(10, 8, 1, 1, wgpu::TextureFormat::R8Unorm, wgpu::TextureUsage::CopyDst);
+    auto uvDestination =
+        Create2DTexture(10, 8, 1, 1, wgpu::TextureFormat::RG8Unorm, wgpu::TextureUsage::CopyDst);
+
+    TestT2TCopy(utils::Expectation::Success, source, 0, {0, 0, 0}, yDestination, 0, {0, 0, 0},
+                {10, 8, 1}, kY, kAll);
+    TestT2TCopy(utils::Expectation::Success, source, 0, {0, 0, 0}, uvDestination, 0, {0, 0, 0},
+                {5, 4, 1}, kUV, kAll);
+
+    // Too wide and too tall for the UV plane.
+    TestT2TCopy(utils::Expectation::Failure, source, 0, {0, 0, 0}, uvDestination, 0, {0, 0, 0},
+                {6, 4, 1}, kUV, kAll);
+    TestT2TCopy(utils::Expectation::Failure, source, 0, {0, 0, 0}, uvDestination, 0, {0, 0, 0},
+                {5, 5, 1}, kUV, kAll);
+}
+
+// Test that a plane can be copied to a slice of a 3D texture. A plane copy always copies a single
+// slice because multi-planar textures from D3D12 only have a single array layer.
+TEST_F(CopyCommandTest_NV12Planes, PlaneToSliceOf3DTexture) {
+    auto source = CreateNV12Texture();
+    auto destination =
+        Create3DTexture(3, 3, 2, 1, wgpu::TextureFormat::R8Unorm, wgpu::TextureUsage::CopyDst);
+
+    TestT2TCopy(utils::Expectation::Success, source, 0, {0, 0, 0}, destination, 0, {0, 0, 1},
+                {3, 3, 1}, kY, kAll);
+}
+
+// Test that copying into a multi-planar texture is not allowed, from either a plane or a
+// single-plane texture.
+TEST_F(CopyCommandTest_NV12Planes, DestinationCannotBeMultiPlanar) {
+    auto nv12Source = CreateNV12Texture();
+    auto r8Source =
+        Create2DTexture(10, 8, 1, 1, wgpu::TextureFormat::R8Unorm, wgpu::TextureUsage::CopySrc);
+    auto nv12Destination = CreateNV12Texture(wgpu::TextureUsage::CopyDst);
+    wgpu::Extent3D size = {3, 3, 1};
+
+    TestT2TCopy(utils::Expectation::Failure, r8Source, 0, {0, 0, 0}, nv12Destination, 0, {0, 0, 0},
+                size, kAll, kY);
+    TestT2TCopy(utils::Expectation::Failure, nv12Source, 0, {0, 0, 0}, nv12Destination, 0,
+                {0, 0, 0}, size, kY, kY);
+}
+
+// Test that only NV12 can be copied from with the feature enabled. A P010 plane cannot be copied to
+// a texture even though the destination format matches the plane format.
+TEST_F(CopyCommandTest_NV12Planes, OnlyNV12IsAllowed) {
+    auto source = Create2DTexture(10, 8, 1, 1, wgpu::TextureFormat::R10X6BG10X6Biplanar420Unorm,
+                                  wgpu::TextureUsage::CopySrc);
+    auto destination = Create2DTexture(3, 3, 1, 1, wgpu::TextureFormat::R16Unorm,
+                                       wgpu::TextureUsage::CopySrc | wgpu::TextureUsage::CopyDst);
+    wgpu::Extent3D size = {3, 3, 1};
+
+    // Check that both textures are valid, so that the failure below comes from the plane copy.
+    wgpu::Buffer buffer = CreateBuffer(uint64_t{256} * 3, wgpu::BufferUsage::CopyDst);
+    TestT2BCopy(utils::Expectation::Success, source, 0, {0, 0, 0}, buffer, 0, 256, 3, size, kY);
+    auto otherDestination =
+        Create2DTexture(3, 3, 1, 1, wgpu::TextureFormat::R16Unorm, wgpu::TextureUsage::CopyDst);
+    TestT2TCopy(utils::Expectation::Success, destination, 0, {0, 0, 0}, otherDestination, 0,
+                {0, 0, 0}, size);
+
+    TestT2TCopy(utils::Expectation::Failure, source, 0, {0, 0, 0}, destination, 0, {0, 0, 0}, size,
+                kY, kAll);
+}
+
+class CopyCommandTest_NV12PlanesWithoutFeature : public CopyCommandTest {
+  protected:
+    std::vector<wgpu::FeatureName> GetRequiredFeatures() override {
+        return {wgpu::FeatureName::DawnMultiPlanarFormats,
+                wgpu::FeatureName::MultiPlanarFormatExtendedUsages};
+    }
+};
+
+// Test that copying a plane to a texture requires the DawnMultiPlanarPlaneCopy feature.
+TEST_F(CopyCommandTest_NV12PlanesWithoutFeature, FeatureRequired) {
+    auto source = Create2DTexture(10, 8, 1, 1, wgpu::TextureFormat::R8BG8Biplanar420Unorm,
+                                  wgpu::TextureUsage::CopySrc);
+    auto destination =
+        Create2DTexture(3, 3, 1, 1, wgpu::TextureFormat::R8Unorm, wgpu::TextureUsage::CopyDst);
+
+    TestT2TCopy(utils::Expectation::Failure, source, 0, {0, 0, 0}, destination, 0, {0, 0, 0},
+                {3, 3, 1}, wgpu::TextureAspect::Plane0Only, wgpu::TextureAspect::All);
 }
 
 }  // anonymous namespace
