@@ -128,14 +128,14 @@ mesa_common_defines = [
   "HAVE_COMPRESSION",
   "HAVE_PTHREAD",
   "HAVE_PTHREAD_SETAFFINITY",
-  "MESA_LLVM_VERSION_STRING=\"22.1.0\"",
+  "MESA_LLVM_VERSION_STRING=\"22.1.8\"",
   "LLVM_IS_SHARED=0",
   "DRAW_LLVM_AVAILABLE=1",
   "AMD_LLVM_AVAILABLE=1",
   "GALLIVM_USE_ORCJIT=0",
   "THREAD_SANITIZER=0",
   "HAVE_RENDERDOC_INTEGRATION=1",
-  "_GLIBCXX_USE_CXX11_ABI=1",
+  "_GLIBCXX_USE_CXX11_ABI=0",
   "VK_USE_PLATFORM_SURFACELESS_MESA",
   "XXH_FORCE_ALIGN_CHECK=0",
   "XXH_FORCE_MEMORY_ACCESS=0",
@@ -234,8 +234,6 @@ mesa_llvm_libs = [
   "${mesa_llvm_dev_dir}/lib/libLLVMX86Info.a",
   "${mesa_llvm_dev_dir}/lib/libLLVMX86TargetMCA.a",
   "${mesa_llvm_dev_dir}/lib/libLLVMipo.a",
-  "${mesa_llvm_dev_dir}/lib/libPolly.a",
-  "${mesa_llvm_dev_dir}/lib/libPollyISL.a",
 ]
 
 mesa_util_c11_sources = [
