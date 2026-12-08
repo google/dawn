@@ -163,7 +163,6 @@ dawn_json_generator("kotlin_gen") {
     "java/androidx/webgpu/GPURenderPassDepthStencilAttachment.kt",
     "java/androidx/webgpu/GPURenderPassDescriptor.kt",
     "java/androidx/webgpu/GPURenderPassEncoder.kt",
-    "java/androidx/webgpu/GPURenderPassMaxDrawCount.kt",
     "java/androidx/webgpu/GPURenderPipeline.kt",
     "java/androidx/webgpu/GPURenderPipelineDescriptor.kt",
     "java/androidx/webgpu/GPURequestAdapterOptions.kt",

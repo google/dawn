@@ -604,4 +604,69 @@ class RenderPassEncoderTest {
       }
     }
   }
+
+  @Test
+  fun testMaxDrawCountWithinLimitSucceeds() {
+    runBlocking {
+      val unused = webGpu!!.execute {
+        device.createCommandEncoder().use { encoder ->
+          encoder.beginRenderPass(
+            GPURenderPassDescriptor(
+              colorAttachments = arrayOf(
+                GPURenderPassColorAttachment(
+                  view = renderTargetView,
+                  loadOp = LoadOp.Clear,
+                  storeOp = StoreOp.Store,
+                  clearValue = GPUColor(0.0, 0.0, 0.0, 1.0)
+                )
+              ),
+              maxDrawCount = 1
+            )
+          ).use { passEncoder ->
+            passEncoder.setPipeline(defaultColorPipeline)
+            passEncoder.draw(3)
+            passEncoder.end()
+          }
+
+          device.pushErrorScope(ErrorFilter.Validation)
+          encoder.finish().close()
+          assertEquals(ErrorType.NoError, device.popErrorScope())
+        }
+      }
+    }
+  }
+
+  @Test
+  fun testMaxDrawCountExceededFails() {
+    runBlocking {
+      val unused = webGpu!!.execute {
+        device.createCommandEncoder().use { encoder ->
+          encoder.beginRenderPass(
+            GPURenderPassDescriptor(
+              colorAttachments = arrayOf(
+                GPURenderPassColorAttachment(
+                  view = renderTargetView,
+                  loadOp = LoadOp.Clear,
+                  storeOp = StoreOp.Store,
+                  clearValue = GPUColor(0.0, 0.0, 0.0, 1.0)
+                )
+              ),
+              maxDrawCount = 1
+            )
+          ).use { passEncoder ->
+            passEncoder.setPipeline(defaultColorPipeline)
+            passEncoder.draw(3)
+            passEncoder.draw(3)  // Exceeds maxDrawCount = 1.
+            passEncoder.end()
+          }
+
+          device.pushErrorScope(ErrorFilter.Validation)
+          encoder.finish().close()
+          val unusedAssert = assertThrowsSuspend(ValidationException::class.java) {
+            val unusedPop = device.popErrorScope()
+          }
+        }
+      }
+    }
+  }
 }

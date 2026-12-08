@@ -166,6 +166,22 @@
             "proc": {
                 "omitted": true
             },
+            "render pass descriptor": {
+                "additional_members": [
+                    {
+                        "name": "max draw count",
+                        "type": "uint64_t",
+                        "optional": false,
+                        "default_value": "50000000",
+                        "chained_struct": "render pass max draw count",
+                        "chained_member": "max draw count",
+                        "doc": "The maximum number of draw calls allowed in the pass."
+                    }
+                ]
+            },
+            "render pass max draw count": {
+                "omitted": true
+            },
             "surface descriptor": {
                 "additional_members": [
                     {

@@ -45,6 +45,28 @@ class StructuresTest {
   }
 
   @Test
+  fun renderPassDescriptorMaxDrawCountDefaultsAndBuilderTest() {
+    val defaultDesc = GPURenderPassDescriptor()
+    assertEquals(50_000_000L, defaultDesc.maxDrawCount)
+
+    val directDesc = GPURenderPassDescriptor(maxDrawCount = 42L)
+    assertEquals(42L, directDesc.maxDrawCount)
+
+    val defaultBuiltDesc = GPURenderPassDescriptor.Builder().build()
+    assertEquals(50_000_000L, defaultBuiltDesc.maxDrawCount)
+
+    val builtDesc = GPURenderPassDescriptor.Builder()
+      .setMaxDrawCount(7L)
+      .build()
+    assertEquals(7L, builtDesc.maxDrawCount)
+
+    assertEquals(
+      Long::class.javaPrimitiveType,
+      GPURenderPassDescriptor::class.java.getMethod("getMaxDrawCount").returnType
+    )
+  }
+
+  @Test
   fun gpuEntryPointsAreJvmStaticTest() {
     val gpuClass = GPU::class.java
     val staticMethods = listOf(

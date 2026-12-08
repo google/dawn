@@ -24,7 +24,7 @@
 //* CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 //* OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 //* OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-{% from 'art/api_jni_types.cpp' import convert_to_kotlin, jni_signature, member_needs_k2n_local_release, member_needs_n2k_local_release with context %}
+{% from 'art/api_jni_types.cpp' import arg_to_jni_type, convert_to_kotlin, jni_signature, member_needs_k2n_local_release, member_needs_n2k_local_release with context %}
 {% from 'art/kotlin_record_conversion.cpp' import define_kotlin_record_structure, define_kotlin_to_struct_conversion with context %}
 #include "structures.h"
 
@@ -253,8 +253,10 @@ jobject ToKotlin(JNIEnv* env, const WGPUStringView* s) {
                 clz,
                 ctor
             {%- for member in kotlin_record_members(structure.members) %},
-                {%- if member.type.category == 'kotlin type' or member.chained_struct is defined -%}
+                {%- if member.type.category == 'kotlin type' -%}
                     nullptr  {#- We can't make these. TODO(b/451995459): Don't even create the converter. #}
+                {%- elif member.chained_struct is defined -%}
+                    {{ arg_to_jni_type(member) }}{}  {#- We can't make these. TODO(b/451995459): Don't even create the converter. #}
                 {%- else -%}
                     {{ member.name.camelCase() }}
                 {%- endif -%}
@@ -387,6 +389,23 @@ jobject ToKotlin(JNIEnv* env, const WGPUStringView* s) {
                             out->{{ as_varName(member.chained_member.name) }} = window;
                             converted->nextInChain = &out->chain;
                         }
+                    }
+                {% elif not member.optional and not member.length and member.type.category == 'native' and member.chained_member.type.category == 'native' and member.type.name.get() in jni_primitives and member.type.name.get() not in ['void', 'void *', 'void const *'] and member.chained_member.type.name.get() not in ['void', 'void *', 'void const *'] %}
+                    {
+                        {{ arg_to_jni_type(member) }} val = {};
+                        CallGetter(env, classes->{{ structure.name.camelCase() }}Get{{ member.name.CamelCase() }}, obj, &val);
+                        if (env->ExceptionCheck()) {
+                            return;
+                        }
+                        auto* out = c->Alloc<{{ as_cType(member.chained_struct.name) }}>();
+                        if (!out) {
+                            return;
+                        }
+                        out->chain = {.next = converted->nextInChain,
+                                      .sType = WGPUSType_{{ member.chained_struct.name.CamelCase() }}};
+                        out->{{ as_varName(member.chained_member.name) }} =
+                            static_cast<{{ as_cType(member.chained_member.type.name) }}>(val);
+                        converted->nextInChain = &out->chain;
                     }
                 {% else %}
                     {{ unreachable_code('Unsupported chained member type: ' + member.type.name.get()) }}
