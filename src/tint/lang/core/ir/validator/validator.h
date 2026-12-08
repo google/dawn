@@ -375,7 +375,7 @@ class Validator {
     const ir::Function* ContainingFunction(const ir::Instruction* inst);
     Hashset<const ir::Function*, 4> ContainingEndPoints(const ir::Function* f);
 
-    Vector<const IOAttributeChecker*, 4> IOAttributeCheckersFor(const IOAttributes& attr,
+    Vector<const IOAttributeChecker*, 5> IOAttributeCheckersFor(const IOAttributes& attr,
                                                                 bool skip_builtin);
 
     const core::type::Type* GetVectorPtrElementType(const Instruction* inst, size_t idx);

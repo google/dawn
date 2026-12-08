@@ -189,18 +189,6 @@ bool Validator::CheckFunctionParam(const Function* func,
     CheckType(param->Type(), [&]() -> diag::Diagnostic& { return AddError(param); });
     CheckFunctionParamType(param, param->Type());
 
-    if (!func->IsEntryPoint()) {
-        if (param->BindingPoint().has_value()) {
-            AddError(param) << "input param to non-entry point function has a binding point set";
-            return false;
-        }
-
-        if (param->Builtin().has_value()) {
-            AddError(param) << "builtins can only be decorated on entry point params";
-            return false;
-        }
-    }
-
     AddressSpace address_space = AddressSpace::kUndefined;
     auto* mv = param->Type()->As<core::type::MemoryView>();
     if (mv) {

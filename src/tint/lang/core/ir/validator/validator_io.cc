@@ -421,7 +421,7 @@ const BuiltInChecker& BuiltinCheckerFor(BuiltinValue builtin, const Properties& 
         case BuiltinValue::kBarycentricCoord:
             return kBarycentricCoordChecker;
         default:
-            TINT_ICE() << builtin << " is does not have a checker defined for it";
+            TINT_ICE() << builtin << " does not have a checker defined for it";
     }
 }
 
@@ -513,6 +513,8 @@ constexpr Validator::IOAttributeChecker kBuiltinChecker{
 constexpr Validator::IOAttributeChecker kColorChecker{
     .kind = IOAttributeKind::kColor,
     .valid_usages = EnumSet<IOAttributeUsage>{IOAttributeUsage::kFragmentInputUsage},
+    // Includes kResultValue so non-entry-point functions can return structs with `@color` members;
+    // entry-point return values are still rejected by `valid_usages`.
     .valid_io_kinds =
         EnumSet<ShaderIOKind>{ShaderIOKind::kInputParam, ShaderIOKind::kModuleScopeVar,
                               ShaderIOKind::kResultValue},
@@ -579,7 +581,7 @@ std::string ToString(IOAttributeUsage value) {
         case IOAttributeUsage::kVertexOutputUsage:
             return "vertex shader output";
         case IOAttributeUsage::kVertexResourceUsage:
-            return "vertex shader resourcee";
+            return "vertex shader resource";
         case IOAttributeUsage::kUndefinedUsage:
             return "non-entry point usage";
     }
@@ -626,10 +628,10 @@ std::string ToString(ShaderIOKind value) {
     TINT_ICE() << "Unknown enum passed to ToString(ShaderIOKind)";
 }
 
-Vector<const Validator::IOAttributeChecker*, 4> Validator::IOAttributeCheckersFor(
+Vector<const Validator::IOAttributeChecker*, 5> Validator::IOAttributeCheckersFor(
     const IOAttributes& attr,
     bool skip_builtin) {
-    Vector<const IOAttributeChecker*, 4> checkers{};
+    Vector<const IOAttributeChecker*, 5> checkers{};
     if (attr.invariant) {
         checkers.Push(&kInvariantChecker);
     }
@@ -827,6 +829,53 @@ void Validator::ValidateIOAttributes(const Function* func) {
         }
     }
 
+    if (stage == Function::PipelineStage::kUndefined) {
+        // Non-entry-point functions cannot carry IO attributes directly on parameters or return
+        // values. IO attributes on struct members (e.g. `@location`) remain valid because structs
+        // may be passed to or returned from helper functions and later used at an entry point.
+        auto check_non_entry_point_attrs = [&](const Task& task) {
+            auto reject = [&](IOAttributeKind kind) {
+                AddError(task.anchor)
+                    << ToString(kind) << " IO attributes cannot be declared on a non-entry point "
+                    << ToString(task.io_kind);
+            };
+            if (task.attr.location.has_value()) {
+                reject(IOAttributeKind::kLocation);
+            }
+            if (task.attr.blend_src.has_value()) {
+                reject(IOAttributeKind::kBlendSrc);
+            }
+            if (task.attr.color.has_value()) {
+                reject(IOAttributeKind::kColor);
+            }
+            if (task.attr.builtin.has_value()) {
+                reject(IOAttributeKind::kBuiltin);
+            }
+            if (task.attr.depth_mode.has_value()) {
+                reject(IOAttributeKind::kDepthMode);
+            }
+            if (task.attr.interpolation.has_value()) {
+                reject(IOAttributeKind::kInterpolation);
+            }
+            if (task.attr.input_attachment_index.has_value()) {
+                reject(IOAttributeKind::kInputAttachmentIndex);
+            }
+            if (task.attr.binding_point.has_value()) {
+                reject(IOAttributeKind::kBindingPoint);
+            }
+            if (task.attr.invariant) {
+                reject(IOAttributeKind::kInvariant);
+            }
+        };
+
+        for (const auto& task : tasks) {
+            if (task.io_kind == ShaderIOKind::kInputParam ||
+                task.io_kind == ShaderIOKind::kResultValue) {
+                check_non_entry_point_attrs(task);
+            }
+        }
+    }
+
     if (stage != Function::PipelineStage::kUndefined) {
         // Validate primary shader IO annotations on entry point params and return values.
         // Root-block `in`/`out` module-scope vars are validated in CheckVar so unreferenced
@@ -879,15 +928,21 @@ void Validator::ValidateIOAttributes(const Function* func) {
         }
     }
 
-    // Validate all the interpolation usages.
+    // Validate all the interpolation usages (handle MSVs are already checked in CheckVar).
     for (const auto& task : tasks) {
+        if (task.io_kind == ShaderIOKind::kModuleScopeVar && task.dir == IODirection::kResource) {
+            continue;
+        }
         CheckInterpolation(task.anchor, task.type, task.attr, stage, task.dir);
     }
 
     if (stage != Function::PipelineStage::kUndefined) {
-        // Validate all the binding_point usages, and ensure things that require binding_point have
-        // them.
+        // Validate binding_point usages on entry-point params and return values (module-scope
+        // variables are already checked in CheckVar with their full MemoryView type).
         for (const auto& task : tasks) {
+            if (task.io_kind == ShaderIOKind::kModuleScopeVar) {
+                continue;
+            }
             CheckBindingPoint(task.anchor, task.type, task.attr, task.io_kind);
         }
     }
@@ -1228,10 +1283,10 @@ void Validator::CheckLocation(Hashmap<uint32_t, const Value*, 4>& locations,
             }
 
             if (attribute.location.has_value()) {
-                if (context.stage == Function::PipelineStage::kCompute &&
-                    context.dir == IODirection::kInput) {
+                if (context.stage == Function::PipelineStage::kCompute) {
                     context.validator->AddError(context.target)
-                        << "location attribute is not valid for compute shader inputs";
+                        << "location attribute is not valid for compute shader "
+                        << ToString(context.dir) << "s";
                 }
 
                 auto loc = attribute.location.value();
@@ -1309,7 +1364,7 @@ void Validator::CheckInterpolation(const Value* anchor,
                             }
                             break;
                         case InterpolationType::kUndefined:
-                            AddError(anchor) << "undefined interpolation should on have an "
+                            AddError(anchor) << "undefined interpolation should only have an "
                                                 "undefined sampling parameter";
                             break;
                         default:

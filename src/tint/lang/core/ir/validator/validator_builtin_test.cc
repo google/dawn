@@ -1457,9 +1457,11 @@ TEST_F(IR_ValidatorTest, Builtin_NoStage) {
 
     auto res = ir::Validate(mod);
     ASSERT_NE(res, Success);
-    EXPECT_THAT(res.Failure().reason, testing::HasSubstr(
-                                          R"(builtins can only be decorated on entry point params
-)")) << res.Failure();
+    EXPECT_THAT(
+        res.Failure().reason,
+        testing::HasSubstr("builtin IO attributes cannot be declared on a non-entry point input "
+                           "param"))
+        << res.Failure();
 }
 
 TEST_F(IR_ValidatorTest, InputAttachmentIndex_NonEntryPoint_InvalidIOKind) {
