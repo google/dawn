@@ -286,6 +286,10 @@ std::string GetObjectLabelForTesting(void* objectHandle) {
     return object->GetLabel();
 }
 
+uint64_t GetRefCountForTesting(void* objectHandle) {
+    return reinterpret_cast<RefCounted*>(objectHandle)->GetRefCountForTesting();
+}
+
 uint64_t GetAllocatedSizeForTesting(WGPUBuffer buffer) {
     return FromAPI(buffer)->GetAllocatedSize();
 }

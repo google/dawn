@@ -639,6 +639,7 @@ set(unittest_sources
     "unittests/native/StreamTests.cpp"
     "unittests/validation/BindGroupValidationTests.cpp"
     "unittests/validation/BufferValidationTests.cpp"
+    "unittests/validation/CommandBufferLifetimeTests.cpp"
     "unittests/validation/CommandBufferValidationTests.cpp"
     "unittests/validation/CompatValidationTests.cpp"
     "unittests/validation/ComputeIndirectValidationTests.cpp"
