@@ -25,17 +25,14 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-#include "src/tint/lang/wgsl/resolver/resolver_helper_test.h"
+#include "src/tint/lang/wgsl/reader/validation/helper_test.h"
 
-namespace tint::resolver {
+namespace tint::wgsl::reader {
 namespace {
 
-using namespace tint::core::fluent_types;     // NOLINT
-using namespace tint::core::number_suffixes;  // NOLINT
+using ValAddressSpaceValidationTest = ValidationTest;
 
-using ResolverAddressSpaceValidationTest = ResolverTest;
-
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_NoAddressSpace_Fail) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_NoAddressSpace_Fail) {
     EXPECT_ERROR("var g : f32;",
                  R"(
 input.wgsl:1:1 error: module-scope 'var' declarations that are not of texture or sampler types must provide an address space
@@ -44,7 +41,7 @@ var g : f32;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_NoAddressSpace_Fail) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_NoAddressSpace_Fail) {
     EXPECT_ERROR("alias g = ptr<f32>;",
                  R"(
 input.wgsl:1:11 error: 'ptr' requires at least 2 template arguments
@@ -53,7 +50,7 @@ alias g = ptr<f32>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_FunctionAddressSpace_Fail) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_FunctionAddressSpace_Fail) {
     EXPECT_ERROR("var<function> g : f32;",
                  R"(
 input.wgsl:1:1 error: module-scope 'var' must not use address space 'function'
@@ -62,7 +59,7 @@ var<function> g : f32;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_Private_RuntimeArray) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_Private_RuntimeArray) {
     EXPECT_ERROR("var<private> v : array<i32>;", R"(
 input.wgsl:1:18 error: runtime-sized arrays cannot be used in the <private> address space
 var<private> v : array<i32>;
@@ -74,7 +71,7 @@ var<private> v : array<i32>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_Private_RuntimeArray) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_Private_RuntimeArray) {
     EXPECT_ERROR("alias t = ptr<private, array<i32>>;", R"(
 input.wgsl:1:24 error: runtime-sized arrays cannot be used in the <private> address space
 alias t = ptr<private, array<i32>>;
@@ -86,7 +83,7 @@ alias t = ptr<private, array<i32>>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_Private_RuntimeArrayInStruct) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_Private_RuntimeArrayInStruct) {
     EXPECT_ERROR(R"(
 struct S { m : array<i32> };
 var<private> v : S;
@@ -106,7 +103,7 @@ var<private> v : S;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_Private_RuntimeArrayInStruct) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_Private_RuntimeArrayInStruct) {
     EXPECT_ERROR(R"(
 struct S { m : array<i32> };
 alias t = ptr<private, S>;
@@ -126,7 +123,7 @@ alias t = ptr<private, S>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_Workgroup_RuntimeArray) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_Workgroup_RuntimeArray) {
     EXPECT_ERROR(R"(
 var<workgroup> v : array<i32>;
 )",
@@ -137,13 +134,13 @@ var<workgroup> v : array<i32>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_Workgroup_RuntimeArray) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_Workgroup_RuntimeArray) {
     EXPECT_SUCCESS(R"(
 alias t = ptr<workgroup, array<i32>>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_Workgroup_RuntimeArrayInStruct) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_Workgroup_RuntimeArrayInStruct) {
     EXPECT_ERROR(R"(
 struct S { m : array<i32> };
 var<workgroup> v : S;
@@ -155,14 +152,14 @@ var<workgroup> v : S;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_Workgroup_RuntimeArrayInStruct) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_Workgroup_RuntimeArrayInStruct) {
     EXPECT_SUCCESS(R"(
 struct S { m : array<i32> };
 alias t = ptr<workgroup, S>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_Storage_Bool) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_Storage_Bool) {
     EXPECT_ERROR("@group(0) @binding(0) var<storage> g : bool;", R"(
 input.wgsl:1:40 error: type 'bool' cannot be used in address space 'storage' as it is non-host-shareable
 @group(0) @binding(0) var<storage> g : bool;
@@ -174,7 +171,7 @@ input.wgsl:1:23 note: while instantiating 'var' g
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_Storage_Bool) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_Storage_Bool) {
     EXPECT_ERROR("alias t = ptr<storage, bool>;", R"(
 input.wgsl:1:24 error: type 'bool' cannot be used in address space 'storage' as it is non-host-shareable
 alias t = ptr<storage, bool>;
@@ -186,7 +183,7 @@ alias t = ptr<storage, bool>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_Storage_BoolAlias) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_Storage_BoolAlias) {
     EXPECT_ERROR(R"(
 alias a = bool;
 @binding(0) @group(0) var<storage, read> g : a;
@@ -202,7 +199,7 @@ input.wgsl:3:23 note: while instantiating 'var' g
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_Storage_BoolAlias) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_Storage_BoolAlias) {
     EXPECT_ERROR(R"(
 alias a = bool;
 alias t = ptr<storage, a>;
@@ -218,7 +215,7 @@ alias t = ptr<storage, a>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_Storage_Pointer) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_Storage_Pointer) {
     EXPECT_ERROR(R"(
 @group(0) @binding(0) var<storage> g : ptr<private, f32>;
 )",
@@ -233,29 +230,29 @@ input.wgsl:2:23 note: while instantiating 'var' g
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_Storage_IntScalar) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_Storage_IntScalar) {
     EXPECT_SUCCESS("@group(0) @binding(0) var<storage> g : i32;");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_Storage_IntScalar) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_Storage_IntScalar) {
     EXPECT_SUCCESS("alias t = ptr<storage, i32>;");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_Storage_F16) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_Storage_F16) {
     EXPECT_SUCCESS(R"(
 enable f16;
 @group(0) @binding(0) var<storage> g : f16;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_Storage_F16) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_Storage_F16) {
     EXPECT_SUCCESS(R"(
 enable f16;
 alias t = ptr<storage, f16>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_Storage_F16Alias) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_Storage_F16Alias) {
     EXPECT_SUCCESS(R"(
 enable f16;
 alias a = f16;
@@ -263,7 +260,7 @@ alias a = f16;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_Storage_F16Alias) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_Storage_F16Alias) {
     EXPECT_SUCCESS(R"(
 enable f16;
 alias a = f16;
@@ -271,43 +268,43 @@ alias t = ptr<storage, a>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_Storage_VectorF32) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_Storage_VectorF32) {
     EXPECT_SUCCESS("@group(0) @binding(0) var<storage> g : vec4<f32>;");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_Storage_VectorF32) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_Storage_VectorF32) {
     EXPECT_SUCCESS("alias t = ptr<storage, vec4<f32>>;");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_Storage_VectorF16) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_Storage_VectorF16) {
     EXPECT_SUCCESS(R"(
 enable f16;
 @group(0) @binding(0) var<storage> g : vec4<f16>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_Storage_VectorF16) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_Storage_VectorF16) {
     EXPECT_SUCCESS(R"(
 enable f16;
 alias t = ptr<storage, vec4<f16>>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_Storage_ArrayF32) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_Storage_ArrayF32) {
     EXPECT_SUCCESS(R"(
 struct S{ a : f32 };
 @group(0) @binding(0) var<storage, read> g : array<S, 3u>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_Storage_ArrayF32) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_Storage_ArrayF32) {
     EXPECT_SUCCESS(R"(
 struct S{ a : f32 };
 alias t = ptr<storage, array<S, 3u>>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_Storage_ArrayF16) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_Storage_ArrayF16) {
     EXPECT_SUCCESS(R"(
 enable f16;
 
@@ -318,7 +315,7 @@ struct S {
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_Storage_ArrayF16) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_Storage_ArrayF16) {
     EXPECT_SUCCESS(R"(
 enable f16;
 
@@ -329,7 +326,7 @@ alias t = ptr<storage, array<S, 3u>, read>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_Storage_StructI32) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_Storage_StructI32) {
     EXPECT_SUCCESS(R"(
 struct S {
   x : i32,
@@ -338,7 +335,7 @@ struct S {
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_Storage_StructI32) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_Storage_StructI32) {
     EXPECT_SUCCESS(R"(
 struct S {
   x: i32,
@@ -347,7 +344,7 @@ alias t = ptr<storage, S, read_write>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_Storage_StructI32Aliases) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_Storage_StructI32Aliases) {
     EXPECT_SUCCESS(R"(
 struct S {
   x : i32
@@ -358,7 +355,7 @@ alias a2 = a1;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_Storage_StructI32Aliases) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_Storage_StructI32Aliases) {
     EXPECT_SUCCESS(R"(
 struct S {
   x : i32
@@ -369,7 +366,7 @@ alias t = ptr<storage, a2, read>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_Storage_StructF16) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_Storage_StructF16) {
     EXPECT_SUCCESS(R"(
 enable f16;
 
@@ -380,7 +377,7 @@ struct S {
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_Storage_StructF16) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_Storage_StructF16) {
     EXPECT_SUCCESS(R"(
 enable f16;
 
@@ -391,7 +388,7 @@ alias t = ptr<storage, S, read>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_Storage_StructF16Aliases) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_Storage_StructF16Aliases) {
     EXPECT_SUCCESS(R"(
 enable f16;
 
@@ -404,7 +401,7 @@ alias a2 = a1;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_Storage_StructF16Aliases) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_Storage_StructF16Aliases) {
     EXPECT_SUCCESS(R"(
 enable f16;
 
@@ -417,7 +414,7 @@ alias t = ptr<storage, a2, read>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_NotStorage_AccessMode) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_NotStorage_AccessMode) {
     EXPECT_ERROR(R"(
 var<private, read> g : i32;
 )",
@@ -428,7 +425,7 @@ var<private, read> g : i32;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_NotStorage_AccessMode) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_NotStorage_AccessMode) {
     EXPECT_ERROR(R"(
 alias t = ptr<private, i32, read>;
 )",
@@ -439,23 +436,23 @@ alias t = ptr<private, i32, read>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_Storage_ReadAccessMode) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_Storage_ReadAccessMode) {
     EXPECT_SUCCESS("@group(0) @binding(0) var<storage, read> a : i32;");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_Storage_ReadAccessMode) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_Storage_ReadAccessMode) {
     EXPECT_SUCCESS("alias t = ptr<storage, i32, read>;");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_Storage_ReadWriteAccessMode) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_Storage_ReadWriteAccessMode) {
     EXPECT_SUCCESS("@group(0) @binding(0) var<storage, read_write> a : i32;");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_Storage_ReadWriteAccessMode) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_Storage_ReadWriteAccessMode) {
     EXPECT_SUCCESS("alias t = ptr<storage, i32, read_write>;");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_Storage_WriteAccessMode) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_Storage_WriteAccessMode) {
     EXPECT_ERROR(R"(
 @group(0) @binding(0) var<storage, write> a : i32;
 )",
@@ -466,7 +463,7 @@ input.wgsl:2:23 error: access mode 'write' is not valid for the 'storage' addres
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_Storage_WriteAccessMode) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_Storage_WriteAccessMode) {
     EXPECT_ERROR(R"(
 alias t = ptr<storage, i32, write>;
 )",
@@ -477,7 +474,7 @@ alias t = ptr<storage, i32, write>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_UniformBuffer_Struct_Runtime) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_UniformBuffer_Struct_Runtime) {
     EXPECT_ERROR(R"(
 struct S {
   m: array<i32>,
@@ -491,7 +488,7 @@ input.wgsl:5:23 error: variables in 'uniform' address space must have a fixed fo
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_UniformBuffer_Struct_Runtime) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_UniformBuffer_Struct_Runtime) {
     EXPECT_SUCCESS(R"(
 struct S {
   m: array<i32>,
@@ -500,7 +497,7 @@ alias t = ptr<uniform, S>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_UniformBufferBool) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_UniformBufferBool) {
     EXPECT_ERROR(R"(
 @group(0) @binding(0) var<uniform> g : bool;
 )",
@@ -515,7 +512,7 @@ input.wgsl:2:23 note: while instantiating 'var' g
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_UniformBufferBool) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_UniformBufferBool) {
     EXPECT_ERROR(R"(
 alias t = ptr<uniform, bool>;
 )",
@@ -530,7 +527,7 @@ alias t = ptr<uniform, bool>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_UniformBufferBoolAlias) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_UniformBufferBoolAlias) {
     EXPECT_ERROR(R"(
 alias a = bool;
 @group(0) @binding(0) var<uniform> g : a;
@@ -546,7 +543,7 @@ input.wgsl:3:23 note: while instantiating 'var' g
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_UniformBufferBoolAlias) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_UniformBufferBoolAlias) {
     EXPECT_ERROR(R"(
 alias a = bool;
 alias t = ptr<uniform, a>;
@@ -562,7 +559,7 @@ alias t = ptr<uniform, a>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_UniformPointer) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_UniformPointer) {
     EXPECT_ERROR(R"(
 @group(0) @binding(0) var<uniform> g : ptr<private, f32>;
 )",
@@ -577,15 +574,15 @@ input.wgsl:2:23 note: while instantiating 'var' g
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_UniformBufferIntScalar) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_UniformBufferIntScalar) {
     EXPECT_SUCCESS("@group(0) @binding(0) var<uniform> g : i32;");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_UniformBufferIntScalar) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_UniformBufferIntScalar) {
     EXPECT_SUCCESS("alias t = ptr<uniform, i32>;");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_UniformBufferF16) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_UniformBufferF16) {
     EXPECT_SUCCESS(R"(
 enable f16;
 
@@ -593,7 +590,7 @@ enable f16;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_UniformBufferF16) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_UniformBufferF16) {
     EXPECT_SUCCESS(R"(
 enable f16;
 
@@ -601,15 +598,15 @@ alias t = ptr<uniform, f16>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_UniformBufferVectorF32) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_UniformBufferVectorF32) {
     EXPECT_SUCCESS("@group(0) @binding(0) var<uniform> g : vec4<f32>;");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_UniformBufferVectorF32) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_UniformBufferVectorF32) {
     EXPECT_SUCCESS("alias t = ptr<uniform, vec4<f32>>;");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_UniformBufferVectorF16) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_UniformBufferVectorF16) {
     EXPECT_SUCCESS(R"(
 enable f16;
 
@@ -617,7 +614,7 @@ enable f16;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_UniformBufferVectorF16) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_UniformBufferVectorF16) {
     EXPECT_SUCCESS(R"(
 enable f16;
 
@@ -625,7 +622,7 @@ alias t = ptr<uniform, f16>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_UniformBufferArrayF32) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_UniformBufferArrayF32) {
     EXPECT_SUCCESS(R"(
 struct S {
    @size(16) f : f32,
@@ -634,7 +631,7 @@ struct S {
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_UniformBufferArrayF32) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_UniformBufferArrayF32) {
     EXPECT_SUCCESS(R"(
 struct S {
   @size(16) f : f32,
@@ -643,7 +640,7 @@ alias t = ptr<uniform, array<S, 3u>>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_UniformBufferArrayF16) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_UniformBufferArrayF16) {
     EXPECT_SUCCESS(R"(
 enable f16;
 
@@ -654,7 +651,7 @@ struct S {
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_UniformBufferArrayF16) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_UniformBufferArrayF16) {
     EXPECT_SUCCESS(R"(
 enable f16;
 
@@ -665,7 +662,7 @@ alias t = ptr<uniform, array<S, 3u>>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_UniformBufferStructI32) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_UniformBufferStructI32) {
     EXPECT_SUCCESS(R"(
 struct S {
   x : i32
@@ -674,7 +671,7 @@ struct S {
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_UniformBufferStructI32) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_UniformBufferStructI32) {
     EXPECT_SUCCESS(R"(
 struct S {
   x : i32,
@@ -683,7 +680,7 @@ alias t = ptr<uniform, S>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_UniformBufferStructI32Aliases) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_UniformBufferStructI32Aliases) {
     EXPECT_SUCCESS(R"(
 struct S {
   x : i32
@@ -693,7 +690,7 @@ alias a1 = S;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_UniformBufferStructI32Aliases) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_UniformBufferStructI32Aliases) {
     EXPECT_SUCCESS(R"(
 struct S {
   x : i32
@@ -703,7 +700,7 @@ alias t = ptr<uniform, a1>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_UniformBufferStructF16) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_UniformBufferStructF16) {
     EXPECT_SUCCESS(R"(
 enable f16;
 
@@ -714,7 +711,7 @@ struct S {
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_UniformBufferStructF16) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_UniformBufferStructF16) {
     EXPECT_SUCCESS(R"(
 enable f16;
 
@@ -725,7 +722,7 @@ alias t = ptr<uniform, S>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_UniformBufferStructF16Aliases) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_UniformBufferStructF16Aliases) {
     EXPECT_SUCCESS(R"(
 enable f16;
 
@@ -737,7 +734,7 @@ alias a1 = S;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_UniformBufferStructF16Aliases) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_UniformBufferStructF16Aliases) {
     EXPECT_SUCCESS(R"(
 enable f16;
 
@@ -749,7 +746,7 @@ alias t = ptr<uniform, a1>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_ImmediateBool) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_ImmediateBool) {
     EXPECT_ERROR(R"(
 var<immediate> g : bool;
 )",
@@ -764,7 +761,7 @@ var<immediate> g : bool;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_ImmediateBool) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_ImmediateBool) {
     EXPECT_ERROR(R"(
 alias t = ptr<immediate, bool>;
 )",
@@ -779,7 +776,7 @@ alias t = ptr<immediate, bool>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_ImmediateF16) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_ImmediateF16) {
     EXPECT_SUCCESS(R"(
 enable f16;
 
@@ -787,7 +784,7 @@ var<immediate> g : f16;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_ImmediateF16) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_ImmediateF16) {
     EXPECT_SUCCESS(R"(
 enable f16;
 
@@ -795,7 +792,7 @@ alias t = ptr<immediate, f16>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_ImmediatePointer) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_ImmediatePointer) {
     EXPECT_ERROR(R"(
 var<immediate> g : ptr<private, f32>;
 )",
@@ -810,23 +807,23 @@ var<immediate> g : ptr<private, f32>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_ImmediateIntScalar) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_ImmediateIntScalar) {
     EXPECT_SUCCESS("var<immediate> g : i32;");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_ImmediateIntScalar) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_ImmediateIntScalar) {
     EXPECT_SUCCESS("alias t = ptr<immediate, i32>;");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_ImmediateVectorF32) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_ImmediateVectorF32) {
     EXPECT_SUCCESS("var<immediate> g : vec4<f32>;");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_ImmediateVectorF32) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_ImmediateVectorF32) {
     EXPECT_SUCCESS("var<immediate> g : vec4<f32>;");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, GlobalVariable_ImmediateArrayF32) {
+TEST_F(ValAddressSpaceValidationTest, GlobalVariable_ImmediateArrayF32) {
     EXPECT_ERROR(R"(
 struct S {
   a : f32
@@ -843,7 +840,7 @@ var<immediate> g : array<S, 3u>;
 )");
 }
 
-TEST_F(ResolverAddressSpaceValidationTest, PointerAlias_ImmediateArrayF32) {
+TEST_F(ValAddressSpaceValidationTest, PointerAlias_ImmediateArrayF32) {
     EXPECT_ERROR(R"(
 struct S {
   a : f32
@@ -861,4 +858,4 @@ alias t = ptr<immediate, array<S, 3u>>;
 }
 
 }  // namespace
-}  // namespace tint::resolver
+}  // namespace tint::wgsl::reader
