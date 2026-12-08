@@ -60,6 +60,7 @@ cc_library(
     "resource_table_helper.cc",
     "shader_io.cc",
     "split_workgroup_atomics.cc",
+    "validate_fxc_limits.cc",
   ],
   hdrs = [
     "array_offset_from_immediate.h",
@@ -79,6 +80,7 @@ cc_library(
     "resource_table_helper.h",
     "shader_io.h",
     "split_workgroup_atomics.h",
+    "validate_fxc_limits.h",
   ],
   deps = [
     "//src/tint/api/common",
@@ -129,6 +131,7 @@ cc_library(
     "replace_subgroup_matrix_init_test.cc",
     "shader_io_test.cc",
     "split_workgroup_atomics_test.cc",
+    "validate_fxc_limits_test.cc",
   ],
   deps = [
     "//src/tint/api/common",

@@ -80,6 +80,7 @@
 #include "src/tint/lang/hlsl/writer/raise/resource_table_helper.h"
 #include "src/tint/lang/hlsl/writer/raise/shader_io.h"
 #include "src/tint/lang/hlsl/writer/raise/split_workgroup_atomics.h"
+#include "src/tint/lang/hlsl/writer/raise/validate_fxc_limits.h"
 
 namespace tint::hlsl::writer {
 
@@ -409,6 +410,13 @@ Result<RaiseResult> Raise(core::ir::Module& module, const Options& options) {
 
     // Anything which runs after this needs to handle `Property::kAllowModuleScopedLets`
     TINT_CHECK_RESULT(raise::PromoteInitializers(module));
+
+    if (options.compiler == Options::Compiler::kFXC) {
+        /// Must run after all transforms that clone functions or introduce
+        /// variables/lets (e.g. `DirectVariableAccess`, `ValueToLet`,
+        /// `PromoteInitializers`).
+        TINT_CHECK_RESULT(raise::ValidateFxcLimits(module));
+    }
 
     return raise_result;
 }
