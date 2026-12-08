@@ -426,7 +426,7 @@ deps = {
   },
 
   'third_party/directx-shader-compiler/src': {
-    'url': '{chromium_git}/external/github.com/microsoft/DirectXShaderCompiler@4488d1caffcd10dc9400378a2552317b00122632',
+    'url': '{chromium_git}/external/github.com/microsoft/DirectXShaderCompiler@ae59884735d44369b69efe30eea8ad55f212f92f',
   },
 
   'third_party/directx-headers/src': {
