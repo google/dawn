@@ -20,8 +20,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.MediumTest
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.webgpu.WebGpuTestConstants.EMULATOR_TESTS_MIN_API_LEVEL
-import androidx.webgpu.helper.asString
-import androidx.webgpu.helper.createBitmap
 import androidx.webgpu.helper.createWebGpu
 import junit.framework.TestCase.assertEquals
 import java.util.concurrent.Executors
@@ -81,7 +79,9 @@ class ImageTest {
           val shaderModule = device.createShaderModule(
             GPUShaderModuleDescriptor(
               shaderSourceWGSL = GPUShaderSourceWGSL(
-                code = appContext.assets.open("triangle/shader.wgsl").asString()
+                code = appContext.assets.open("triangle/shader.wgsl").bufferedReader().use {
+                  it.readText()
+                }
               )
             )
           )
@@ -136,7 +136,7 @@ class ImageTest {
             })
           }
 
-          val bitmap = testTexture.createBitmap(device)
+          val bitmap = device.createBitmap(testTexture)
 
           // Write the generated bitmap to test storage for inspection in the event of test
           // failures.

@@ -295,7 +295,7 @@ jobject toByteBuffer(JNIEnv *env, const void* address, jlong size) {
 static const JNINativeMethod kGPUMethods[] = {
     {% for function in by_category['function'] if include_method(function) %}
         {% set _ret = kotlin_return(function) %}
-        {const_cast<char*>("{{ kotlin_name(function) }}"),
+        {const_cast<char*>("native{{ function.name.CamelCase() }}"),
          const_cast<char*>("({%- for arg in kotlin_record_members(function.arguments) -%}{{ jni_signature(arg) }}{%- endfor -%}){{ jni_signature(_ret) if _ret else 'V' }}"),
          reinterpret_cast<void*>(GPU_{{ kotlin_name(function) }})},
     {% endfor %}

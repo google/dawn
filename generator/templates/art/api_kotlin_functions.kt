@@ -23,7 +23,6 @@ package {{ kotlin_package }}
 import dalvik.annotation.optimization.FastNative
 
 public object GPU {
-
     {% set all_functions_info = kdocs.functions %}
     {% for function in by_category['function'] if include_method(function) %}
         {% set _kotlin_return = kotlin_return(function) %}
@@ -37,6 +36,7 @@ public object GPU {
             {{ generate_kdoc(main_doc, return_doc, arg_docs_map, function_args , line_wrap_prefix = "\n * ") }}
 
         {%- endif %}
+        @JvmStatic
         {% for arg in function_args %}
             {% if kotlin_default(arg) is not none %}
                 @JvmOverloads
@@ -47,12 +47,26 @@ public object GPU {
             //* Requires opt-in if the function, its return type, or any argument is experimental.
             {{ experimental }}
         {% endif %}
-        @FastNative
         {% if function.returns and function.returns.type.name.canonical_case() == 'status' %}
             @Throws({{"WebGpuException::class"}})
         {% endif %}
-        {{ kotlin_annotation(_kotlin_return) if _kotlin_return else '' }} public external fun {{ kotlin_name(function) }}(
+        {{ kotlin_annotation(_kotlin_return) if _kotlin_return else '' }} public fun {{ kotlin_name(function) }}(
             {%- for arg in function_args -%}
                 {{- kotlin_annotation(arg) }} {{ as_varName(arg.name) }}: {{ kotlin_definition(arg) }},{{' '}}
+            {%- endfor %}): {{ kotlin_declaration(_kotlin_return) if _kotlin_return else 'Unit' }} {
+            loadNativeLibrary()
+            return native{{ function.name.CamelCase() }}(
+                {%- for arg in function_args -%}
+                    {{- as_varName(arg.name) }}{{ ', ' if not loop.last }}
+                {%- endfor %})
+        }
+
+        {% if experimental %}
+            {{ experimental }}
+        {% endif %}
+        @FastNative
+        private external fun native{{ function.name.CamelCase() }}(
+            {%- for arg in function_args -%}
+                {{- as_varName(arg.name) }}: {{ kotlin_declaration(arg) }},{{' '}}
             {%- endfor %}): {{ kotlin_declaration(_kotlin_return) if _kotlin_return else 'Unit' }}
 {% endfor %}}

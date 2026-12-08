@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 The Android Open Source Project
+ * Copyright 2026 The Android Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,17 +13,18 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-@file:JvmName("StreamsUtils")
+package androidx.webgpu
 
-package androidx.webgpu.helper
+@Volatile private var isNativeLibraryLoaded: Boolean = false
 
-import java.io.InputStream
-import java.io.InputStreamReader
-import java.nio.charset.StandardCharsets
-import java.util.Scanner
-
-public fun InputStream.asString(): String =
-    Scanner(InputStreamReader(this, StandardCharsets.UTF_8)).useDelimiter("\\A").run {
-        if (hasNext()) next() else ""
+/**
+ * Loads the native WebGPU JNI library. Called automatically before invoking native methods in
+ * [GPU] and [GPUSyncFence.await].
+ */
+@JvmSynthetic
+internal fun loadNativeLibrary() {
+    if (!isNativeLibraryLoaded) {
+        System.loadLibrary("webgpu_c_bundled")
+        isNativeLibraryLoaded = true
     }
-
+}
