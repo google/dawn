@@ -582,7 +582,6 @@ mesa_nir_static_sources = [
   "src/src/compiler/nir/nir_split_64bit_vec3_and_vec4.c",
   "src/src/compiler/nir/nir_split_conversions.c",
   "src/src/compiler/nir/nir_split_per_member_structs.c",
-  "src/src/compiler/nir/nir_split_var_copies.c",
   "src/src/compiler/nir/nir_split_vars.c",
   "src/src/compiler/nir/nir_sweep.c",
   "src/src/compiler/nir/nir_to_lcssa.c",
