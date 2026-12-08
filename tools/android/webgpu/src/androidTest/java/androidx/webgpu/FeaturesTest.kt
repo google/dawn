@@ -19,7 +19,6 @@ import android.annotation.SuppressLint
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
 import androidx.webgpu.helper.createWebGpu
-import androidx.webgpu.helper.initLibrary
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
@@ -79,7 +78,6 @@ class FeaturesTest {
 
   @Test
   fun instanceFeaturesAndLimitsTest() {
-    initLibrary()
     val instanceFeatures = GPU.getInstanceFeatures().features
     assertTrue(instanceFeatures.isNotEmpty())
     assertTrue(InstanceFeatureName.TimedWaitAny in instanceFeatures)
@@ -120,7 +118,6 @@ class FeaturesTest {
   @SuppressLint("WrongConstant")
   @Test
   fun hasInstanceFeatureInvalidTest() {
-    initLibrary()
     assertFalse(GPU.hasInstanceFeature(0))
     assertFalse(GPU.hasInstanceFeature(-1))
     assertFalse(GPU.hasInstanceFeature(Int.MIN_VALUE))
@@ -130,7 +127,6 @@ class FeaturesTest {
   @SuppressLint("WrongConstant")
   @Test
   fun createInstanceInvalidFeatureArrayTest() {
-    initLibrary()
     val instance = GPU.createGPUInstance(
       GPUInstanceDescriptor(
         requiredFeatures = intArrayOf(-1, Int.MIN_VALUE),

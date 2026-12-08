@@ -27,7 +27,6 @@ import androidx.webgpu.helper.GPUAndroidHardwareBufferUtil
 import androidx.webgpu.helper.WebGpu
 import androidx.webgpu.helper.createWebGpu
 import androidx.webgpu.GPU.createGPUInstance
-import androidx.webgpu.helper.initLibrary
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import java.util.concurrent.Executor
@@ -77,7 +76,6 @@ class GPUHardwareBufferTest {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.O,
         )
         // 1. Check features BEFORE requesting the device
-        initLibrary()
         val instance = createGPUInstance(
             GPUInstanceDescriptor().apply {
                 dawnTogglesDescriptor = GPUDawnTogglesDescriptor(

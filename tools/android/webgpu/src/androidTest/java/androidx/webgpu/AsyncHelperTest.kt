@@ -42,7 +42,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.webgpu.GPU.createGPUInstance
 import androidx.webgpu.helper.WebGpu
 import androidx.webgpu.helper.createWebGpu
-import androidx.webgpu.helper.initLibrary
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
@@ -1535,7 +1534,6 @@ class AsyncHelperTest {
     }
 
   private fun assertSyncRequestAdapterPropagatesCallbackException(expectedMessage: String) {
-    initLibrary()
     createGPUInstance().use { instance ->
       val thrown = assertThrows(IllegalStateException::class.java) {
         instance.requestAdapter(
@@ -1995,7 +1993,6 @@ class AsyncHelperTest {
     uncapturedErrorCallback: UncapturedErrorCallback? = null,
     block: (Int, GPUDevice) -> Unit,
   ) {
-    initLibrary()
     createGPUInstance().use { instance ->
       val adapterRef = AtomicReference<GPUAdapter>()
       instance.requestAdapter(
@@ -2178,7 +2175,6 @@ class AsyncHelperTest {
 
   @Test
   fun requestDeviceDeliversDeviceLostCallbackWhenRequestDeviceErrorCallbackThrows() {
-    initLibrary()
     createGPUInstance().use { instance ->
       val adapterRef = AtomicReference<GPUAdapter>()
       instance.requestAdapter(

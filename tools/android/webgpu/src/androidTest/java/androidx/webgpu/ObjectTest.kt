@@ -17,7 +17,6 @@ package androidx.webgpu
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
-import androidx.webgpu.helper.initLibrary
 import androidx.webgpu.GPU.createGPUInstance
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,9 +24,6 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 @SmallTest
 class ObjectTest {
-  init {
-    initLibrary()
-  }
 
   @Test
   fun sameObjectCompare() {

@@ -169,8 +169,6 @@ private suspend fun createWebGpuInternal(
     requestAdapterOptions: GPURequestAdapterOptions,
     deviceDescriptor: GPUDeviceDescriptor,
 ): WebGpu = withContext(dispatcher) {
-    initLibrary()
-
     val instance = createGPUInstance(instanceDescriptor)
     val webgpuSurface =
         surface?.let {
@@ -248,9 +246,4 @@ private val defaultDeviceLostCallback get(): DeviceLostCallback {
     return DeviceLostCallback { device, reason, message ->
         throw DeviceLostException(device, reason, message)
     }
-}
-
-/** Initializes the native library. This method should be called before making and WebGPU calls. */
-public fun initLibrary() {
-    System.loadLibrary("webgpu_c_bundled")
 }
