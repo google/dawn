@@ -25,15 +25,14 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-#include "src/tint/lang/wgsl/reader/reader.h"
-#include "src/tint/lang/wgsl/resolver/resolver_helper_test.h"
+#include "src/tint/lang/wgsl/reader/validation/helper_test.h"
 
-namespace tint::resolver {
+namespace tint::wgsl::reader {
 namespace {
 
-using ResolverInterpolatedStringTest = ResolverTest;
+using ValInterpolatedStringTest = ValidationTest;
 
-TEST_F(ResolverInterpolatedStringTest, Empty) {
+TEST_F(ValInterpolatedStringTest, Empty) {
     EXPECT_SUCCESS(R"(
 fn f() {
   print(``);
@@ -41,7 +40,7 @@ fn f() {
 )");
 }
 
-TEST_F(ResolverInterpolatedStringTest, StringLiteral) {
+TEST_F(ValInterpolatedStringTest, StringLiteral) {
     EXPECT_SUCCESS(R"(
 fn f() {
   print(`hello world`);
@@ -49,7 +48,7 @@ fn f() {
 )");
 }
 
-TEST_F(ResolverInterpolatedStringTest, ConstantInterpolation) {
+TEST_F(ValInterpolatedStringTest, ConstantInterpolation) {
     EXPECT_SUCCESS(R"(
 fn f() {
   print(`val: ${42i}`);
@@ -57,7 +56,7 @@ fn f() {
 )");
 }
 
-TEST_F(ResolverInterpolatedStringTest, RuntimeInterpolation) {
+TEST_F(ValInterpolatedStringTest, RuntimeInterpolation) {
     EXPECT_SUCCESS(R"(
 fn f() {
   let x = 42i;
@@ -66,7 +65,7 @@ fn f() {
 )");
 }
 
-TEST_F(ResolverInterpolatedStringTest, OverrideInterpolation) {
+TEST_F(ValInterpolatedStringTest, OverrideInterpolation) {
     EXPECT_SUCCESS(R"(
 override x: i32;
 fn f() {
@@ -75,7 +74,7 @@ fn f() {
 )");
 }
 
-TEST_F(ResolverInterpolatedStringTest, ValidInterpolationTypes) {
+TEST_F(ValInterpolatedStringTest, ValidInterpolationTypes) {
     EXPECT_SUCCESS(R"(
 enable f16;
 fn f() {
@@ -91,7 +90,7 @@ fn f() {
 )");
 }
 
-TEST_F(ResolverInterpolatedStringTest, InvalidInterpolationType_Struct) {
+TEST_F(ValInterpolatedStringTest, InvalidInterpolationType_Struct) {
     EXPECT_ERROR(
         R"(
 struct S {
@@ -109,7 +108,7 @@ input.wgsl:7:15 error: S cannot be interpolated in a string
 )");
 }
 
-TEST_F(ResolverInterpolatedStringTest, InvalidInterpolationType_Array) {
+TEST_F(ValInterpolatedStringTest, InvalidInterpolationType_Array) {
     EXPECT_ERROR(
         R"(
 fn f() {
@@ -124,7 +123,7 @@ input.wgsl:4:15 error: array<i32, 4> cannot be interpolated in a string
 )");
 }
 
-TEST_F(ResolverInterpolatedStringTest, InvalidInterpolationType_Matrix) {
+TEST_F(ValInterpolatedStringTest, InvalidInterpolationType_Matrix) {
     EXPECT_ERROR(
         R"(
 fn f() {
@@ -139,7 +138,7 @@ input.wgsl:4:15 error: mat2x2<f32> cannot be interpolated in a string
 )");
 }
 
-TEST_F(ResolverInterpolatedStringTest, InvalidInterpolationType_Atomic) {
+TEST_F(ValInterpolatedStringTest, InvalidInterpolationType_Atomic) {
     EXPECT_ERROR(
         R"(
 var<workgroup> a: atomic<i32>;
@@ -154,7 +153,7 @@ input.wgsl:4:15 error: atomic<i32> cannot be interpolated in a string
 )");
 }
 
-TEST_F(ResolverInterpolatedStringTest, ChromiumPrint_FeatureDisallowed) {
+TEST_F(ValInterpolatedStringTest, ChromiumPrint_FeatureDisallowed) {
     ExpectError(
         R"(
 fn f() {
@@ -169,7 +168,7 @@ input.wgsl:3:9 error: the 'chromium_print' language feature is not allowed in th
         wgsl::AllowedFeatures{});
 }
 
-TEST_F(ResolverInterpolatedStringTest, ChromiumPrint_FeatureDisallowed_InterpolatedString) {
+TEST_F(ValInterpolatedStringTest, ChromiumPrint_FeatureDisallowed_InterpolatedString) {
     ExpectError(
         R"(
 fn f() {
@@ -184,7 +183,7 @@ input.wgsl:3:9 error: the 'chromium_print' language feature is not allowed in th
         wgsl::AllowedFeatures{});
 }
 
-TEST_F(ResolverInterpolatedStringTest, StringDisallowedInConst) {
+TEST_F(ValInterpolatedStringTest, StringDisallowedInConst) {
     EXPECT_ERROR(
         R"(
 fn f() {
@@ -198,7 +197,7 @@ input.wgsl:3:9 error: string cannot be used as the type of a 'const'
 )");
 }
 
-TEST_F(ResolverInterpolatedStringTest, StringDisallowedInGlobalConst) {
+TEST_F(ValInterpolatedStringTest, StringDisallowedInGlobalConst) {
     EXPECT_ERROR(
         R"(
 const s = `hello`;
@@ -210,7 +209,7 @@ const s = `hello`;
 )");
 }
 
-TEST_F(ResolverInterpolatedStringTest, StringDisallowedInLet) {
+TEST_F(ValInterpolatedStringTest, StringDisallowedInLet) {
     EXPECT_ERROR(
         R"(
 fn f() {
@@ -224,7 +223,7 @@ input.wgsl:3:7 error: string cannot be used as the type of a 'let'
 )");
 }
 
-TEST_F(ResolverInterpolatedStringTest, StringDisallowedInLocalVar) {
+TEST_F(ValInterpolatedStringTest, StringDisallowedInLocalVar) {
     EXPECT_ERROR(
         R"(
 fn f() {
@@ -238,7 +237,7 @@ input.wgsl:3:3 error: function-scope 'var' must have a constructible type
 )");
 }
 
-TEST_F(ResolverInterpolatedStringTest, StringDisallowedInGlobalVar) {
+TEST_F(ValInterpolatedStringTest, StringDisallowedInGlobalVar) {
     EXPECT_ERROR(
         R"(
 var<private> s = `hello`;
@@ -250,7 +249,7 @@ var<private> s = `hello`;
 )");
 }
 
-TEST_F(ResolverInterpolatedStringTest, StringDisallowedInOverride) {
+TEST_F(ValInterpolatedStringTest, StringDisallowedInOverride) {
     EXPECT_ERROR(
         R"(
 override s = `hello`;
@@ -262,7 +261,7 @@ override s = `hello`;
 )");
 }
 
-TEST_F(ResolverInterpolatedStringTest, StringDisallowedInParam) {
+TEST_F(ValInterpolatedStringTest, StringDisallowedInParam) {
     EXPECT_ERROR(
         R"(
 fn f(s: string) {}
@@ -274,7 +273,7 @@ fn f(s: string) {}
 )");
 }
 
-TEST_F(ResolverInterpolatedStringTest, StringDisallowedInReturnType) {
+TEST_F(ValInterpolatedStringTest, StringDisallowedInReturnType) {
     EXPECT_ERROR(
         R"(
 fn f() -> string {
@@ -288,7 +287,7 @@ fn f() -> string {
 )");
 }
 
-TEST_F(ResolverInterpolatedStringTest, StringDisallowedInPhonyAssignment) {
+TEST_F(ValInterpolatedStringTest, StringDisallowedInPhonyAssignment) {
     EXPECT_ERROR(
         R"(
 fn f() {
@@ -303,4 +302,4 @@ input.wgsl:3:7 error: cannot assign 'string' to '_'. '_' can only be assigned a 
 }
 
 }  // namespace
-}  // namespace tint::resolver
+}  // namespace tint::wgsl::reader
