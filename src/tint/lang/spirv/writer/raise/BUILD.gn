@@ -77,6 +77,8 @@ if (tint_build_spv_writer) {
       "resource_table_helper.h",
       "shader_io.cc",
       "shader_io.h",
+      "split_large_blocks.cc",
+      "split_large_blocks.h",
       "var_for_dynamic_index.cc",
       "var_for_dynamic_index.h",
     ]
@@ -128,6 +130,7 @@ if (tint_build_unittests) {
         "remove_unreachable_in_loop_continuing_test.cc",
         "replace_unsigned_compare_zero_test.cc",
         "shader_io_test.cc",
+        "split_large_blocks_test.cc",
         "var_for_dynamic_index_test.cc",
       ]
       deps = [

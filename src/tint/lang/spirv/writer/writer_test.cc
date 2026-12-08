@@ -892,5 +892,51 @@ TEST_F(SpirvWriterTest, GuardControlFlowConditions_MissingOffsetFails) {
               "guard_control_flow_conditions requires non_constant_zero_offset");
 }
 
+TEST_F(SpirvWriterTest, SplitLargeBlocks_EmitsValidSpirv) {
+    auto* out = b.Var("out", ty.ptr<storage, u32, read_write>());
+    out->SetBindingPoint(0, 0);
+    mod.root_block->Append(out);
+
+    auto* ep = b.ComputeFunction("main", 1_u, 1_u, 1_u);
+    b.Append(ep->Block(), [&] {
+        core::ir::Value* v = b.Load(out)->Result();
+        for (uint32_t i = 0; i < 600; ++i) {
+            v = b.Add(v, 1_u);
+        }
+        auto* loop = b.Loop();
+        b.Append(loop->Body(), [&] { b.Continue(loop); });
+        b.Append(loop->Continuing(), [&] {
+            core::ir::Value* cv = v;
+            for (uint32_t i = 0; i < 600; ++i) {
+                cv = b.Add(cv, 1_u);
+            }
+            b.Store(out, cv);
+            b.BreakIf(loop, true);
+        });
+        b.Return(ep);
+    });
+
+    Options options;
+    options.workarounds.split_large_blocks = true;
+    options.non_constant_zero_offset = 0u;
+    options.minimum_immediate_size = 4u;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure() << output_;
+    EXPECT_INST("OpINotEqual %bool");
+    EXPECT_INST("OpIEqual %bool");
+    EXPECT_INST("OpSelectionMerge");
+}
+
+TEST_F(SpirvWriterTest, SplitLargeBlocks_MissingOffsetFails) {
+    auto* ep = b.ComputeFunction("main", 1_u, 1_u, 1_u);
+    b.Append(ep->Block(), [&] { b.Return(ep); });
+
+    Options options;
+    options.workarounds.split_large_blocks = true;
+    auto result = Generate(options);
+    ASSERT_NE(result, Success);
+    EXPECT_EQ(result.Failure().reason, "split_large_blocks requires non_constant_zero_offset");
+}
+
 }  // namespace
 }  // namespace tint::spirv::writer

@@ -177,6 +177,7 @@ struct Options {
     bool use_float_controls_16bit = false;
     bool polyfill_nested_aggregate_construct = false;
     bool disguise_transpose_matrix_multiply = false;
+    bool split_large_blocks = false;
     tint::spirv::writer::SpvVersion spirv_version = tint::spirv::writer::SpvVersion::kSpv13;
 
     std::unordered_set<tint::BindingPoint> ycbcr_bindings;
@@ -542,6 +543,11 @@ subgroup uniformity violations that may be produced)",
         Default{false});
     TINT_DEFER(opts->disguise_transpose_matrix_multiply =
                    *disguise_transpose_matrix_multiply.value);
+
+    auto& split_large_blocks = options.Add<BoolOption>(
+        "split-large-blocks",
+        "Split large basic blocks with compiler-opaque branches (SPIR-V only)", Default{false});
+    TINT_DEFER(opts->split_large_blocks = *split_large_blocks.value);
 
     tint::Vector<EnumName<tint::spirv::writer::SpvVersion>, 2> version_enum_names{
         EnumName(tint::spirv::writer::SpvVersion::kSpv13, "1.3"),
@@ -1174,6 +1180,7 @@ std::string Disassemble(const std::vector<uint32_t>& data) {
     gen_options.workarounds.polyfill_pow = options.polyfill_pow;
     gen_options.workarounds.disguise_transpose_matrix_multiply =
         options.disguise_transpose_matrix_multiply;
+    gen_options.workarounds.split_large_blocks = options.split_large_blocks;
 
     auto entry_point = inspector.GetEntryPoint(options.ep_name);
 
@@ -1208,6 +1215,11 @@ std::string Disassemble(const std::vector<uint32_t>& data) {
         // any).
         gen_options.depth_range_offsets = {offset + 0, offset + 4};
         offset += 8;
+    }
+
+    if (options.split_large_blocks) {
+        gen_options.non_constant_zero_offset = offset;
+        offset += 4;
     }
 
     gen_options.bindings =

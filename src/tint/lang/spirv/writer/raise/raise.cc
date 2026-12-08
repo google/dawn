@@ -71,6 +71,7 @@
 #include "src/tint/lang/spirv/writer/raise/replace_unsigned_compare_zero.h"
 #include "src/tint/lang/spirv/writer/raise/resource_table_helper.h"
 #include "src/tint/lang/spirv/writer/raise/shader_io.h"
+#include "src/tint/lang/spirv/writer/raise/split_large_blocks.h"
 #include "src/tint/lang/spirv/writer/raise/var_for_dynamic_index.h"
 
 namespace tint::spirv::writer {
@@ -120,9 +121,12 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
             core::InternalImmediate::kFragDepthMax, options.depth_range_offsets.value().max,
             module.symbols.New("tint_frag_depth_max"), module.Types().f32()));
     }
-    if (options.workarounds.guard_control_flow_conditions) {
+    if (options.workarounds.guard_control_flow_conditions ||
+        options.workarounds.split_large_blocks) {
         if (!options.non_constant_zero_offset.has_value()) {
-            return Failure("guard_control_flow_conditions requires non_constant_zero_offset");
+            return Failure(options.workarounds.guard_control_flow_conditions
+                               ? "guard_control_flow_conditions requires non_constant_zero_offset"
+                               : "split_large_blocks requires non_constant_zero_offset");
         }
         TINT_CHECK_RESULT(immediate_data_config.AddInternalImmediateData(
             core::InternalImmediate::kNonConstantZero, options.non_constant_zero_offset.value(),
@@ -294,6 +298,12 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
                     .guard_sample_rate_fragment_shaders =
                         options.workarounds.guard_sample_rate_fragment_shaders,
                 }));
+
+    // SplitLargeBlocks runs after polyfills and ShaderIO (so instruction counts reflect expanded
+    // blocks) and before DecomposeAccess decomposes immediate data accesses.
+    if (options.workarounds.split_large_blocks) {
+        TINT_CHECK_RESULT(raise::SplitLargeBlocks(module, {immediate_data_layout}));
+    }
 
     // Immediate data is decomposed after ShaderIO because ShaderIO can introduce new accesses
     // into the immediate block (frag-depth clamping). Decomposing to a u32 array lets f16

@@ -4679,6 +4679,51 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
                                expected.size());
 }
 
+// Regression test for crbug.com/593056791: large straight-line basic block with repeated stores.
+TEST_P(ShaderTests, LargeStraightLineRepeatedStores) {
+    std::ostringstream wgsl;
+    wgsl << R"(
+@group(0) @binding(0) var<storage, read_write> out : array<f32, 1024>;
+@group(0) @binding(1) var<storage, read> fb : array<vec4f, 1024>;
+
+@compute @workgroup_size(1)
+fn main(@builtin(global_invocation_id) g : vec3u) {
+    let k = g.x & 255u;
+    var lx = 0.0;
+)";
+    for (uint32_t i = 0; i < 700; ++i) {
+        wgsl << "    { let a = fb[k + " << i << "u]; "
+             << "let t0 = a * a + vec4f(4.0, 4.0, 9.0, 1.0); "
+             << "let t1 = sqrt(abs(t0)) * 0.5; "
+             << "let s = t1.x + t1.y * t1.z - t1.w; "
+             << "out[k + " << i << "u] = s; lx = s; }\n";
+    }
+    wgsl << "    out[700u] = lx;\n}\n";
+
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(wgsl.str(), "main");
+
+    std::vector<float> zeroInput(size_t{1024} * 4, 0.0f);
+    wgpu::Buffer inputBuffer = utils::CreateBufferFromData(
+        device, zeroInput.data(), zeroInput.size() * sizeof(float), wgpu::BufferUsage::Storage);
+    wgpu::Buffer outputBuffer = CreateBuffer(1024);
+
+    wgpu::BindGroup bindGroup = utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0),
+                                                     {{0, outputBuffer}, {1, inputBuffer}});
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+    pass.SetPipeline(pipeline);
+    pass.SetBindGroup(0, bindGroup);
+    pass.DispatchWorkgroups(1);
+    pass.End();
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    const float expected = 2.0f;
+    EXPECT_BUFFER_FLOAT_RANGE_TOLERANCE_EQ(&expected, outputBuffer, uint64_t{700} * sizeof(float),
+                                           1, 1e-4f);
+}
+
 DAWN_INSTANTIATE_TEST(ShaderTests,
                       D3D11Backend(),
                       D3D12Backend(),

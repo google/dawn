@@ -99,6 +99,7 @@ struct FuzzedOptions {
     bool fork_explicit_layout_matrix_structs;
     bool guard_control_flow_conditions;
     bool disguise_transpose_matrix_multiply;
+    bool split_large_blocks;
 
     /// Reflect the fields of this class so that it can be used by tint::ForeachField()
     TINT_REFLECT(FuzzedOptions,
@@ -143,7 +144,8 @@ struct FuzzedOptions {
                  polyfill_pow,
                  fork_explicit_layout_matrix_structs,
                  guard_control_flow_conditions,
-                 disguise_transpose_matrix_multiply);
+                 disguise_transpose_matrix_multiply,
+                 split_large_blocks);
     TINT_REFLECT_HASH_CODE(FuzzedOptions);
 };
 
@@ -427,10 +429,11 @@ Result<SuccessType> IRFuzzer(core::ir::Module& module,
         fuzzed_options.guard_control_flow_conditions;
     options.workarounds.disguise_transpose_matrix_multiply =
         fuzzed_options.disguise_transpose_matrix_multiply;
+    options.workarounds.split_large_blocks = fuzzed_options.split_large_blocks;
     options.multisampled_framebuffer_fetch = fuzzed_options.multisampled_framebuffer_fetch;
 
     // Find the next available immediate offset for the non-constant zero value if needed.
-    if (fuzzed_options.guard_control_flow_conditions) {
+    if (fuzzed_options.guard_control_flow_conditions || fuzzed_options.split_large_blocks) {
         uint64_t offset = 0;
         for (auto* inst : *module.root_block) {
             if (auto* var = inst->As<core::ir::Var>()) {

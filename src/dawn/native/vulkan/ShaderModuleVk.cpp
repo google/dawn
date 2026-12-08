@@ -388,8 +388,12 @@ ResultOrUnknownError<ShaderModule::ModuleAndSpirv> ShaderModule::GetHandleAndSpi
         req.tintOptions.depth_range_offsets = {offsetStartBytes,
                                                offsetStartBytes + kImmediateElementByteSize};
     }
-    if (GetDevice()->IsToggleEnabled(Toggle::VulkanGuardControlFlowConditions)) {
-        req.tintOptions.workarounds.guard_control_flow_conditions = true;
+    const bool guardControlFlowConditions =
+        GetDevice()->IsToggleEnabled(Toggle::VulkanGuardControlFlowConditions);
+    const bool splitLargeBlocks = GetDevice()->IsToggleEnabled(Toggle::VulkanSplitLargeBlocks);
+    req.tintOptions.workarounds.guard_control_flow_conditions = guardControlFlowConditions;
+    req.tintOptions.workarounds.split_large_blocks = splitLargeBlocks;
+    if (guardControlFlowConditions || splitLargeBlocks) {
         if (req.stage == SingleShaderStage::Compute) {
             req.tintOptions.non_constant_zero_offset = GetImmediateByteOffsetInPipeline(
                 &ComputeImmediates::nonConstantZero, in.immediateMask);

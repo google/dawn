@@ -175,6 +175,11 @@ struct Options {
         /// Works around a shader compiler bug in Mesa Vulkan drivers.
         bool disguise_transpose_matrix_multiply = false;
 
+        /// Set to `true` to split large basic blocks with a never-taken branch driven by a
+        /// non-constant zero immediate. Works around a shader compiler bug in Qualcomm's
+        /// proprietary Adreno driver.
+        bool split_large_blocks = false;
+
         TINT_REFLECT(Workarounds,
                      polyfill_case_switch,
                      scalarize_max_min_clamp,
@@ -197,7 +202,8 @@ struct Options {
                      polyfill_pow,
                      fork_explicit_layout_matrix_structs,
                      guard_control_flow_conditions,
-                     disguise_transpose_matrix_multiply);
+                     disguise_transpose_matrix_multiply,
+                     split_large_blocks);
     };
 
     /// Any options which are controlled by the presence/absence of a vulkan extension.
