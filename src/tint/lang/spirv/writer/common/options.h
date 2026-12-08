@@ -121,18 +121,6 @@ struct Options {
         /// Set to `true` to always pass matrices to user functions by pointer instead of by value.
         bool pass_matrix_by_pointer = false;
 
-        /// Set to `true` to generate polyfill for f32 and f16 negation.
-        bool polyfill_float_negation = false;
-
-        /// Set to `true` to generate polyfill for f32 and f16 abs.
-        bool polyfill_float_abs = false;
-
-        /// Set to `true` to generate polyfill for length(scalar f32 and f16).
-        bool polyfill_length_scalar_float = false;
-
-        /// Set to `true` to generate polyfill for distance(scalar f32 and f16).
-        bool polyfill_distance_scalar_float = false;
-
         /// Set to `true` to generate polyfill for f16 saturate.
         bool polyfill_saturate_as_min_max_f16 = false;
 
@@ -196,10 +184,6 @@ struct Options {
                      texture_sample_compare_2d_polyfill,
                      polyfill_subgroup_broadcast_f16,
                      pass_matrix_by_pointer,
-                     polyfill_float_negation,
-                     polyfill_float_abs,
-                     polyfill_length_scalar_float,
-                     polyfill_distance_scalar_float,
                      polyfill_saturate_as_min_max_f16,
                      cooperative_matrix_stride_is_matrix_elements,
                      collapse_subgroup_min_max,

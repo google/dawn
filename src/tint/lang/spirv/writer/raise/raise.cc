@@ -71,7 +71,6 @@
 #include "src/tint/lang/spirv/writer/raise/replace_unsigned_compare_zero.h"
 #include "src/tint/lang/spirv/writer/raise/resource_table_helper.h"
 #include "src/tint/lang/spirv/writer/raise/shader_io.h"
-#include "src/tint/lang/spirv/writer/raise/unary_polyfill.h"
 #include "src/tint/lang/spirv/writer/raise/var_for_dynamic_index.h"
 
 namespace tint::spirv::writer {
@@ -160,8 +159,6 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
     core_polyfills.pack_4xu8_clamp = true;
     core_polyfills.pack_unpack_4x8_norm = options.workarounds.polyfill_pack_unpack_4x8_norm;
     core_polyfills.abs_signed_int = true;
-    core_polyfills.length_scalar_float = options.workarounds.polyfill_length_scalar_float;
-    core_polyfills.distance_scalar_float = options.workarounds.polyfill_distance_scalar_float;
     core_polyfills.subgroup_broadcast_f16 = options.workarounds.polyfill_subgroup_broadcast_f16;
     core_polyfills.saturate_as_min_max = options.workarounds.polyfill_saturate_as_min_max_f16;
     core_polyfills.pow = options.workarounds.polyfill_pow;
@@ -273,14 +270,6 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
     if (options.workarounds.replace_unsigned_compare_zero) {
         TINT_CHECK_RESULT(raise::ReplaceUnsignedCompareZero(module));
     }
-
-    // AMD Mesa front end optimizer bug for unary f32 and f16 negation and abs.
-    // Fixed in 25.3 - See crbug.com/448294721 and crbug.com/500099471
-    raise::UnaryPolyfillConfig unary_polyfill_cfg = {
-        .polyfill_float_negation = options.workarounds.polyfill_float_negation,
-        .polyfill_float_abs = options.workarounds.polyfill_float_abs};
-
-    TINT_CHECK_RESULT(raise::UnaryPolyfill(module, unary_polyfill_cfg));
 
     if (options.workarounds.disguise_transpose_matrix_multiply) {
         TINT_CHECK_RESULT(raise::DisguiseTransposeMatrixMultiply(module));

@@ -59,7 +59,6 @@ cc_library(
     "replace_unsigned_compare_zero.cc",
     "resource_table_helper.cc",
     "shader_io.cc",
-    "unary_polyfill.cc",
     "var_for_dynamic_index.cc",
   ],
   hdrs = [
@@ -79,7 +78,6 @@ cc_library(
     "replace_unsigned_compare_zero.h",
     "resource_table_helper.h",
     "shader_io.h",
-    "unary_polyfill.h",
     "var_for_dynamic_index.h",
   ],
   deps = [
@@ -131,7 +129,6 @@ cc_library(
     "remove_unreachable_in_loop_continuing_test.cc",
     "replace_unsigned_compare_zero_test.cc",
     "shader_io_test.cc",
-    "unary_polyfill_test.cc",
     "var_for_dynamic_index_test.cc",
   ],
   deps = [

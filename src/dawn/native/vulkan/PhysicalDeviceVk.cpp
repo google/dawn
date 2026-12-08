@@ -1158,18 +1158,6 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         deviceToggles->Default(Toggle::VulkanForkExplicitLayoutMatrixStructs, true);
     }
 
-    // AMD Mesa front end optimizer bug for unary negation and abs.
-    // Fixed in 25.3 - See crbug.com/448294721 and crbug.com/500099471
-    // See crbug.com/93692702 for variations of this bug.
-    if (IsAmdMesa()) {
-        const gpu_info::DriverVersion kGoodMesaDriver = {25, 3, 0, 0};
-        const bool badDriver = GetDriverVersion() < kGoodMesaDriver;
-        if (badDriver) {
-            deviceToggles->Default(Toggle::VulkanPolyfillFloatAbs, true);
-            deviceToggles->Default(Toggle::VulkanPolyfillFloatNegation, true);
-        }
-    }
-
     if (MayBeArmProprietary()) {
         // dawn:1550: Resolving multiple color targets in a single pass fails on ARM GPUs. To
         // work around the issue, passes that resolve to multiple color targets will instead be
