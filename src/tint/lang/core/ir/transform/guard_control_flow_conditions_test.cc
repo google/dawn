@@ -25,7 +25,7 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-#include "src/tint/lang/spirv/writer/raise/guard_control_flow_conditions.h"
+#include "src/tint/lang/core/ir/transform/guard_control_flow_conditions.h"
 
 #include "gtest/gtest.h"
 #include "src/tint/lang/core/fluent_types.h"
@@ -35,10 +35,10 @@
 using namespace tint::core::fluent_types;     // NOLINT
 using namespace tint::core::number_suffixes;  // NOLINT
 
-namespace tint::spirv::writer::raise {
+namespace tint::core::ir::transform {
 namespace {
 
-class SpirvWriter_GuardControlFlowConditionsTest : public core::ir::transform::TransformTest {
+class IR_GuardControlFlowConditionsTest : public TransformTest {
   protected:
     void RunTransform() {
         constexpr uint32_t kNonConstantZeroOffset = 8;
@@ -63,7 +63,7 @@ class SpirvWriter_GuardControlFlowConditionsTest : public core::ir::transform::T
     }
 };
 
-TEST_F(SpirvWriter_GuardControlFlowConditionsTest, NoControlFlow) {
+TEST_F(IR_GuardControlFlowConditionsTest, NoControlFlow) {
     auto* func = b.Function("foo", ty.void_());
     b.Append(func->Block(), [&] { b.Return(func); });
 
@@ -99,7 +99,7 @@ $B1: {  # root
     EXPECT_EQ(expect, str());
 }
 
-TEST_F(SpirvWriter_GuardControlFlowConditionsTest, ConstantConditionNotGuarded) {
+TEST_F(IR_GuardControlFlowConditionsTest, ConstantConditionNotGuarded) {
     auto* func = b.Function("foo", ty.void_());
     b.Append(func->Block(), [&] {
         auto* i = b.If(true);
@@ -162,7 +162,7 @@ $B1: {  # root
     EXPECT_EQ(expect, str());
 }
 
-TEST_F(SpirvWriter_GuardControlFlowConditionsTest, DynamicIf_FirstInstruction) {
+TEST_F(IR_GuardControlFlowConditionsTest, DynamicIf_FirstInstruction) {
     auto* cond = b.FunctionParam<bool>("cond");
     auto* func = b.Function("foo", ty.u32());
     func->SetParams({cond});
@@ -218,7 +218,7 @@ $B1: {  # root
     EXPECT_EQ(expect, str());
 }
 
-TEST_F(SpirvWriter_GuardControlFlowConditionsTest, MultipleIfsShareEntryLoad) {
+TEST_F(IR_GuardControlFlowConditionsTest, MultipleIfsShareEntryLoad) {
     auto* c1 = b.FunctionParam<bool>("c1");
     auto* c2 = b.FunctionParam<bool>("c2");
     auto* func = b.Function("foo", ty.u32());
@@ -291,7 +291,7 @@ $B1: {  # root
     EXPECT_EQ(expect, str());
 }
 
-TEST_F(SpirvWriter_GuardControlFlowConditionsTest, DynamicBreakIf) {
+TEST_F(IR_GuardControlFlowConditionsTest, DynamicBreakIf) {
     auto* cond = b.FunctionParam<bool>("cond");
     auto* func = b.Function("foo", ty.void_());
     func->SetParams({cond});
@@ -356,7 +356,7 @@ $B1: {  # root
     EXPECT_EQ(expect, str());
 }
 
-TEST_F(SpirvWriter_GuardControlFlowConditionsTest, DynamicSwitchU32AndI32) {
+TEST_F(IR_GuardControlFlowConditionsTest, DynamicSwitchU32AndI32) {
     auto* u_sel = b.FunctionParam<u32>("u_sel");
     auto* i_sel = b.FunctionParam<i32>("i_sel");
     auto* func = b.Function("foo", ty.void_());
@@ -431,4 +431,4 @@ $B1: {  # root
 }
 
 }  // namespace
-}  // namespace tint::spirv::writer::raise
+}  // namespace tint::core::ir::transform

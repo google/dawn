@@ -1110,10 +1110,10 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
       "host-shareable address spaces to work around a matrix layout bug in Imagination/PowerVR "
       "drivers.",
       "https://crbug.com/591192563", ToggleStage::Device}},
-    {Toggle::VulkanGuardControlFlowConditions,
-     {"vulkan_guard_control_flow_conditions",
+    {Toggle::GuardControlFlowConditions,
+     {"guard_control_flow_conditions",
       "Guard dynamic control-flow conditions (If, BreakIf, Switch) with a non-constant zero "
-      "immediate to work around a Mali CodeGenPrepare bug.",
+      "immediate to work around shader compiler bugs.",
       "https://crbug.com/589368929", ToggleStage::Device}},
     {Toggle::VulkanSplitLargeBlocks,
      {"vulkan_split_large_blocks",

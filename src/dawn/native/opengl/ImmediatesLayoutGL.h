@@ -49,6 +49,8 @@ struct RenderImmediates {
 
     // Vertex and fragment stages can each use a distinct set of storage buffers.
     std::array<uint32_t, size_t{kMaxStorageBuffersPerShaderStage} * 2> storageBufferSizes;
+
+    NonConstantZero nonConstantZero;
 };
 
 // Define compute pipeline immediates layout. Append members to expand the layout.
@@ -56,6 +58,8 @@ struct ComputeImmediates {
     UserImmediates userImmediates;
 
     std::array<uint32_t, kMaxStorageBuffersPerShaderStage> storageBufferSizes;
+
+    NonConstantZero nonConstantZero;
 };
 DAWN_DISABLE_STRUCT_PADDING_WARNINGS
 

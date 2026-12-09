@@ -440,6 +440,9 @@ ResultOrUnknownError<std::string> ShaderModule::CompileShader(
     req.tintOptions.workarounds.limit_storage_buffer_key_length =
         GetDevice()->IsToggleEnabled(Toggle::GLLimitStorageBufferKeyLength);
     req.tintOptions.workarounds.polyfill_pow = GetDevice()->IsToggleEnabled(Toggle::PolyfillPow);
+    bool guardControlFlowConditions =
+        GetDevice()->IsToggleEnabled(Toggle::GuardControlFlowConditions);
+    req.tintOptions.workarounds.guard_control_flow_conditions = guardControlFlowConditions;
 
     // If the size or alignment of the vertex and fragment stage immediate variables differ (e.g.,
     // the vertex shader immediates contain a vec4 and the fragment shader do not), the generated
@@ -468,6 +471,15 @@ ResultOrUnknownError<std::string> ShaderModule::CompileShader(
             &RenderImmediates::clampFragDepth, pipelineImmediateMask);
         req.tintOptions.depth_range_offsets = {offsetStartBytes,
                                                offsetStartBytes + kImmediateElementByteSize};
+    }
+
+    if (guardControlFlowConditions) {
+        req.tintOptions.non_constant_zero_offset =
+            stage == SingleShaderStage::Compute
+                ? GetImmediateByteOffsetInPipeline(&ComputeImmediates::nonConstantZero,
+                                                   pipelineImmediateMask)
+                : GetImmediateByteOffsetInPipeline(&RenderImmediates::nonConstantZero,
+                                                   pipelineImmediateMask);
     }
 
     if (stage == SingleShaderStage::Vertex) {

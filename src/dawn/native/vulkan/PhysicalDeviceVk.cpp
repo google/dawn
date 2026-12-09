@@ -1162,6 +1162,12 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         // structs decorated with explicit matrix layout.
         // TODO(https://crbug.com/591192563): Limit this to old drivers once there's a driver fix.
         deviceToggles->Default(Toggle::VulkanForkExplicitLayoutMatrixStructs, true);
+
+        // crbug.com/594316115: Guard dynamic control-flow conditions with a non-constant zero
+        // immediate to work around an out-of-bounds read/write in PowerVR USC when removing an
+        // unreachable switch default after merging duplicate successors.
+        // TODO(https://crbug.com/594316115): Limit this to old drivers once there's a driver fix.
+        deviceToggles->Default(Toggle::GuardControlFlowConditions, true);
     }
 
     if (MayBeArmProprietary()) {
@@ -1198,7 +1204,7 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         // immediate to work around a use-after-free in Mali's CodeGenPrepare when all incoming
         // values of a PHI fold to zero.
         // TODO(https://crbug.com/589368929): Limit this to old drivers once there's a driver fix.
-        deviceToggles->Default(Toggle::VulkanGuardControlFlowConditions, true);
+        deviceToggles->Default(Toggle::GuardControlFlowConditions, true);
     }
 
     if (IsAndroidSamsung() || IsAndroidQualcomm() || IsAndroidHuawei()) {

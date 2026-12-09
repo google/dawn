@@ -34,6 +34,7 @@
 
 #include "src/dawn/native/TintUtils.h"
 #include "src/dawn/native/opengl/DeviceGL.h"
+#include "src/dawn/native/opengl/ImmediatesLayoutGL.h"
 #include "src/dawn/native/opengl/UtilsGL.h"
 #include "tint/tint.h"
 
@@ -60,6 +61,11 @@ void ComputePipeline::DestroyImpl(DestroyReason reason) {
 }
 
 ResultOrUnknownError<Extent3D> ComputePipeline::InitializeImpl() {
+    if (GetDevice()->IsToggleEnabled(Toggle::GuardControlFlowConditions)) {
+        mImmediateMask |= GetImmediateBlockBits(offsetof(ComputeImmediates, nonConstantZero),
+                                                sizeof(NonConstantZero));
+    }
+
     auto layout = ToBackend(GetLayout());
     Extent3D workgroupSize;
     std::set<CombinedSampler> combinedSamplers;

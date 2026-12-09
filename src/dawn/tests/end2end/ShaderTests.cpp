@@ -4724,6 +4724,53 @@ fn main(@builtin(global_invocation_id) g : vec3u) {
                                            1, 1e-4f);
 }
 
+// Regression test for crbug.com/594316115 where a switch with an unreachable default and duplicate
+// case bodies triggers an out-of-bounds read/write in the PowerVR USC compiler during
+// PreExecPredSwitchConversionBP.
+TEST_P(ShaderTests, SwitchUnreachableDefaultDuplicateCases) {
+    std::string shader = R"(
+@group(0) @binding(0) var<storage, read_write> sb : array<u32, 16>;
+
+@compute @workgroup_size(1)
+fn main() {
+    var acc = 0u;
+    switch (sb[0] & 1u) { case 0u: { acc += sb[8]; } case 1u: { acc += 2u; } default: { acc += 1u; } }
+    switch (sb[1] & 1u) { case 0u: { acc += sb[9]; } case 1u: { acc += 2u; } default: { acc += 1u; } }
+    switch (sb[2] & 1u) { case 0u: { acc += sb[10]; } case 1u: { acc += 2u; } default: { acc += 1u; } }
+    switch (sb[3] & 1u) { case 0u: { acc += sb[11]; } case 1u: { acc += 2u; } default: { acc += 1u; } }
+    switch (sb[4] & 1u) { case 0u: { acc += sb[12]; } case 1u: { acc += 2u; } default: { acc += 1u; } }
+    switch (sb[5] & 1u) { case 0u: { acc += sb[13]; } case 1u: { acc += 2u; } default: { acc += 1u; } }
+    var q = 0u;
+    switch (sb[0] & 3u) {
+        case 0u: { q = 4u; }
+        case 1u, 2u: { q = sb[15]; }
+        case 3u: { q = 2u; }
+        default: { q = 1u; }
+    }
+    sb[0] = acc + q;
+}
+)";
+
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(shader, "main");
+
+    std::vector<uint32_t> initialData = {3, 1, 0, 1, 0, 1, 0, 0, 10, 20, 30, 40, 50, 60, 0, 70};
+    wgpu::Buffer buffer = CreateBuffer(initialData);
+
+    wgpu::BindGroup bindGroup =
+        utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0), {{0, buffer}});
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+    pass.SetPipeline(pipeline);
+    pass.SetBindGroup(0, bindGroup);
+    pass.DispatchWorkgroups(1);
+    pass.End();
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    EXPECT_BUFFER_U32_EQ(90u, buffer, 0);
+}
+
 DAWN_INSTANTIATE_TEST(ShaderTests,
                       D3D11Backend(),
                       D3D12Backend(),

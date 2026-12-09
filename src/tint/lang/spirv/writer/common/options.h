@@ -159,7 +159,8 @@ struct Options {
         /// Works around a shader compiler bug in Qualcomm's proprietary Adreno driver.
         bool polyfill_nested_aggregate_construct = false;
         /// Set to `true` to guard dynamic control-flow conditions (`If`, `BreakIf`, `Switch`)
-        /// with a non-constant zero immediate. Works around a Mali CodeGenPrepare bug.
+        /// with a non-constant zero immediate. Works around shader compiler bugs in Mali and
+        /// PowerVR drivers.
         bool guard_control_flow_conditions = false;
 
         /// Set to `true` to polyfill `pow(x, y)` with `exp2(y * log2(x))`.

@@ -25,8 +25,8 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-#ifndef SRC_TINT_LANG_SPIRV_WRITER_RAISE_GUARD_CONTROL_FLOW_CONDITIONS_H_
-#define SRC_TINT_LANG_SPIRV_WRITER_RAISE_GUARD_CONTROL_FLOW_CONDITIONS_H_
+#ifndef SRC_TINT_LANG_CORE_IR_TRANSFORM_GUARD_CONTROL_FLOW_CONDITIONS_H_
+#define SRC_TINT_LANG_CORE_IR_TRANSFORM_GUARD_CONTROL_FLOW_CONDITIONS_H_
 
 #include "src/tint/lang/core/ir/transform/prepare_immediate_data.h"
 #include "src/tint/utils/result.h"
@@ -36,22 +36,22 @@ namespace tint::core::ir {
 class Module;
 }  // namespace tint::core::ir
 
-namespace tint::spirv::writer::raise {
+namespace tint::core::ir::transform {
 
 struct GuardControlFlowConditionsConfig {
     /// Immediate data layout providing `kNonConstantZero`.
-    const core::ir::transform::ImmediateDataLayout& immediate_data_layout;
+    const ImmediateDataLayout& immediate_data_layout;
 };
 
 /// GuardControlFlowConditions is a transform that guards dynamic `If`, `BreakIf`, and `Switch`
 /// conditions with a non-constant zero immediate (`cond != (zero != 0u)` for booleans and
-/// `sel ^ zero` for integer switch selectors) to work around a Mali shader compiler bug.
+/// `sel ^ zero` for integer switch selectors) to work around shader compiler bugs.
 /// @param ir the module to transform
 /// @param config the transform config
 /// @returns success or failure
-Result<SuccessType> GuardControlFlowConditions(core::ir::Module& ir,
+Result<SuccessType> GuardControlFlowConditions(Module& ir,
                                                const GuardControlFlowConditionsConfig& config);
 
-}  // namespace tint::spirv::writer::raise
+}  // namespace tint::core::ir::transform
 
-#endif  // SRC_TINT_LANG_SPIRV_WRITER_RAISE_GUARD_CONTROL_FLOW_CONDITIONS_H_
+#endif  // SRC_TINT_LANG_CORE_IR_TRANSFORM_GUARD_CONTROL_FLOW_CONDITIONS_H_

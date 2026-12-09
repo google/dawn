@@ -25,7 +25,7 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-#include "src/tint/lang/spirv/writer/raise/guard_control_flow_conditions.h"
+#include "src/tint/lang/core/ir/transform/guard_control_flow_conditions.h"
 
 #include "src/tint/lang/core/ir/break_if.h"
 #include "src/tint/lang/core/ir/builder.h"
@@ -43,7 +43,7 @@
 
 using namespace tint::core::number_suffixes;  // NOLINT
 
-namespace tint::spirv::writer::raise {
+namespace tint::core::ir::transform {
 namespace {
 
 /// PIMPL state for the transform.
@@ -137,9 +137,9 @@ struct State {
 
 }  // namespace
 
-Result<SuccessType> GuardControlFlowConditions(core::ir::Module& ir,
+Result<SuccessType> GuardControlFlowConditions(Module& ir,
                                                const GuardControlFlowConditionsConfig& config) {
-    AssertValid(ir, "before spirv.GuardControlFlowConditions");
+    AssertValid(ir, "before core.GuardControlFlowConditions");
 
     if (!config.immediate_data_layout.HasImmediate(core::InternalImmediate::kNonConstantZero)) {
         return Failure("GuardControlFlowConditions requires kNonConstantZero immediate data");
@@ -150,4 +150,4 @@ Result<SuccessType> GuardControlFlowConditions(core::ir::Module& ir,
     return Success;
 }
 
-}  // namespace tint::spirv::writer::raise
+}  // namespace tint::core::ir::transform

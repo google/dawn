@@ -40,6 +40,7 @@
 #include "src/tint/lang/core/ir/transform/decompose_access.h"
 #include "src/tint/lang/core/ir/transform/demote_to_helper.h"
 #include "src/tint/lang/core/ir/transform/direct_variable_access.h"
+#include "src/tint/lang/core/ir/transform/guard_control_flow_conditions.h"
 #include "src/tint/lang/core/ir/transform/multiplanar_external_texture.h"
 #include "src/tint/lang/core/ir/transform/polyfill_bool_vector_dynamic_loads.h"
 #include "src/tint/lang/core/ir/transform/polyfill_bool_vector_dynamic_stores.h"
@@ -61,7 +62,6 @@
 #include "src/tint/lang/spirv/writer/raise/disguise_transpose_matrix_multiply.h"
 #include "src/tint/lang/spirv/writer/raise/expand_implicit_splats.h"
 #include "src/tint/lang/spirv/writer/raise/fork_explicit_layout_types.h"
-#include "src/tint/lang/spirv/writer/raise/guard_control_flow_conditions.h"
 #include "src/tint/lang/spirv/writer/raise/handle_matrix_arithmetic.h"
 #include "src/tint/lang/spirv/writer/raise/keep_binding_array_as_pointer.h"
 #include "src/tint/lang/spirv/writer/raise/merge_return.h"
@@ -140,7 +140,8 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
     // ZeroInitWorkgroupMemory, PreservePadding, and DecomposeAccess (which should remain
     // unrollable).
     if (options.workarounds.guard_control_flow_conditions) {
-        TINT_CHECK_RESULT(raise::GuardControlFlowConditions(module, {immediate_data_layout}));
+        TINT_CHECK_RESULT(
+            core::ir::transform::GuardControlFlowConditions(module, {immediate_data_layout}));
     }
 
     core::ir::transform::BinaryPolyfillConfig binary_polyfills;

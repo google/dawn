@@ -257,7 +257,7 @@ enum class Toggle {
     VulkanPassMatrixByPointer,
     PolyfillPow,
     VulkanForkExplicitLayoutMatrixStructs,
-    VulkanGuardControlFlowConditions,
+    GuardControlFlowConditions,
     VulkanSplitLargeBlocks,
     EmulateUnalignedCopyBufferToBuffer,
 

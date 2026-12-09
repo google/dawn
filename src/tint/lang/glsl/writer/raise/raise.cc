@@ -40,6 +40,7 @@
 #include "src/tint/lang/core/ir/transform/decompose_access.h"
 #include "src/tint/lang/core/ir/transform/demote_to_helper.h"
 #include "src/tint/lang/core/ir/transform/direct_variable_access.h"
+#include "src/tint/lang/core/ir/transform/guard_control_flow_conditions.h"
 #include "src/tint/lang/core/ir/transform/multiplanar_external_texture.h"
 #include "src/tint/lang/core/ir/transform/polyfill_bool_vector_dynamic_loads.h"
 #include "src/tint/lang/core/ir/transform/prepare_immediate_data.h"
@@ -127,8 +128,25 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
             core::InternalImmediate::kFragDepthMax, options.depth_range_offsets.value().max,
             module.symbols.New("tint_frag_depth_max"), module.Types().f32()));
     }
+    if (options.workarounds.guard_control_flow_conditions) {
+        if (!options.non_constant_zero_offset.has_value()) {
+            return Failure("guard_control_flow_conditions requires non_constant_zero_offset");
+        }
+        TINT_CHECK_RESULT(immediate_data_config.AddInternalImmediateData(
+            core::InternalImmediate::kNonConstantZero, options.non_constant_zero_offset.value(),
+            module.symbols.New("tint_non_constant_zero"), module.Types().u32()));
+    }
     TINT_CHECK_RESULT_UNWRAP(immediate_data_layout, core::ir::transform::PrepareImmediateData(
                                                         module, immediate_data_config));
+
+    // GuardControlFlowConditions runs right after PrepareImmediateData so it guards user control
+    // flow without guarding synthetic fixed-count loops introduced by later transforms such as
+    // ZeroInitWorkgroupMemory, PreservePadding, and DecomposeAccess (which should remain
+    // unrollable).
+    if (options.workarounds.guard_control_flow_conditions) {
+        TINT_CHECK_RESULT(
+            core::ir::transform::GuardControlFlowConditions(module, {immediate_data_layout}));
+    }
 
     tint::transform::multiplanar::BindingsMap multiplanar_map{};
     RemapperData remapper_data{};

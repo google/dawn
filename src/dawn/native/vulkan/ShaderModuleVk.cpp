@@ -389,7 +389,7 @@ ResultOrUnknownError<ShaderModule::ModuleAndSpirv> ShaderModule::GetHandleAndSpi
                                                offsetStartBytes + kImmediateElementByteSize};
     }
     const bool guardControlFlowConditions =
-        GetDevice()->IsToggleEnabled(Toggle::VulkanGuardControlFlowConditions);
+        GetDevice()->IsToggleEnabled(Toggle::GuardControlFlowConditions);
     const bool splitLargeBlocks = GetDevice()->IsToggleEnabled(Toggle::VulkanSplitLargeBlocks);
     req.tintOptions.workarounds.guard_control_flow_conditions = guardControlFlowConditions;
     req.tintOptions.workarounds.split_large_blocks = splitLargeBlocks;
