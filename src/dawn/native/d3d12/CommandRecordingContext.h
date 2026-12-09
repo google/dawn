@@ -72,8 +72,6 @@ class CommandRecordingContext {
     ComPtr<ID3D12GraphicsCommandList1> mD3d12CommandList1;
     ComPtr<ID3D12GraphicsCommandList4> mD3d12CommandList4;
     bool mNeedsSubmit = false;
-    // Keep a Ref since operations like Queue::WriteBuffer/WriteTexture record directly into the
-    // pending CommandRecordingContext without a CommandBuffer keeping the resources alive.
     absl::flat_hash_set<Ref<Buffer>> mSharedBuffers;
     absl::flat_hash_set<Ref<Texture>> mSharedTextures;
     absl::flat_hash_set<Ref<d3d::KeyedMutex>> mAcquiredKeyedMutexes;
