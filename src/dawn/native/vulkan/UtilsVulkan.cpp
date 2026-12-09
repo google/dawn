@@ -222,7 +222,7 @@ VkAttachmentStoreOp VulkanAttachmentStoreOp(const Device* device,
 TexelExtent3D ComputeTextureCopyExtent(const TextureCopy& textureCopy,
                                        const TexelExtent3D& copySize) {
     TexelExtent3D validTextureCopyExtent = copySize;
-    const TextureBase* texture = textureCopy.texture.Get();
+    const TextureBase* texture = textureCopy.texture;
     TexelExtent3D virtualSizeAtLevel =
         texture->GetMipLevelSingleSubresourceVirtualSize(textureCopy.mipLevel, textureCopy.aspect);
     DAWN_ASSERT(textureCopy.origin.x <= virtualSizeAtLevel.width);

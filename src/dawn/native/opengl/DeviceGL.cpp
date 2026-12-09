@@ -509,7 +509,7 @@ MaybeError Device::CopyFromStagingToTextureImpl(BufferBase* source,
                                                 const Extent3D& copySizePixels) {
     ToBackend(source)->TrackUsage();
 
-    Texture* texture = ToBackend(dst.texture.Get());
+    Texture* texture = ToBackend(dst.texture);
     DAWN_TRY(texture->SynchronizeTextureBeforeUse());
 
     SubresourceRange range = GetSubresourcesAffectedByCopy(dst, copySizePixels);

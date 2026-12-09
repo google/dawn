@@ -399,8 +399,8 @@ MaybeError CommandBuffer::RecordCommands(
                     continue;
                 }
 
-                DAWN_TRY(Texture::CopyFromBuffer(commandContext, copy->source, copy->destination,
-                                                 copy->copySize));
+                DAWN_TRY(Texture::CopyFromBuffer(commandContext, copy->source.ToSpec(),
+                                                 copy->destination.ToSpec(), copy->copySize));
                 break;
             }
 
@@ -411,14 +411,14 @@ MaybeError CommandBuffer::RecordCommands(
                     continue;
                 }
 
-                auto& src = copy->source;
-                auto& dst = copy->destination;
+                TextureCopy src = copy->source.ToSpec();
+                BufferCopy dst = copy->destination.ToSpec();
 
-                Buffer* buffer = ToBackend(dst.buffer.Get());
+                Buffer* buffer = ToBackend(dst.buffer);
                 DAWN_TRY(buffer->TrackUsage(commandContext, pendingSerial));
 
                 SubresourceRange subresources = GetSubresourcesAffectedByCopy(src, copy->copySize);
-                Texture* texture = ToBackend(src.texture.Get());
+                Texture* texture = ToBackend(src.texture);
                 DAWN_TRY(texture->SynchronizeTextureBeforeUse(commandContext));
                 DAWN_TRY(
                     texture->EnsureSubresourceContentInitialized(commandContext, subresources));
@@ -454,11 +454,11 @@ MaybeError CommandBuffer::RecordCommands(
                     continue;
                 }
 
-                DAWN_TRY(ToBackend(copy->source.texture.Get())
-                             ->SynchronizeTextureBeforeUse(commandContext));
-                DAWN_TRY(ToBackend(copy->destination.texture.Get())
-                             ->SynchronizeTextureBeforeUse(commandContext));
-                DAWN_TRY(Texture::Copy(commandContext, copy));
+                TextureCopy src = copy->source.ToSpec();
+                TextureCopy dst = copy->destination.ToSpec();
+                DAWN_TRY(ToBackend(src.texture)->SynchronizeTextureBeforeUse(commandContext));
+                DAWN_TRY(ToBackend(dst.texture)->SynchronizeTextureBeforeUse(commandContext));
+                DAWN_TRY(Texture::Copy(commandContext, src, dst, copy->copySize));
                 break;
             }
 

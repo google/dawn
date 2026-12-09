@@ -2667,13 +2667,13 @@ MaybeError DeviceBase::CopyFromStagingToTexture(BufferBase* source,
         IsToggleEnabled(Toggle::UseBlitForBufferToDepthTextureCopy)) {
         DAWN_TRY_CONTEXT(BlitStagingBufferToDepth(this, source, src, dst, copySizePixels),
                          "copying from staging buffer to depth aspect of %s using blit workaround.",
-                         dst.texture.Get());
+                         dst.texture);
     } else if (dst.aspect == Aspect::Stencil &&
                IsToggleEnabled(Toggle::UseBlitForBufferToStencilTextureCopy)) {
         DAWN_TRY_CONTEXT(
             BlitStagingBufferToStencil(this, source, src, dst, copySizePixels),
             "copying from staging buffer to stencil aspect of %s using blit workaround.",
-            dst.texture.Get());
+            dst.texture);
     } else {
         // Even compact strides can exceed hardware multi-slice image pitch limits (e.g. a
         // multi-layer 8192x8192 RGBA8 write is 256 MiB per slice, or 16384x8192 Depth16Unorm is

@@ -274,6 +274,8 @@ source_set("sources") {
     "BuddyMemoryAllocator.h",
     "Buffer.cpp",
     "Buffer.h",
+    "BufferTextureCopy.cpp",
+    "BufferTextureCopy.h",
     "BufferTextureCopyOversizedRow.cpp",
     "BufferTextureCopyOversizedRow.h",
     "CacheKey.cpp",

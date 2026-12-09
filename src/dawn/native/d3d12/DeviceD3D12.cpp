@@ -600,7 +600,7 @@ MaybeError Device::CopyFromStagingToTextureImpl(BufferBase* source,
     CommandRecordingContext* commandContext =
         ToBackend(GetQueue())->GetPendingCommandContext(QueueBase::SubmitMode::Passive);
 
-    Texture* texture = ToBackend(dst.texture.Get());
+    Texture* texture = ToBackend(dst.texture);
 
     SubresourceRange range = GetSubresourcesAffectedByCopy(dst, copySizePixels);
     if (IsCompleteSubresourceCopiedTo(texture, copySizePixels, dst.mipLevel, dst.aspect)) {

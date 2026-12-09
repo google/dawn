@@ -688,7 +688,7 @@ MaybeError ResolveMultisampledRenderTargets(const OpenGLFunctions& gl,
 TexelExtent3D ComputeTextureCopyExtent(const TextureCopy& textureCopy,
                                        const TexelExtent3D& copySize) {
     TexelExtent3D validTextureCopyExtent = copySize;
-    const TextureBase* texture = textureCopy.texture.Get();
+    const TextureBase* texture = textureCopy.texture;
     TexelExtent3D virtualSizeAtLevel =
         texture->GetMipLevelSingleSubresourceVirtualSize(textureCopy.mipLevel, textureCopy.aspect);
     DAWN_ASSERT(textureCopy.origin.x <= virtualSizeAtLevel.width);
@@ -872,10 +872,10 @@ MaybeError CommandBuffer::RecordCommands(const OpenGLFunctions& gl) {
                     // Skip no-op copies.
                     continue;
                 }
-                auto& src = copy->source;
-                auto& dst = copy->destination;
-                Buffer* buffer = ToBackend(src.buffer.Get());
-                Texture* texture = ToBackend(dst.texture.Get());
+                BufferCopy src = copy->source.ToSpec();
+                TextureCopy dst = copy->destination.ToSpec();
+                Buffer* buffer = ToBackend(src.buffer);
+                Texture* texture = ToBackend(dst.texture);
 
                 DAWN_TRY(texture->SynchronizeTextureBeforeUse());
 
@@ -942,11 +942,11 @@ MaybeError CommandBuffer::RecordCommands(const OpenGLFunctions& gl) {
                     // Skip no-op copies.
                     continue;
                 }
-                auto& src = copy->source;
-                auto& dst = copy->destination;
+                TextureCopy src = copy->source.ToSpec();
+                BufferCopy dst = copy->destination.ToSpec();
                 auto& copySize = copy->copySize;
-                Texture* texture = ToBackend(src.texture.Get());
-                Buffer* buffer = ToBackend(dst.buffer.Get());
+                Texture* texture = ToBackend(src.texture);
+                Buffer* buffer = ToBackend(dst.buffer);
                 const Format& formatInfo = texture->GetFormat();
                 const GLFormat& format = texture->GetGLFormat();
                 GLenum target = texture->GetGLTarget();
@@ -1136,16 +1136,16 @@ MaybeError CommandBuffer::RecordCommands(const OpenGLFunctions& gl) {
                     // Skip no-op copies.
                     continue;
                 }
-                auto& src = copy->source;
-                auto& dst = copy->destination;
+                TextureCopy src = copy->source.ToSpec();
+                TextureCopy dst = copy->destination.ToSpec();
 
                 // TODO(crbug.com/dawn/817): add workaround for the case that imageExtentSrc
                 // is not equal to imageExtentDst. For example when copySize fits in the virtual
                 // size of the source image but does not fit in the one of the destination
                 // image.
                 TexelExtent3D copySize = ComputeTextureCopyExtent(dst, copy->copySize);
-                Texture* srcTexture = ToBackend(src.texture.Get());
-                Texture* dstTexture = ToBackend(dst.texture.Get());
+                Texture* srcTexture = ToBackend(src.texture);
+                Texture* dstTexture = ToBackend(dst.texture);
 
                 DAWN_TRY(srcTexture->SynchronizeTextureBeforeUse());
                 DAWN_TRY(dstTexture->SynchronizeTextureBeforeUse());
@@ -1813,7 +1813,7 @@ MaybeError DoTexSubImage(const OpenGLFunctions& gl,
                          const void* data,
                          const TexelCopyBufferLayout& dataLayout,
                          const TexelExtent3D& copySize) {
-    Texture* texture = ToBackend(destination.texture.Get());
+    Texture* texture = ToBackend(destination.texture);
 
     const GLFormat& format = texture->GetGLFormat();
     GLenum target = texture->GetGLTarget();

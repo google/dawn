@@ -916,17 +916,17 @@ MaybeError Texture::WriteDepthStencilInternal(const ScopedCommandRecordingContex
 
     if (shouldCopyExistingDataFirst) {
         // Copy the dest texture to a staging texture.
-        CopyTextureToTextureCmd copyCmd;
-        copyCmd.source.texture = this;
-        copyCmd.source.origin = origin;
-        copyCmd.source.mipLevel = subresources.baseMipLevel;
-        copyCmd.source.aspect = otherAspects;
-        copyCmd.destination.texture = stagingTexture.Get();
-        copyCmd.destination.origin = {TexelCount{0u}, TexelCount{0u}, TexelCount{0u}};
-        copyCmd.destination.mipLevel = 0;
-        copyCmd.destination.aspect = otherAspects;
-        copyCmd.copySize = size;
-        DAWN_TRY(Texture::CopyInternal(commandContext, &copyCmd));
+        TextureCopy src;
+        src.texture = this;
+        src.origin = origin;
+        src.mipLevel = subresources.baseMipLevel;
+        src.aspect = otherAspects;
+        TextureCopy dst;
+        dst.texture = stagingTexture.Get();
+        dst.origin = {TexelCount{0u}, TexelCount{0u}, TexelCount{0u}};
+        dst.mipLevel = 0;
+        dst.aspect = otherAspects;
+        DAWN_TRY(Texture::CopyInternal(commandContext, src, dst, size));
     }
 
     const auto aspectLayout = DepthStencilAspectLayout(
@@ -963,17 +963,17 @@ MaybeError Texture::WriteDepthStencilInternal(const ScopedCommandRecordingContex
     }
 
     // Copy to the dest texture from the staging texture.
-    CopyTextureToTextureCmd copyCmd;
-    copyCmd.source.texture = stagingTexture.Get();
-    copyCmd.source.origin = {TexelCount{0u}, TexelCount{0u}, TexelCount{0u}};
-    copyCmd.source.mipLevel = 0;
-    copyCmd.source.aspect = GetFormat().aspects;
-    copyCmd.destination.texture = this;
-    copyCmd.destination.origin = origin;
-    copyCmd.destination.mipLevel = subresources.baseMipLevel;
-    copyCmd.destination.aspect = GetFormat().aspects;
-    copyCmd.copySize = size;
-    DAWN_TRY(Texture::CopyInternal(commandContext, &copyCmd));
+    TextureCopy src;
+    src.texture = stagingTexture.Get();
+    src.origin = {TexelCount{0u}, TexelCount{0u}, TexelCount{0u}};
+    src.mipLevel = 0;
+    src.aspect = GetFormat().aspects;
+    TextureCopy dst;
+    dst.texture = this;
+    dst.origin = origin;
+    dst.mipLevel = subresources.baseMipLevel;
+    dst.aspect = GetFormat().aspects;
+    DAWN_TRY(Texture::CopyInternal(commandContext, src, dst, size));
 
     return {};
 }
@@ -1117,18 +1117,18 @@ MaybeError Texture::Read(const ScopedCommandRecordingContext* commandContext,
     DAWN_TRY_ASSIGN(stagingTexture,
                     CreateInternal(ToBackend(GetDevice()), Unpack(&desc), Kind::Staging));
 
-    CopyTextureToTextureCmd copyCmd;
-    copyCmd.source.texture = this;
-    copyCmd.source.origin = origin;
-    copyCmd.source.mipLevel = subresources.baseMipLevel;
-    copyCmd.source.aspect = subresources.aspects;
-    copyCmd.destination.texture = stagingTexture.Get();
-    copyCmd.destination.origin = {TexelCount{0u}, TexelCount{0u}, TexelCount{0u}};
-    copyCmd.destination.mipLevel = 0;
-    copyCmd.destination.aspect = subresources.aspects;
-    copyCmd.copySize = size;
+    TextureCopy src;
+    src.texture = this;
+    src.origin = origin;
+    src.mipLevel = subresources.baseMipLevel;
+    src.aspect = subresources.aspects;
+    TextureCopy dst;
+    dst.texture = stagingTexture.Get();
+    dst.origin = {TexelCount{0u}, TexelCount{0u}, TexelCount{0u}};
+    dst.mipLevel = 0;
+    dst.aspect = subresources.aspects;
 
-    DAWN_TRY(Texture::Copy(commandContext, &copyCmd));
+    DAWN_TRY(Texture::Copy(commandContext, src, dst, size));
     SubresourceRange stagingSubresources = SubresourceRange::MakeFull(
         subresources.aspects, subresources.layerCount, subresources.levelCount);
 
@@ -1138,11 +1138,10 @@ MaybeError Texture::Read(const ScopedCommandRecordingContext* commandContext,
 
 // static
 MaybeError Texture::Copy(const ScopedCommandRecordingContext* commandContext,
-                         CopyTextureToTextureCmd* copy) {
-    DAWN_ASSERT(!copy->copySize.IsEmpty());
-
-    auto& src = copy->source;
-    auto& dst = copy->destination;
+                         const TextureCopy& src,
+                         const TextureCopy& dst,
+                         const TexelExtent3D& copySize) {
+    DAWN_ASSERT(!copySize.IsEmpty());
 
     DAWN_ASSERT(src.aspect == dst.aspect);
 
@@ -1151,13 +1150,12 @@ MaybeError Texture::Copy(const ScopedCommandRecordingContext* commandContext,
         return DAWN_UNIMPLEMENTED_ERROR("Copy between textures with different dimensions");
     }
 
-    SubresourceRange srcSubresources = GetSubresourcesAffectedByCopy(src, copy->copySize);
+    SubresourceRange srcSubresources = GetSubresourcesAffectedByCopy(src, copySize);
     DAWN_TRY(ToBackend(src.texture)
                  ->EnsureSubresourceContentInitialized(commandContext, srcSubresources));
 
-    SubresourceRange dstSubresources = GetSubresourcesAffectedByCopy(dst, copy->copySize);
-    if (IsCompleteSubresourceCopiedTo(dst.texture.Get(), copy->copySize, dst.mipLevel,
-                                      dst.aspect)) {
+    SubresourceRange dstSubresources = GetSubresourcesAffectedByCopy(dst, copySize);
+    if (IsCompleteSubresourceCopiedTo(dst.texture, copySize, dst.mipLevel, dst.aspect)) {
         dst.texture->SetIsSubresourceContentInitialized(true, dstSubresources);
     } else {
         // Partial update subresource of a depth/stencil texture is not allowed.
@@ -1166,7 +1164,7 @@ MaybeError Texture::Copy(const ScopedCommandRecordingContext* commandContext,
                      ->EnsureSubresourceContentInitialized(commandContext, dstSubresources));
     }
 
-    DAWN_TRY(CopyInternal(commandContext, copy));
+    DAWN_TRY(CopyInternal(commandContext, src, dst, copySize));
 
     return {};
 }
@@ -1181,7 +1179,7 @@ MaybeError Texture::CopyFromBuffer(const ScopedCommandRecordingContext* commandC
     Device* device = ToBackend(dst.texture->GetDevice());
     ExecutionSerial pendingSerial = device->GetQueue()->GetPendingCommandSerial();
 
-    Buffer* buffer = ToBackend(src.buffer.Get());
+    Buffer* buffer = ToBackend(src.buffer);
     DAWN_TRY(buffer->TrackUsage(commandContext, pendingSerial));
 
     uint64_t bufferOffset = src.offset;
@@ -1214,7 +1212,7 @@ MaybeError Texture::CopyFromBuffer(const ScopedCommandRecordingContext* commandC
                     Buffer::ScopedMap::Create(commandContext, buffer, wgpu::MapMode::Read));
     DAWN_TRY(buffer->EnsureDataInitialized(commandContext));
 
-    Texture* texture = ToBackend(dst.texture.Get());
+    Texture* texture = ToBackend(dst.texture);
     DAWN_TRY(texture->SynchronizeTextureBeforeUse(commandContext));
     SubresourceRange subresources = GetSubresourcesAffectedByCopy(dst, copySize);
 
@@ -1229,18 +1227,17 @@ MaybeError Texture::CopyFromBuffer(const ScopedCommandRecordingContext* commandC
 
 // static
 MaybeError Texture::CopyInternal(const ScopedCommandRecordingContext* commandContext,
-                                 CopyTextureToTextureCmd* copy) {
-    auto& src = copy->source;
-    auto& dst = copy->destination;
-
-    SubresourceRange srcSubresources = GetSubresourcesAffectedByCopy(src, copy->copySize);
-    SubresourceRange dstSubresources = GetSubresourcesAffectedByCopy(dst, copy->copySize);
+                                 const TextureCopy& src,
+                                 const TextureCopy& dst,
+                                 const TexelExtent3D& copySize) {
+    SubresourceRange srcSubresources = GetSubresourcesAffectedByCopy(src, copySize);
+    SubresourceRange dstSubresources = GetSubresourcesAffectedByCopy(dst, copySize);
 
     D3D11_BOX srcBox;
     srcBox.left = dchecked_cast<uint32_t>(src.origin.x);
-    srcBox.right = dchecked_cast<uint32_t>(src.origin.x + copy->copySize.width);
+    srcBox.right = dchecked_cast<uint32_t>(src.origin.x + copySize.width);
     srcBox.top = dchecked_cast<uint32_t>(src.origin.y);
-    srcBox.bottom = dchecked_cast<uint32_t>(src.origin.y + copy->copySize.height);
+    srcBox.bottom = dchecked_cast<uint32_t>(src.origin.y + copySize.height);
     switch (src.texture->GetDimension()) {
         case wgpu::TextureDimension::Undefined:
             DAWN_UNREACHABLE();
@@ -1251,13 +1248,13 @@ MaybeError Texture::CopyInternal(const ScopedCommandRecordingContext* commandCon
             break;
         case wgpu::TextureDimension::e3D:
             srcBox.front = dchecked_cast<uint32_t>(src.origin.z);
-            srcBox.back = dchecked_cast<uint32_t>(src.origin.z + copy->copySize.depthOrArrayLayers);
+            srcBox.back = dchecked_cast<uint32_t>(src.origin.z + copySize.depthOrArrayLayers);
             break;
     }
 
     bool isWholeSubresource =
-        src.texture->CoversFullSubresource(src.mipLevel, src.aspect, copy->copySize) &&
-        dst.texture->CoversFullSubresource(dst.mipLevel, dst.aspect, copy->copySize);
+        src.texture->CoversFullSubresource(src.mipLevel, src.aspect, copySize) &&
+        dst.texture->CoversFullSubresource(dst.mipLevel, dst.aspect, copySize);
     // Partial update subresource of a depth/stencil texture is not allowed.
     DAWN_ASSERT(isWholeSubresource || !src.texture->GetFormat().HasDepthOrStencil());
 

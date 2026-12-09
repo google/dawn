@@ -1652,7 +1652,7 @@ MaybeError BlitTextureToBuffer(DeviceBase* device,
     const bool fullSizeCopy = IsFullBufferOverwrittenInTextureToBufferCopy(
         src, dst, blockInfo.ToTexel(copyExtent).ToExtent3D());
 
-    Ref<BufferBase> destinationBuffer = dst.buffer.Get();
+    Ref<BufferBase> destinationBuffer = dst.buffer;
     const uint64_t numBytesToCopy =
         ComputeRequiredBytesInCopy(blockInfo, copyExtent, dst.blocksPerRow, dst.rowsPerImage);
     const uint64_t shaderEndOffset = shaderStartOffset + numBytesToCopy;
@@ -1706,22 +1706,21 @@ MaybeError BlitTextureToBuffer(DeviceBase* device,
                 // - the last bytes past the desired copy region.
                 if (shaderStartOffset > 0) {
                     commandEncoder->InternalCopyBufferToBufferWithAllocatedSize(
-                        dst.buffer.Get(), /*sourceOffset=*/offsetInOriginalBuf,
-                        destinationBuffer.Get(),
+                        dst.buffer, /*sourceOffset=*/offsetInOriginalBuf, destinationBuffer.Get(),
                         /*destinationOffset=*/0, /*size=*/Align(shaderStartOffset, 4));
                 }
                 if (shaderEndOffset != shaderBindingSize) {
                     const auto mod = shaderEndOffset % 4;
                     const auto lastShaderU32Offset = shaderEndOffset - mod;
                     commandEncoder->InternalCopyBufferToBufferWithAllocatedSize(
-                        dst.buffer.Get(),
+                        dst.buffer,
                         /*sourceOffset=*/offsetInOriginalBuf + lastShaderU32Offset,
                         destinationBuffer.Get(), /*destinationOffset=*/lastShaderU32Offset,
                         /*size=*/shaderBindingSize - lastShaderU32Offset);
                 }
             } else {
                 commandEncoder->InternalCopyBufferToBufferWithAllocatedSize(
-                    dst.buffer.Get(), /*sourceOffset=*/offsetInOriginalBuf, destinationBuffer.Get(),
+                    dst.buffer, /*sourceOffset=*/offsetInOriginalBuf, destinationBuffer.Get(),
                     /*destinationOffset=*/0, shaderBindingSize);
             }
         }
@@ -1857,7 +1856,7 @@ MaybeError BlitTextureToBuffer(DeviceBase* device,
     if (useIntermediateCopyBuffer) {
         DAWN_ASSERT(destinationBuffer->GetSize() <= dst.buffer->GetAllocatedSize());
         commandEncoder->InternalCopyBufferToBufferWithAllocatedSize(
-            destinationBuffer.Get(), /*sourceOffset=*/0, dst.buffer.Get(),
+            destinationBuffer.Get(), /*sourceOffset=*/0, dst.buffer,
             /*destinationOffset=*/offsetInOriginalBuf, shaderBindingSize);
     }
 

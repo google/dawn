@@ -426,7 +426,7 @@ MaybeError Device::CopyFromStagingToTextureImpl(BufferBase* source,
     copySrc.layout = src;
 
     TexelCopyTextureInfo copyDst = {};
-    copyDst.texture = dst.texture.Get();
+    copyDst.texture = dst.texture;
     copyDst.mipLevel = dst.mipLevel;
     copyDst.origin = dst.origin.ToOrigin3D();
     copyDst.aspect = FromAPI(ToWGPU(dst.aspect));

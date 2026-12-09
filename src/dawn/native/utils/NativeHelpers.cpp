@@ -44,6 +44,7 @@
 #include "src/dawn/native/Queue.h"
 #include "src/dawn/native/Sampler.h"
 #include "src/dawn/native/ShaderModule.h"
+#include "src/dawn/native/Texture.h"
 #include "src/utils/assert.h"
 #include "src/utils/compiler.h"
 

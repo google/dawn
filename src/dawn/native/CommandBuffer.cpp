@@ -343,8 +343,8 @@ MaybeError LazyClearRenderPassAttachments(DeviceBase* device,
 
 bool IsFullBufferOverwrittenInTextureToBufferCopy(const CopyTextureToBufferCmd* copy) {
     DAWN_CHECK(copy != nullptr);
-    return IsFullBufferOverwrittenInTextureToBufferCopy(copy->source, copy->destination,
-                                                        copy->copySize);
+    return IsFullBufferOverwrittenInTextureToBufferCopy(copy->source.ToSpec(),
+                                                        copy->destination.ToSpec(), copy->copySize);
 }
 
 bool IsFullBufferOverwrittenInTextureToBufferCopy(const TextureCopy& source,

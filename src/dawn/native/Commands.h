@@ -38,6 +38,7 @@
 #include "src/dawn/native/AttachmentState.h"
 #include "src/dawn/native/BindingInfo.h"
 #include "src/dawn/native/BlockInfo.h"
+#include "src/dawn/native/BufferTextureCopy.h"
 #include "src/dawn/native/Texture.h"
 #include "src/dawn/native/dawn_platform.h"
 
@@ -45,8 +46,6 @@ namespace dawn::native {
 
 class CommandAllocator;
 class CommandIterator;
-struct TexelBlockInfo;
-struct TexelCopyTextureInfo;
 
 // Definition of the commands that are present in the CommandIterator given by the
 // CommandBufferBuilder. There are not defined in CommandBuffer.h to break some header
@@ -206,11 +205,15 @@ struct BeginRenderPassCmd {
     std::string label;
 };
 
-struct BufferCopy {
-    BufferCopy();
-    BufferCopy(BufferCopy&&);
-    BufferCopy& operator=(BufferCopy&&);
-    ~BufferCopy();
+struct BufferCopyCmd {
+    BufferCopyCmd();
+    BufferCopyCmd(const BufferCopyCmd&);
+    BufferCopyCmd& operator=(const BufferCopyCmd&);
+    BufferCopyCmd(BufferCopyCmd&&);
+    BufferCopyCmd& operator=(BufferCopyCmd&&);
+    ~BufferCopyCmd();
+
+    BufferCopy ToSpec() const;
 
     Ref<BufferBase> buffer;
     uint64_t offset = 0;
@@ -218,22 +221,21 @@ struct BufferCopy {
     BlockCount rowsPerImage = BlockCount(0u);
 };
 
-struct TextureCopy {
-    TextureCopy();
-    TextureCopy(const TextureCopy&);
-    TextureCopy& operator=(const TextureCopy&);
-    TextureCopy(TextureCopy&&);
-    TextureCopy& operator=(TextureCopy&&);
-    ~TextureCopy();
+struct TextureCopyCmd {
+    TextureCopyCmd();
+    TextureCopyCmd(const TextureCopyCmd&);
+    TextureCopyCmd& operator=(const TextureCopyCmd&);
+    TextureCopyCmd(TextureCopyCmd&&);
+    TextureCopyCmd& operator=(TextureCopyCmd&&);
+    ~TextureCopyCmd();
+
+    TextureCopy ToSpec() const;
 
     Ref<TextureBase> texture;
     uint32_t mipLevel = 0;
     TexelOrigin3D origin;  // Texels / array layer
     Aspect aspect = Aspect::None;
 };
-
-// Returns the TexelBlockInfo for t's texture and aspect
-const TexelBlockInfo& GetBlockInfo(const TextureCopy& t);
 
 struct CopyBufferToBufferCmd {
     CopyBufferToBufferCmd();
@@ -247,22 +249,22 @@ struct CopyBufferToBufferCmd {
 };
 
 struct CopyBufferToTextureCmd {
-    BufferCopy source;
-    TextureCopy destination;
+    BufferCopyCmd source;
+    TextureCopyCmd destination;
     // TODO(https://issues.chromium.org/424536624): Use BlockCount instead of TexelCount.
     TexelExtent3D copySize;
 };
 
 struct CopyTextureToBufferCmd {
-    TextureCopy source;
-    BufferCopy destination;
+    TextureCopyCmd source;
+    BufferCopyCmd destination;
     // TODO(https://issues.chromium.org/424536624): Use BlockCount instead of TexelCount.
     TexelExtent3D copySize;
 };
 
 struct CopyTextureToTextureCmd {
-    TextureCopy source;
-    TextureCopy destination;
+    TextureCopyCmd source;
+    TextureCopyCmd destination;
     // TODO(https://issues.chromium.org/424536624): Use BlockCount instead of TexelCount.
     TexelExtent3D copySize;
 };

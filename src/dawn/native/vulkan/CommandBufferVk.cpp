@@ -129,8 +129,8 @@ VkImageCopy ComputeImageCopyRegion(const TextureCopy& srcCopy,
                                    const TextureCopy& dstCopy,
                                    const TexelExtent3D& copySize,
                                    Aspect aspect) {
-    const Texture* srcTexture = ToBackend(srcCopy.texture.Get());
-    const Texture* dstTexture = ToBackend(dstCopy.texture.Get());
+    const Texture* srcTexture = ToBackend(srcCopy.texture);
+    const Texture* dstTexture = ToBackend(dstCopy.texture);
 
     VkImageCopy region;
     region.srcSubresource.aspectMask = VulkanAspectMask(aspect);
@@ -1186,8 +1186,8 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* recordingConte
                     // Skip no-op copies.
                     continue;
                 }
-                auto& src = copy->source;
-                auto& dst = copy->destination;
+                BufferCopy src = copy->source.ToSpec();
+                TextureCopy dst = copy->destination.ToSpec();
 
                 ToBackend(src.buffer)->EnsureDataInitialized(recordingContext);
 
@@ -1202,10 +1202,9 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* recordingConte
                         ComputeBufferImageCopyRegion(src, dst, blockInfo.ToBlock(copy->copySize)));
                 }
 
-                SubresourceRange range =
-                    GetSubresourcesAffectedByCopy(copy->destination, copy->copySize);
+                SubresourceRange range = GetSubresourcesAffectedByCopy(dst, copy->copySize);
 
-                if (IsCompleteSubresourceCopiedTo(dst.texture.Get(), copy->copySize, dst.mipLevel,
+                if (IsCompleteSubresourceCopiedTo(dst.texture, copy->copySize, dst.mipLevel,
                                                   dst.aspect)) {
                     // Since texture has been overwritten, it has been "initialized"
                     dst.texture->SetIsSubresourceContentInitialized(true, range);
@@ -1237,8 +1236,8 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* recordingConte
                     // Skip no-op copies.
                     continue;
                 }
-                auto& src = copy->source;
-                auto& dst = copy->destination;
+                TextureCopy src = copy->source.ToSpec();
+                BufferCopy dst = copy->destination.ToSpec();
 
                 ToBackend(dst.buffer)->EnsureDataInitializedAsDestination(recordingContext, copy);
 
@@ -1253,8 +1252,7 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* recordingConte
                         ComputeBufferImageCopyRegion(dst, src, blockInfo.ToBlock(copy->copySize)));
                 }
 
-                SubresourceRange range =
-                    GetSubresourcesAffectedByCopy(copy->source, copy->copySize);
+                SubresourceRange range = GetSubresourcesAffectedByCopy(src, copy->copySize);
 
                 DAWN_TRY(ToBackend(src.texture)
                              ->EnsureSubresourceContentInitialized(recordingContext, range));
@@ -1280,14 +1278,14 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* recordingConte
                     // Skip no-op copies.
                     continue;
                 }
-                TextureCopy& src = copy->source;
-                TextureCopy& dst = copy->destination;
+                TextureCopy src = copy->source.ToSpec();
+                TextureCopy dst = copy->destination.ToSpec();
                 SubresourceRange srcRange = GetSubresourcesAffectedByCopy(src, copy->copySize);
                 SubresourceRange dstRange = GetSubresourcesAffectedByCopy(dst, copy->copySize);
 
                 DAWN_TRY(ToBackend(src.texture)
                              ->EnsureSubresourceContentInitialized(recordingContext, srcRange));
-                if (IsCompleteSubresourceCopiedTo(dst.texture.Get(), copy->copySize, dst.mipLevel,
+                if (IsCompleteSubresourceCopiedTo(dst.texture, copy->copySize, dst.mipLevel,
                                                   dst.aspect)) {
                     // Since destination texture has been overwritten, it has been "initialized"
                     dst.texture->SetIsSubresourceContentInitialized(true, dstRange);
@@ -1296,7 +1294,7 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* recordingConte
                                  ->EnsureSubresourceContentInitialized(recordingContext, dstRange));
                 }
 
-                if (src.texture.Get() == dst.texture.Get() && src.mipLevel == dst.mipLevel) {
+                if (src.texture == dst.texture && src.mipLevel == dst.mipLevel) {
                     // When there are overlapped subresources, the layout of the overlapped
                     // subresources should all be GENERAL instead of what we set now. Currently
                     // it is not allowed to copy with overlapped subresources, but we still

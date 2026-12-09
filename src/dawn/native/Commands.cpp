@@ -489,20 +489,36 @@ bool ResolveRect::HasValue() const {
 BeginRenderPassCmd::BeginRenderPassCmd() = default;
 BeginRenderPassCmd::~BeginRenderPassCmd() = default;
 
-BufferCopy::BufferCopy() = default;
-BufferCopy::BufferCopy(BufferCopy&&) = default;
-BufferCopy& BufferCopy::operator=(BufferCopy&&) = default;
-BufferCopy::~BufferCopy() = default;
+BufferCopyCmd::BufferCopyCmd() = default;
+BufferCopyCmd::BufferCopyCmd(const BufferCopyCmd&) = default;
+BufferCopyCmd& BufferCopyCmd::operator=(const BufferCopyCmd&) = default;
+BufferCopyCmd::BufferCopyCmd(BufferCopyCmd&&) = default;
+BufferCopyCmd& BufferCopyCmd::operator=(BufferCopyCmd&&) = default;
+BufferCopyCmd::~BufferCopyCmd() = default;
 
-TextureCopy::TextureCopy() = default;
-TextureCopy::TextureCopy(const TextureCopy&) = default;
-TextureCopy& TextureCopy::operator=(const TextureCopy&) = default;
-TextureCopy::TextureCopy(TextureCopy&&) = default;
-TextureCopy& TextureCopy::operator=(TextureCopy&&) = default;
-TextureCopy::~TextureCopy() = default;
+BufferCopy BufferCopyCmd::ToSpec() const {
+    BufferCopy copy;
+    copy.buffer = buffer.Get();
+    copy.offset = offset;
+    copy.blocksPerRow = blocksPerRow;
+    copy.rowsPerImage = rowsPerImage;
+    return copy;
+}
 
-const TexelBlockInfo& GetBlockInfo(const TextureCopy& t) {
-    return t.texture->GetFormat().GetAspectInfo(t.aspect).block;
+TextureCopyCmd::TextureCopyCmd() = default;
+TextureCopyCmd::TextureCopyCmd(const TextureCopyCmd&) = default;
+TextureCopyCmd& TextureCopyCmd::operator=(const TextureCopyCmd&) = default;
+TextureCopyCmd::TextureCopyCmd(TextureCopyCmd&&) = default;
+TextureCopyCmd& TextureCopyCmd::operator=(TextureCopyCmd&&) = default;
+TextureCopyCmd::~TextureCopyCmd() = default;
+
+TextureCopy TextureCopyCmd::ToSpec() const {
+    TextureCopy copy;
+    copy.texture = texture.Get();
+    copy.mipLevel = mipLevel;
+    copy.origin = origin;
+    copy.aspect = aspect;
+    return copy;
 }
 
 CopyBufferToBufferCmd::CopyBufferToBufferCmd() = default;

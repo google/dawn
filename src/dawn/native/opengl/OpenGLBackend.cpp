@@ -33,6 +33,7 @@
 #include <memory>
 #include <utility>
 
+#include "src/dawn/native/Texture.h"
 #include "src/dawn/native/opengl/DeviceGL.h"
 
 namespace dawn::native::opengl {

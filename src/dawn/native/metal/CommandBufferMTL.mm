@@ -1431,11 +1431,11 @@ MaybeError CommandBuffer::RecordCopyBufferToTexture(CommandRecordingContext* com
         return {};
     }
 
-    auto& src = cmd->source;
-    auto& dst = cmd->destination;
+    BufferCopy src = cmd->source.ToSpec();
+    TextureCopy dst = cmd->destination.ToSpec();
     auto& copySize = cmd->copySize;
-    Buffer* buffer = ToBackend(src.buffer.Get());
-    Texture* texture = ToBackend(dst.texture.Get());
+    Buffer* buffer = ToBackend(src.buffer);
+    Texture* texture = ToBackend(dst.texture);
     const TypedTexelBlockInfo& blockInfo = GetBlockInfo(dst);
 
     buffer->EnsureDataInitialized(commandContext);
@@ -1458,11 +1458,11 @@ MaybeError CommandBuffer::RecordCopyTextureToBuffer(CommandRecordingContext* com
         return {};
     }
 
-    auto& src = cmd->source;
-    auto& dst = cmd->destination;
+    TextureCopy src = cmd->source.ToSpec();
+    BufferCopy dst = cmd->destination.ToSpec();
     auto& copySize = cmd->copySize;
-    Texture* texture = ToBackend(src.texture.Get());
-    Buffer* buffer = ToBackend(dst.buffer.Get());
+    Texture* texture = ToBackend(src.texture);
+    Buffer* buffer = ToBackend(dst.buffer);
     const TypedTexelBlockInfo& blockInfo = GetBlockInfo(src);
 
     buffer->EnsureDataInitializedAsDestination(commandContext, cmd);
@@ -1544,14 +1544,16 @@ MaybeError CommandBuffer::RecordCopyTextureToTexture(CommandRecordingContext* co
         return {};
     }
 
-    Texture* srcTexture = ToBackend(cmd->source.texture.Get());
-    Texture* dstTexture = ToBackend(cmd->destination.texture.Get());
+    TextureCopy src = cmd->source.ToSpec();
+    TextureCopy dst = cmd->destination.ToSpec();
+    Texture* srcTexture = ToBackend(src.texture);
+    Texture* dstTexture = ToBackend(dst.texture);
 
     srcTexture->SynchronizeTextureBeforeUse(commandContext);
     dstTexture->SynchronizeTextureBeforeUse(commandContext);
     DAWN_TRY(srcTexture->EnsureSubresourceContentInitialized(
-        commandContext, GetSubresourcesAffectedByCopy(cmd->source, cmd->copySize)));
-    DAWN_TRY(EnsureDestinationTextureInitialized(commandContext, dstTexture, cmd->destination,
+        commandContext, GetSubresourcesAffectedByCopy(src, cmd->copySize)));
+    DAWN_TRY(EnsureDestinationTextureInitialized(commandContext, dstTexture, dst,
                                                  cmd->copySize.ToExtent3D()));
 
     const MTLSize sizeOneSlice = MTLSizeMake(dchecked_cast<uint32_t>(cmd->copySize.width),

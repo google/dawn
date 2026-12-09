@@ -1904,13 +1904,13 @@ void CommandEncoder::APICopyBufferToTexture(const TexelCopyBufferInfo* source,
             ApplyDefaultTexelCopyBufferLayoutOptions(&srcLayout, blockInfo.ToTexelBlockInfo(),
                                                      *copySize);
 
-            TextureCopy dst;
+            TextureCopyCmd dst;
             dst.texture = destination.texture;
             dst.origin = destination.origin;
             dst.mipLevel = destination.mipLevel;
             dst.aspect = ConvertAspect(destination.texture->GetFormat(), destination.aspect);
 
-            BufferCopy src;
+            BufferCopyCmd src;
             src.buffer = source->buffer;
             src.offset = srcLayout.offset;
             src.blocksPerRow = blockInfo.BytesToBlocks(srcLayout.bytesPerRow);
@@ -1937,10 +1937,10 @@ void CommandEncoder::APICopyBufferToTexture(const TexelCopyBufferInfo* source,
                 // Command Submit time, so the locking would be removed from here at that point.
                 auto deviceGuard = GetDevice()->GetGuard();
 
-                DAWN_TRY_CONTEXT(
-                    BlitBufferToDepth(GetDevice(), this, source->buffer, srcLayout, dst, *copySize),
-                    "copying from %s to depth aspect of %s using blit workaround.", source->buffer,
-                    dst.texture.Get());
+                DAWN_TRY_CONTEXT(BlitBufferToDepth(GetDevice(), this, source->buffer, srcLayout,
+                                                   dst.ToSpec(), *copySize),
+                                 "copying from %s to depth aspect of %s using blit workaround.",
+                                 source->buffer, dst.texture.Get());
                 return {};
             }
             if (dst.aspect == Aspect::Stencil &&
@@ -1951,25 +1951,26 @@ void CommandEncoder::APICopyBufferToTexture(const TexelCopyBufferInfo* source,
                 auto deviceGuard = GetDevice()->GetGuard();
 
                 DAWN_TRY_CONTEXT(BlitBufferToStencil(GetDevice(), this, source->buffer, srcLayout,
-                                                     dst, *copySize),
+                                                     dst.ToSpec(), *copySize),
                                  "copying from %s to stencil aspect of %s using blit workaround.",
                                  source->buffer, dst.texture.Get());
                 return {};
             }
             if (UsesBufferToTextureBlit(GetDevice(), dst.texture->GetFormat().format) &&
-                IsBufferToTextureBlitSupported(source->buffer, dst, *copySize)) {
+                IsBufferToTextureBlitSupported(source->buffer, dst.ToSpec(), *copySize)) {
                 // This function might create new resources. Need to lock the Device.
                 // TODO(crbug.com/dawn/1618): In future, all temp resources should be created at
                 // Command Submit time, so the locking would be removed from here at that point.
                 auto deviceGuard = GetDevice()->GetGuard();
                 DAWN_TRY_CONTEXT(BlitBufferToTexture(GetDevice(), this, source->buffer, srcLayout,
-                                                     dst, *copySize),
+                                                     dst.ToSpec(), *copySize),
                                  "copying buffer %s to %s using blit workaround.", source->buffer,
                                  dst.texture.Get());
 
                 return {};
             }
-            if (NeedsTempBufferForOversizedRowCopy(src, dst, blockCopySize, blockInfo)) {
+            if (NeedsTempBufferForOversizedRowCopy(src.ToSpec(), dst.ToSpec(), blockCopySize,
+                                                   blockInfo)) {
                 // TODO(crbug.com/dawn/1618): Create temp resources at submit time so locking
                 // isn't needed here.
                 auto deviceGuard = GetDevice()->GetGuard();
@@ -2036,13 +2037,13 @@ void CommandEncoder::APICopyTextureToBuffer(const TexelCopyTextureInfo* sourceOr
             auto format = source.texture->GetFormat();
             auto aspect = ConvertAspect(format, source.aspect);
 
-            TextureCopy src;
+            TextureCopyCmd src;
             src.texture = source.texture;
             src.origin = source.origin;
             src.mipLevel = source.mipLevel;
             src.aspect = aspect;
 
-            BufferCopy dst;
+            BufferCopyCmd dst;
             dst.buffer = destination->buffer;
             dst.offset = dstLayout.offset;
             dst.blocksPerRow = blockInfo.BytesToBlocks(dstLayout.bytesPerRow);
@@ -2066,14 +2067,16 @@ void CommandEncoder::APICopyTextureToBuffer(const TexelCopyTextureInfo* sourceOr
                 // Command Submit time, so the locking would be removed from here at that point.
                 auto deviceGuard = GetDevice()->GetGuard();
 
-                DAWN_TRY_CONTEXT(BlitTextureToBuffer(GetDevice(), this, src, dst, blockCopySize),
+                DAWN_TRY_CONTEXT(BlitTextureToBuffer(GetDevice(), this, src.ToSpec(), dst.ToSpec(),
+                                                     blockCopySize),
                                  "copying texture %s to %s using blit workaround.",
                                  src.texture.Get(), destination->buffer);
 
                 return {};
             }
 
-            if (NeedsTempBufferForOversizedRowCopy(dst, src, blockCopySize, blockInfo)) {
+            if (NeedsTempBufferForOversizedRowCopy(dst.ToSpec(), src.ToSpec(), blockCopySize,
+                                                   blockInfo)) {
                 // TODO(crbug.com/dawn/1618): Create temp resources at submit time so locking
                 // isn't needed here.
                 auto deviceGuard = GetDevice()->GetGuard();
@@ -2137,13 +2140,13 @@ void CommandEncoder::APICopyTextureToTexture(const TexelCopyTextureInfo* sourceO
             DAWN_CHECK(srcAspect == dstAspect ||
                        (source.texture->GetFormat().IsMultiPlanar() && dstAspect == Aspect::Color));
 
-            TextureCopy src;
+            TextureCopyCmd src;
             src.texture = source.texture;
             src.origin = source.origin;
             src.mipLevel = source.mipLevel;
             src.aspect = srcAspect;
 
-            TextureCopy dst;
+            TextureCopyCmd dst;
             dst.texture = destination.texture;
             dst.origin = destination.origin;
             dst.mipLevel = destination.mipLevel;
@@ -2216,9 +2219,10 @@ void CommandEncoder::APICopyTextureToTexture(const TexelCopyTextureInfo* sourceO
                 // Command Submit time, so the locking would be removed from here at that point.
                 auto deviceGuard = GetDevice()->GetGuard();
 
-                DAWN_TRY_CONTEXT(BlitDepthToDepth(GetDevice(), this, src, dst, *copySize),
-                                 "copying depth aspect from %s to %s using blit workaround.",
-                                 source.texture, destination.texture);
+                DAWN_TRY_CONTEXT(
+                    BlitDepthToDepth(GetDevice(), this, src.ToSpec(), dst.ToSpec(), *copySize),
+                    "copying depth aspect from %s to %s using blit workaround.", source.texture,
+                    destination.texture);
             }
 
             return {};

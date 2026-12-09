@@ -86,7 +86,7 @@ uint64_t RequiredCopySizeByD3D12(const BlockCount blocksPerRow,
 bool NeedBufferSizeWorkaroundForBufferTextureCopyOnD3D12(const BufferCopy& bufferCopy,
                                                          const TextureCopy& textureCopy,
                                                          const BlockExtent3D& copySize) {
-    TextureBase* texture = textureCopy.texture.Get();
+    TextureBase* texture = textureCopy.texture;
     if (texture->GetDimension() != wgpu::TextureDimension::e3D ||
         copySize.depthOrArrayLayers <= BlockCount{1u} ||
         bufferCopy.rowsPerImage <= copySize.height) {
@@ -267,10 +267,10 @@ void Record2DBufferTextureCopyWithSplit(BufferTextureCopyDirection direction,
         const uint64_t bufferOffsetForNextLayer = bufferOffsetsForNextLayer[splitIndex];
         const BlockCount copyTextureLayer = copyLayer + blockInfo.ToBlock(textureCopy.origin).z;
 
-        RecordBufferTextureCopyFromSplits(
-            direction, commandList, copyResourcePerLayer, bufferResource, bufferOffsetForNextLayer,
-            blocksPerRow, blockInfo, textureCopy.texture.Get(), textureCopy.mipLevel,
-            copyTextureLayer, textureCopy.aspect);
+        RecordBufferTextureCopyFromSplits(direction, commandList, copyResourcePerLayer,
+                                          bufferResource, bufferOffsetForNextLayer, blocksPerRow,
+                                          blockInfo, textureCopy.texture, textureCopy.mipLevel,
+                                          copyTextureLayer, textureCopy.aspect);
 
         bufferOffsetsForNextLayer[splitIndex] += bytesPerLayer * copySplits.copySubresources.size();
     }
@@ -294,7 +294,7 @@ void Record2DBufferTextureCopyWithRelaxedOffsetAndPitch(BufferTextureCopyDirecti
         BlockCount copyTextureLayer = copyLayer + blockInfo.ToBlock(textureCopy.origin).z;
         RecordBufferTextureCopyFromSplits(direction, commandList, copySubresource, bufferResource,
                                           bufferOffsetForNextLayer, blocksPerRow, blockInfo,
-                                          textureCopy.texture.Get(), textureCopy.mipLevel,
+                                          textureCopy.texture, textureCopy.mipLevel,
                                           copyTextureLayer, textureCopy.aspect);
         bufferOffsetForNextLayer += bytesPerLayer;
     }
@@ -310,7 +310,7 @@ void RecordBufferTextureCopyWithBufferHandle(BufferTextureCopyDirection directio
                                              const BlockExtent3D& copySize) {
     DAWN_ASSERT(HasOneBit(textureCopy.aspect));
 
-    TextureBase* texture = textureCopy.texture.Get();
+    TextureBase* texture = textureCopy.texture;
     const TypedTexelBlockInfo& blockInfo = GetBlockInfo(textureCopy);
     BlockOrigin3D origin = blockInfo.ToBlock(textureCopy.origin);
 

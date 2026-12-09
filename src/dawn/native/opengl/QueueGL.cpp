@@ -151,7 +151,7 @@ MaybeError Queue::WriteTextureImpl(const TexelCopyTextureInfo& destination,
                 WriteTextureImpl(destinationDataTexture, data, dataLayout, writeSizePixel),
                 "writing to stencil aspect of %s using blit workaround when writing "
                 "to an intermediate r8uint texture.",
-                textureCopy.texture.Get());
+                textureCopy.texture);
         }
 
         // Blit from R8Uint texture to the stencil texture.
@@ -160,7 +160,7 @@ MaybeError Queue::WriteTextureImpl(const TexelCopyTextureInfo& destination,
         DAWN_TRY_CONTEXT(BlitR8ToStencil(device, commandEncoder.Get(), dataTexture.Get(),
                                          textureCopy, writeSizePixel),
                          "writing to stencil aspect of %s using blit workaround.",
-                         textureCopy.texture.Get());
+                         textureCopy.texture);
 
         Ref<CommandBufferBase> commandBuffer;
         DAWN_TRY_ASSIGN(commandBuffer, commandEncoder->Finish());

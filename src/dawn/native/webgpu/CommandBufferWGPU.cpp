@@ -863,11 +863,13 @@ MaybeError CommandBuffer::CaptureCreationParameters(CaptureContext& captureConte
             }
             case Command::CopyBufferToTexture: {
                 const auto& cmd = *commands.NextCommand<CopyBufferToTextureCmd>();
-                const TypedTexelBlockInfo& blockInfo = GetBlockInfo(cmd.destination);
+                BufferCopy src = cmd.source.ToSpec();
+                TextureCopy dst = cmd.destination.ToSpec();
+                const TypedTexelBlockInfo& blockInfo = GetBlockInfo(dst);
                 schema::CommandBufferCommandCopyBufferToTextureCmd data{{
                     .data = {{
-                        .source = ToSchema(captureContext, cmd.source, blockInfo),
-                        .destination = ToSchema(captureContext, cmd.destination),
+                        .source = ToSchema(captureContext, src, blockInfo),
+                        .destination = ToSchema(captureContext, dst),
                         .copySize = ToSchema(cmd.copySize),
                     }},
                 }};
@@ -876,11 +878,13 @@ MaybeError CommandBuffer::CaptureCreationParameters(CaptureContext& captureConte
             }
             case Command::CopyTextureToBuffer: {
                 const auto& cmd = *commands.NextCommand<CopyTextureToBufferCmd>();
-                const TypedTexelBlockInfo& blockInfo = GetBlockInfo(cmd.source);
+                TextureCopy src = cmd.source.ToSpec();
+                BufferCopy dst = cmd.destination.ToSpec();
+                const TypedTexelBlockInfo& blockInfo = GetBlockInfo(src);
                 schema::CommandBufferCommandCopyTextureToBufferCmd data{{
                     .data = {{
-                        .source = ToSchema(captureContext, cmd.source),
-                        .destination = ToSchema(captureContext, cmd.destination, blockInfo),
+                        .source = ToSchema(captureContext, src),
+                        .destination = ToSchema(captureContext, dst, blockInfo),
                         .copySize = ToSchema(cmd.copySize),
                     }},
                 }};
@@ -891,8 +895,8 @@ MaybeError CommandBuffer::CaptureCreationParameters(CaptureContext& captureConte
                 const auto& cmd = *commands.NextCommand<CopyTextureToTextureCmd>();
                 schema::CommandBufferCommandCopyTextureToTextureCmd data{{
                     .data = {{
-                        .source = ToSchema(captureContext, cmd.source),
-                        .destination = ToSchema(captureContext, cmd.destination),
+                        .source = ToSchema(captureContext, cmd.source.ToSpec()),
+                        .destination = ToSchema(captureContext, cmd.destination.ToSpec()),
                         .copySize = ToSchema(cmd.copySize),
                     }},
                 }};
@@ -1062,36 +1066,42 @@ ResultOrError<WGPUCommandBuffer> CommandBuffer::RecordCommands() {
             }
             case Command::CopyBufferToTexture: {
                 auto cmd = mCommands.NextCommand<CopyBufferToTextureCmd>();
-                const TypedTexelBlockInfo& blockInfo = GetBlockInfo(cmd->destination);
-                WGPUTexelCopyBufferInfo source = ToWGPU(cmd->source, blockInfo);
-                WGPUTexelCopyTextureInfo destination = ToWGPU(cmd->destination);
+                BufferCopy src = cmd->source.ToSpec();
+                TextureCopy dst = cmd->destination.ToSpec();
+                const TypedTexelBlockInfo& blockInfo = GetBlockInfo(dst);
+                WGPUTexelCopyBufferInfo source = ToWGPU(src, blockInfo);
+                WGPUTexelCopyTextureInfo destination = ToWGPU(dst);
                 WGPUExtent3D size = ToWGPU(cmd->copySize);
-                ToBackend(cmd->destination.texture.Get())->SynchronizeTextureBeforeUse();
+                ToBackend(dst.texture)->SynchronizeTextureBeforeUse();
                 wgpu.commandEncoderCopyBufferToTexture(innerEncoder, &source, &destination, &size);
-                cmd->destination.texture.Get()->SetIsSubresourceContentInitialized(
-                    true, GetSubresourcesAffectedByCopy(cmd->destination, cmd->copySize));
+                dst.texture->SetIsSubresourceContentInitialized(
+                    true, GetSubresourcesAffectedByCopy(dst, cmd->copySize));
                 break;
             }
             case Command::CopyTextureToBuffer: {
                 auto cmd = mCommands.NextCommand<CopyTextureToBufferCmd>();
-                const TypedTexelBlockInfo& blockInfo = GetBlockInfo(cmd->source);
-                WGPUTexelCopyTextureInfo source = ToWGPU(cmd->source);
-                WGPUTexelCopyBufferInfo destination = ToWGPU(cmd->destination, blockInfo);
+                TextureCopy src = cmd->source.ToSpec();
+                BufferCopy dst = cmd->destination.ToSpec();
+                const TypedTexelBlockInfo& blockInfo = GetBlockInfo(src);
+                WGPUTexelCopyTextureInfo source = ToWGPU(src);
+                WGPUTexelCopyBufferInfo destination = ToWGPU(dst, blockInfo);
                 WGPUExtent3D size = ToWGPU(cmd->copySize);
-                ToBackend(cmd->source.texture.Get())->SynchronizeTextureBeforeUse();
+                ToBackend(src.texture)->SynchronizeTextureBeforeUse();
                 wgpu.commandEncoderCopyTextureToBuffer(innerEncoder, &source, &destination, &size);
                 break;
             }
             case Command::CopyTextureToTexture: {
                 auto cmd = mCommands.NextCommand<CopyTextureToTextureCmd>();
-                WGPUTexelCopyTextureInfo source = ToWGPU(cmd->source);
-                WGPUTexelCopyTextureInfo destination = ToWGPU(cmd->destination);
+                TextureCopy src = cmd->source.ToSpec();
+                TextureCopy dst = cmd->destination.ToSpec();
+                WGPUTexelCopyTextureInfo source = ToWGPU(src);
+                WGPUTexelCopyTextureInfo destination = ToWGPU(dst);
                 WGPUExtent3D size = ToWGPU(cmd->copySize);
-                ToBackend(cmd->source.texture.Get())->SynchronizeTextureBeforeUse();
-                ToBackend(cmd->destination.texture.Get())->SynchronizeTextureBeforeUse();
+                ToBackend(src.texture)->SynchronizeTextureBeforeUse();
+                ToBackend(dst.texture)->SynchronizeTextureBeforeUse();
                 wgpu.commandEncoderCopyTextureToTexture(innerEncoder, &source, &destination, &size);
-                cmd->destination.texture.Get()->SetIsSubresourceContentInitialized(
-                    true, GetSubresourcesAffectedByCopy(cmd->destination, cmd->copySize));
+                dst.texture->SetIsSubresourceContentInitialized(
+                    true, GetSubresourcesAffectedByCopy(dst, cmd->copySize));
                 break;
             }
             case Command::ClearBuffer: {

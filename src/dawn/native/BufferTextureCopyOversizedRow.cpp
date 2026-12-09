@@ -248,19 +248,25 @@ MaybeError ForEachSplitBufferTextureCopyForOversizedRow(
 }
 
 void SplitCopyTextureToBufferForOversizedRow(CommandAllocator* allocator,
-                                             const BufferCopy& bufferCopy,
-                                             const TextureCopy& textureCopy,
+                                             const BufferCopyCmd& bufferCopy,
+                                             const TextureCopyCmd& textureCopy,
                                              const BlockExtent3D& copySize,
                                              const TypedTexelBlockInfo& blockInfo) {
-    DAWN_ASSERT(!NeedsTempBufferForOversizedRowCopy(bufferCopy, textureCopy, copySize, blockInfo));
+    BufferCopy bufferCopyView = bufferCopy.ToSpec();
+    TextureCopy textureCopyView = textureCopy.ToSpec();
+    DAWN_ASSERT(
+        !NeedsTempBufferForOversizedRowCopy(bufferCopyView, textureCopyView, copySize, blockInfo));
     MaybeError result = ForEachSplitBufferTextureCopyForOversizedRow(
-        bufferCopy, textureCopy, copySize, blockInfo,
+        bufferCopyView, textureCopyView, copySize, blockInfo,
         [&](const BufferCopy& subBufferCopy, const TextureCopy& subTextureCopy,
             const BlockExtent3D& subCopySize) -> MaybeError {
             CopyTextureToBufferCmd* cmd =
                 allocator->Allocate<CopyTextureToBufferCmd>(Command::CopyTextureToBuffer);
-            cmd->source = subTextureCopy;
-            cmd->destination.buffer = subBufferCopy.buffer;
+            cmd->source.texture = textureCopy.texture;
+            cmd->source.mipLevel = subTextureCopy.mipLevel;
+            cmd->source.origin = subTextureCopy.origin;
+            cmd->source.aspect = subTextureCopy.aspect;
+            cmd->destination.buffer = bufferCopy.buffer;
             cmd->destination.offset = subBufferCopy.offset;
             cmd->destination.blocksPerRow = subBufferCopy.blocksPerRow;
             cmd->destination.rowsPerImage = subBufferCopy.rowsPerImage;
@@ -272,22 +278,28 @@ void SplitCopyTextureToBufferForOversizedRow(CommandAllocator* allocator,
 }
 
 void SplitCopyBufferToTextureForOversizedRow(CommandAllocator* allocator,
-                                             const BufferCopy& bufferCopy,
-                                             const TextureCopy& textureCopy,
+                                             const BufferCopyCmd& bufferCopy,
+                                             const TextureCopyCmd& textureCopy,
                                              const BlockExtent3D& copySize,
                                              const TypedTexelBlockInfo& blockInfo) {
-    DAWN_ASSERT(!NeedsTempBufferForOversizedRowCopy(bufferCopy, textureCopy, copySize, blockInfo));
+    BufferCopy bufferCopyView = bufferCopy.ToSpec();
+    TextureCopy textureCopyView = textureCopy.ToSpec();
+    DAWN_ASSERT(
+        !NeedsTempBufferForOversizedRowCopy(bufferCopyView, textureCopyView, copySize, blockInfo));
     MaybeError result = ForEachSplitBufferTextureCopyForOversizedRow(
-        bufferCopy, textureCopy, copySize, blockInfo,
+        bufferCopyView, textureCopyView, copySize, blockInfo,
         [&](const BufferCopy& subBufferCopy, const TextureCopy& subTextureCopy,
             const BlockExtent3D& subCopySize) -> MaybeError {
             CopyBufferToTextureCmd* cmd =
                 allocator->Allocate<CopyBufferToTextureCmd>(Command::CopyBufferToTexture);
-            cmd->source.buffer = subBufferCopy.buffer;
+            cmd->source.buffer = bufferCopy.buffer;
             cmd->source.offset = subBufferCopy.offset;
             cmd->source.blocksPerRow = subBufferCopy.blocksPerRow;
             cmd->source.rowsPerImage = subBufferCopy.rowsPerImage;
-            cmd->destination = subTextureCopy;
+            cmd->destination.texture = textureCopy.texture;
+            cmd->destination.mipLevel = subTextureCopy.mipLevel;
+            cmd->destination.origin = subTextureCopy.origin;
+            cmd->destination.aspect = subTextureCopy.aspect;
             cmd->copySize = blockInfo.ToTexel(subCopySize);
             return {};
         });
@@ -297,14 +309,15 @@ void SplitCopyBufferToTextureForOversizedRow(CommandAllocator* allocator,
 
 MaybeError CopyBufferToTextureViaTempBufferForOversizedRow(CommandEncoder* commandEncoder,
                                                            CommandAllocator* allocator,
-                                                           const BufferCopy& bufferCopy,
-                                                           const TextureCopy& textureCopy,
+                                                           const BufferCopyCmd& bufferCopy,
+                                                           const TextureCopyCmd& textureCopy,
                                                            const BlockExtent3D& copySize,
                                                            const TypedTexelBlockInfo& blockInfo) {
     DeviceBase* device = commandEncoder->GetDevice();
     DAWN_ASSERT(device->IsLockedByCurrentThreadIfNeeded());
     DAWN_CHECK(!copySize.IsEmpty());
-    DAWN_ASSERT(NeedsTempBufferForOversizedRowCopy(bufferCopy, textureCopy, copySize, blockInfo));
+    DAWN_ASSERT(NeedsTempBufferForOversizedRowCopy(bufferCopy.ToSpec(), textureCopy.ToSpec(),
+                                                   copySize, blockInfo));
 
     const uint64_t rowBytes = blockInfo.ToBytes(copySize.width);
     const uint64_t copyRowBytes = Align(rowBytes, kCopyBufferToBufferOffsetAlignment);
@@ -355,21 +368,23 @@ MaybeError CopyBufferToTextureViaTempBufferForOversizedRow(CommandEncoder* comma
         b2t->destination.origin =
             blockInfo.ToTexel(BlockOrigin3D{dstOrigin.x, dstOrigin.y, dstOrigin.z + z});
         b2t->copySize = blockInfo.ToTexel(sliceSize);
-        DAWN_ASSERT(!NeedsBufferTextureCopySplitForOversizedRow(b2t->source, sliceSize, blockInfo));
+        DAWN_ASSERT(!NeedsBufferTextureCopySplitForOversizedRow(b2t->source.ToSpec(), sliceSize,
+                                                                blockInfo));
     }
     return {};
 }
 
 MaybeError CopyTextureToBufferViaTempBufferForOversizedRow(CommandEncoder* commandEncoder,
                                                            CommandAllocator* allocator,
-                                                           const TextureCopy& textureCopy,
-                                                           const BufferCopy& bufferCopy,
+                                                           const TextureCopyCmd& textureCopy,
+                                                           const BufferCopyCmd& bufferCopy,
                                                            const BlockExtent3D& copySize,
                                                            const TypedTexelBlockInfo& blockInfo) {
     DeviceBase* device = commandEncoder->GetDevice();
     DAWN_ASSERT(device->IsLockedByCurrentThreadIfNeeded());
     DAWN_CHECK(!copySize.IsEmpty());
-    DAWN_ASSERT(NeedsTempBufferForOversizedRowCopy(bufferCopy, textureCopy, copySize, blockInfo));
+    DAWN_ASSERT(NeedsTempBufferForOversizedRowCopy(bufferCopy.ToSpec(), textureCopy.ToSpec(),
+                                                   copySize, blockInfo));
 
     const uint64_t rowBytes = blockInfo.ToBytes(copySize.width);
     const uint64_t copyRowBytes = Align(rowBytes, kCopyBufferToBufferOffsetAlignment);
@@ -404,8 +419,8 @@ MaybeError CopyTextureToBufferViaTempBufferForOversizedRow(CommandEncoder* comma
         t2b->destination.blocksPerRow = blockInfo.BytesToBlocks(compactBytesPerRow);
         t2b->destination.rowsPerImage = copySize.height;
         t2b->copySize = blockInfo.ToTexel(sliceSize);
-        DAWN_ASSERT(
-            !NeedsBufferTextureCopySplitForOversizedRow(t2b->destination, sliceSize, blockInfo));
+        DAWN_ASSERT(!NeedsBufferTextureCopySplitForOversizedRow(t2b->destination.ToSpec(),
+                                                                sliceSize, blockInfo));
 
         const uint64_t layerOffset =
             bufferCopy.offset + static_cast<uint64_t>(z) * dstBytesPerImage;

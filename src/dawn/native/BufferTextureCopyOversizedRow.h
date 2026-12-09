@@ -80,16 +80,16 @@ MaybeError ForEachSplitBufferTextureCopyForOversizedRow(
 // {bufferCopy, textureCopy, copySize} as ForEachSplitBufferTextureCopyForOversizedRow does and
 // emitting a single command when no split is needed.
 void SplitCopyTextureToBufferForOversizedRow(CommandAllocator* allocator,
-                                             const BufferCopy& bufferCopy,
-                                             const TextureCopy& textureCopy,
+                                             const BufferCopyCmd& bufferCopy,
+                                             const TextureCopyCmd& textureCopy,
                                              const BlockExtent3D& copySize,
                                              const TypedTexelBlockInfo& blockInfo);
 
 // Same as SplitCopyTextureToBufferForOversizedRow for the buffer-to-texture direction: allocates
 // CopyBufferToTextureCmd(s) into `allocator` (a single command when no split is needed).
 void SplitCopyBufferToTextureForOversizedRow(CommandAllocator* allocator,
-                                             const BufferCopy& bufferCopy,
-                                             const TextureCopy& textureCopy,
+                                             const BufferCopyCmd& bufferCopy,
+                                             const TextureCopyCmd& textureCopy,
                                              const BlockExtent3D& copySize,
                                              const TypedTexelBlockInfo& blockInfo);
 
@@ -99,8 +99,8 @@ void SplitCopyBufferToTextureForOversizedRow(CommandAllocator* allocator,
 // true, and 4-byte-aligned `bufferCopy.offset` and row byte stride.
 MaybeError CopyBufferToTextureViaTempBufferForOversizedRow(CommandEncoder* commandEncoder,
                                                            CommandAllocator* allocator,
-                                                           const BufferCopy& bufferCopy,
-                                                           const TextureCopy& textureCopy,
+                                                           const BufferCopyCmd& bufferCopy,
+                                                           const TextureCopyCmd& textureCopy,
                                                            const BlockExtent3D& copySize,
                                                            const TypedTexelBlockInfo& blockInfo);
 
@@ -111,8 +111,8 @@ MaybeError CopyBufferToTextureViaTempBufferForOversizedRow(CommandEncoder* comma
 // byte stride.
 MaybeError CopyTextureToBufferViaTempBufferForOversizedRow(CommandEncoder* commandEncoder,
                                                            CommandAllocator* allocator,
-                                                           const TextureCopy& textureCopy,
-                                                           const BufferCopy& bufferCopy,
+                                                           const TextureCopyCmd& textureCopy,
+                                                           const BufferCopyCmd& bufferCopy,
                                                            const BlockExtent3D& copySize,
                                                            const TypedTexelBlockInfo& blockInfo);
 
