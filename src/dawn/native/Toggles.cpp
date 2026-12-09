@@ -959,10 +959,12 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
       "Don't validate the required VkImage size against the size of the AHardwareBuffer on import. "
       "Some drivers report the wrong size.",
       "https://crbug.com/333424893", ToggleStage::Device}},
-    {Toggle::GLAllowContextOnMultiThreads,
-     {"gl_allow_context_on_multi_threads",
-      "Allows GL backend to use GL context on multiple threads. This will add certain "
-      "synchronizations' overheads.",
+    {Toggle::GLMakeCurrentDuringUseOnly,
+     {"gl_make_current_during_use_only",
+      "Makes the GL context current only within Dawn's scope and releases it (restoring the "
+      "previous context) when out of scope. This allows the GL context to be used on multiple "
+      "threads or interleaved with external GL calls, at the cost of additional synchronization "
+      "and context switching overhead.",
       "https://crbug.com/dawn/451928481", ToggleStage::Device}},
     {Toggle::GLDefer,
      {"gl_defer",

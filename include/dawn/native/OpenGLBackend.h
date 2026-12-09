@@ -28,6 +28,8 @@
 #ifndef INCLUDE_DAWN_NATIVE_OPENGLBACKEND_H_
 #define INCLUDE_DAWN_NATIVE_OPENGLBACKEND_H_
 
+#include <memory>
+
 #include "dawn/native/DawnNative.h"
 #include "webgpu/webgpu_cpp_chained_struct.h"
 
@@ -83,6 +85,27 @@ struct DAWN_NATIVE_EXPORT ExternalImageDescriptorGLTexture : ExternalImageDescri
 
 DAWN_NATIVE_EXPORT WGPUTexture
 WrapExternalGLTexture(WGPUDevice device, const ExternalImageDescriptorGLTexture* descriptor);
+
+// An RAII object that keeps a device's GL context current for its lifetime. See MakeGLCurrent().
+class DAWN_NATIVE_EXPORT ScopedGLMakeCurrent {
+  public:
+    virtual ~ScopedGLMakeCurrent() = 0;
+
+    ScopedGLMakeCurrent(const ScopedGLMakeCurrent&) = delete;
+    ScopedGLMakeCurrent& operator=(const ScopedGLMakeCurrent&) = delete;
+
+  protected:
+    ScopedGLMakeCurrent() = default;
+};
+
+// Makes the GL context of `device` current for the lifetime of the returned RAII object.
+// This is intended to avoid the overhead of repeated GL context switches when the
+// `gl_make_current_during_use_only` toggle is enabled, by allowing external callers to batch
+// multiple Dawn commands within a single GL context current scope.
+// Note: `device` must be an OpenGL/OpenGLES device, must outlive the returned object, and must
+// not have `Feature::ImplicitDeviceSynchronization` or the `gl_defer` toggle enabled.
+[[nodiscard]] DAWN_NATIVE_EXPORT std::unique_ptr<ScopedGLMakeCurrent> MakeGLCurrent(
+    WGPUDevice device);
 
 }  // namespace dawn::native::opengl
 

@@ -615,4 +615,25 @@ const Buffer* Device::GetInternalTextureBuiltinsUniformBuffer() const {
     return mTextureBuiltinsBuffer.Get();
 }
 
+std::optional<ContextEGL::ScopedMakeCurrent> Device::MakeCurrent() {
+    // ImplicitDeviceSynchronization and GLDefer are not supported here for now:
+    // - ImplicitDeviceSynchronization would require acquiring DeviceGuard before MakeCurrent to
+    //   prevent AB-BA deadlocks with other threads.
+    // - GLDefer would require flushing pending deferred GL commands first so commands inside this
+    //   scope don't execute out of order ahead of previously enqueued work.
+    DAWN_ASSERT(!HasFeature(Feature::ImplicitDeviceSynchronization));
+    DAWN_ASSERT(!IsToggleEnabled(Toggle::GLDefer));
+
+    if (IsLost()) {
+        return std::nullopt;
+    }
+
+    ContextEGL::ScopedMakeCurrent scopedCurrentContext;
+    if (ConsumedError(mContext->MakeCurrent(), &scopedCurrentContext)) {
+        return std::nullopt;
+    }
+
+    return scopedCurrentContext;
+}
+
 }  // namespace dawn::native::opengl

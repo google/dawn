@@ -229,7 +229,7 @@ enum class Toggle {
     D3D11UseDiscardView,
     BackendPipelineDeferredCreation,
     IgnoreImportedAHardwareBufferVulkanImageSize,
-    GLAllowContextOnMultiThreads,
+    GLMakeCurrentDuringUseOnly,
     GLDefer,
     VulkanDisguiseTransposeMatrixMultiply,
     DisableTransientAttachment,
