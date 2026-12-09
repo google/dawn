@@ -740,9 +740,10 @@ class BindGroupStateTracker : public BindGroupTrackerBase<false> {
                 // Collect the offsets so we can update the immediates after the loop.
                 // PipelineLayoutD3D12 and BindGroupD3D12 reserve a slot for every dynamic storage
                 // buffer regardless of visibility, so keep slot alignment by writing 0 for None.
-                storageBufferDynamicOffsets.push_back(
-                    bindingInfo.visibility == wgpu::ShaderStage::None ? 0u
-                                                                      : uint32_t{dynamicOffsets[i]});
+                storageBufferDynamicOffsets.push_back(bindingInfo.visibility ==
+                                                              wgpu::ShaderStage::None
+                                                          ? 0u
+                                                          : uint32_t{dynamicOffsets[i]});
             } else {
                 if (bindingInfo.visibility == wgpu::ShaderStage::None) {
                     // Skip dynamic uniform buffers that are not visible. D3D12 does not have None
