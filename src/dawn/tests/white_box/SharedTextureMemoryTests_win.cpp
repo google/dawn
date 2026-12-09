@@ -934,6 +934,9 @@ class SharedTextureMemoryY210Tests : public SharedTextureMemoryTests {
     // with non-zero data, and checks that lazily clearing it zeroes all of it.
     void ExpectUninitializedSampleOnlyTextureIsZero(UINT d3d11Width) {
         auto backend = static_cast<Backend*>(GetParam().mBackend);
+        // TODO(crbug.com/537818862): Crashes on Intel UHD 770 when run with D3D11.
+        DAWN_SUPPRESS_TEST_IF(IsWindows() && IsD3D11() && IsIntel() && backend->UseSharedHandle());
+
         ComPtr<ID3D11Texture2D> d3d11Texture =
             backend->CreateY210Texture(device, D3D11_BIND_SHADER_RESOURCE, d3d11Width,
                                        /*fillNonZero=*/true);
