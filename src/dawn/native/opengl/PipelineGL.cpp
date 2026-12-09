@@ -241,6 +241,9 @@ MaybeError PipelineGL::InitializeBase(
         auto location = DAWN_GL_TRY(gl, GetUniformLocation(mProgram, "tint_immediates"));
         if (location == -1) {
             pipelineImmediateMask.reset();
+        } else {
+            // We will upload immediate data to location 0 when submitting the command.
+            DAWN_ASSERT(location == 0);
         }
     }
 

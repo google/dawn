@@ -28,6 +28,7 @@
 #include "src/dawn/native/opengl/CommandBufferGL.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <utility>
@@ -750,18 +751,33 @@ class ImmediateTracker : public T {
     MaybeError Apply(const OpenGLFunctions& gl) {
         DAWN_ASSERT(this->mLastPipeline != nullptr);
 
-        auto* lastPipeline = this->mLastPipeline;
-        ImmediateMask pipelineMask = lastPipeline->GetImmediateMask();
+        ImmediateMask pipelineMask = this->mLastPipeline->GetImmediateMask();
         ImmediateMask uploadBits = this->mDirty & pipelineMask;
-        for (auto&& [offset, size] : IterateRanges(uploadBits)) {
+        if (uploadBits.none()) {
+            this->mDirty.reset();
+            return {};
+        }
+
+        // Pack all immediates used by the pipeline into a contiguous array and upload them in a
+        // single glUniform1uiv call starting at location 0.
+        //
+        // Calling glUniform1uiv at a non-zero array element location can fail with
+        // GL_INVALID_OPERATION if the driver optimized out trailing elements of `tint_immediates`
+        // or due to driver bugs (see crbug.com/479563279). Per OpenGL ES 3.1 section 7.6.1,
+        // uploading from location 0 with a count exceeding the highest active array element is
+        // valid and silently ignores trailing unused elements.
+        std::array<uint32_t, kMaxImmediateMaskBits> packedData{};
+        Span<uint32_t> remaining(packedData);
+        for (auto&& [offset, size] : IterateRanges(pipelineMask)) {
             size_t immediateContentStartOffset = size_t{offset} * kImmediateElementByteSize;
-            auto location =
-                GetImmediateIndexInPipeline(static_cast<uint32_t>(offset), pipelineMask);
             auto data = ReinterpretSpan<const uint32_t>(this->mContent.GetDataBytes(
                 immediateContentStartOffset, size * kImmediateElementByteSize));
-            DAWN_GL_TRY(gl,
-                        Uniform1uiv(location, checked_cast<uint32_t>(data.size()), data.data()));
+            remaining.TakeFirst(data.size()).CopyFrom(data);
         }
+
+        size_t packedCount = packedData.size() - remaining.size();
+        DAWN_ASSERT(packedCount > 0);
+        DAWN_GL_TRY(gl, Uniform1uiv(0, checked_cast<GLsizei>(packedCount), packedData.data()));
 
         // Reset all dirty bits after uploading.
         this->mDirty.reset();
