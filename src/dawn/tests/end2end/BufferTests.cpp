@@ -1568,52 +1568,6 @@ DAWN_INSTANTIATE_TEST(BufferNoSuballocationTests,
                       VulkanBackend({"disable_resource_suballocation"}),
                       WebGPUBackend({"disable_resource_suballocation"}));
 
-class BufferMappableWriteDestroyTests : public DawnTest {};
-
-// Regression test: Queue::WriteBuffer on a mappable buffer with separate CPU/GPU storages followed
-// by Destroy() before Submit() must not dereference cleared storages during CPU sync flush.
-TEST_P(BufferMappableWriteDestroyTests, WriteMappableBufferThenDestroyBeforeSubmit) {
-    wgpu::BufferDescriptor desc;
-    desc.size = 256;
-    desc.usage = wgpu::BufferUsage::MapRead | wgpu::BufferUsage::CopyDst;
-    wgpu::Buffer buffer = device.CreateBuffer(&desc);
-
-    std::vector<uint8_t> data(256, 0x41);
-    queue.WriteBuffer(buffer, 0, data.data(), data.size());
-
-    buffer.Destroy();
-
-    queue.Submit(0, nullptr);
-    WaitForAllOperations();
-}
-
-// Regression test: dropping the last reference to a mappable buffer with a pending
-// Queue::WriteBuffer before Submit() must keep the buffer alive until CPU sync flush completes.
-TEST_P(BufferMappableWriteDestroyTests, WriteMappableBufferThenReleaseBeforeSubmit) {
-    wgpu::BufferDescriptor desc;
-    desc.size = 256;
-    desc.usage = wgpu::BufferUsage::MapRead | wgpu::BufferUsage::CopyDst;
-    wgpu::Buffer buffer = device.CreateBuffer(&desc);
-
-    std::vector<uint8_t> data(256, 0x41);
-    queue.WriteBuffer(buffer, 0, data.data(), data.size());
-
-    buffer = nullptr;
-
-    queue.Submit(0, nullptr);
-    WaitForAllOperations();
-}
-
-DAWN_INSTANTIATE_TEST(BufferMappableWriteDestroyTests,
-                      D3D11Backend(),
-                      D3D11Backend({"d3d11_disable_map_on_default_buffers"}),
-                      D3D12Backend(),
-                      MetalBackend(),
-                      OpenGLBackend(),
-                      OpenGLESBackend(),
-                      VulkanBackend(),
-                      WebGPUBackend());
-
 // Selects which buffer-mapping extended-usages feature a test requires. Both features share the
 // same MapWrite test bodies; BufferMapWriteExtendedUsages only lifts usage restrictions for
 // MapWrite buffers, so its parameterization skips the MapRead-only paths.
@@ -1877,6 +1831,68 @@ TEST_P(BufferMapExtendedUsagesTests, QueueWriteMappableBuffer) {
     queue.WriteBuffer(buffer, 0, &myData, kSize);
 
     EXPECT_BUFFER_U32_EQ(myData, buffer, 0);
+}
+
+// Regression test: Queue::WriteBuffer on a mappable buffer with separate CPU/GPU storages followed
+// by Destroy() before Submit() must not dereference cleared storages during CPU sync flush.
+TEST_P(BufferMapExtendedUsagesTests, QueueWriteMappableBufferThenDestroyBeforeSubmit) {
+    std::vector<wgpu::BufferUsage> usages = {
+        wgpu::BufferUsage::MapWrite | wgpu::BufferUsage::CopyDst | wgpu::BufferUsage::Storage,
+        wgpu::BufferUsage::MapWrite | wgpu::BufferUsage::CopyDst | wgpu::BufferUsage::Uniform,
+    };
+    if (CanTestMapRead()) {
+        usages.push_back(wgpu::BufferUsage::MapRead | wgpu::BufferUsage::CopyDst);
+        usages.push_back(wgpu::BufferUsage::MapRead | wgpu::BufferUsage::CopyDst |
+                         wgpu::BufferUsage::Storage);
+        usages.push_back(wgpu::BufferUsage::MapRead | wgpu::BufferUsage::CopyDst |
+                         wgpu::BufferUsage::Uniform);
+    }
+
+    std::vector<uint8_t> data(256, 0x41);
+    for (wgpu::BufferUsage usage : usages) {
+        wgpu::BufferDescriptor desc;
+        desc.size = data.size();
+        desc.usage = usage;
+        wgpu::Buffer buffer = device.CreateBuffer(&desc);
+
+        queue.WriteBuffer(buffer, 0, data.data(), data.size());
+
+        buffer.Destroy();
+
+        queue.Submit(0, nullptr);
+        WaitForAllOperations();
+    }
+}
+
+// Regression test: dropping the last reference to a mappable buffer with a pending
+// Queue::WriteBuffer before Submit() must keep the buffer alive until CPU sync flush completes.
+TEST_P(BufferMapExtendedUsagesTests, QueueWriteMappableBufferThenReleaseBeforeSubmit) {
+    std::vector<wgpu::BufferUsage> usages = {
+        wgpu::BufferUsage::MapWrite | wgpu::BufferUsage::CopyDst | wgpu::BufferUsage::Storage,
+        wgpu::BufferUsage::MapWrite | wgpu::BufferUsage::CopyDst | wgpu::BufferUsage::Uniform,
+    };
+    if (CanTestMapRead()) {
+        usages.push_back(wgpu::BufferUsage::MapRead | wgpu::BufferUsage::CopyDst);
+        usages.push_back(wgpu::BufferUsage::MapRead | wgpu::BufferUsage::CopyDst |
+                         wgpu::BufferUsage::Storage);
+        usages.push_back(wgpu::BufferUsage::MapRead | wgpu::BufferUsage::CopyDst |
+                         wgpu::BufferUsage::Uniform);
+    }
+
+    std::vector<uint8_t> data(256, 0x41);
+    for (wgpu::BufferUsage usage : usages) {
+        wgpu::BufferDescriptor desc;
+        desc.size = data.size();
+        desc.usage = usage;
+        wgpu::Buffer buffer = device.CreateBuffer(&desc);
+
+        queue.WriteBuffer(buffer, 0, data.data(), data.size());
+
+        buffer = nullptr;
+
+        queue.Submit(0, nullptr);
+        WaitForAllOperations();
+    }
 }
 
 // Test that mapping a vertex buffer, modifying the data then draw with the buffer works.
