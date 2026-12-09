@@ -27,14 +27,32 @@
 
 #include "src/tint/utils/strconv/float_to_string.h"
 
+#include <array>
+#include <charconv>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
+#include <functional>
 #include <iomanip>
+#include <limits>
+#include <memory>
+#include <string_view>
 
 #include "src/tint/utils/ice/ice.h"
 #include "src/tint/utils/memory/bitcast.h"
+#include "src/tint/utils/strconv/parse_num.h"
 #include "src/tint/utils/text/string_stream.h"
 #include "src/utils/compiler.h"
+
+// Apple's libc++ makes the floating-point std::to_chars() unavailable when targeting OS versions
+// before macOS 13.3 and iOS 16.3, even behind a runtime availability check.
+#if defined(_LIBCPP_AVAILABILITY_HAS_NO_TO_CHARS_FLOATING_POINT) || \
+    (defined(_LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT) &&   \
+     !_LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT)
+#define TINT_HAS_FLOAT_TO_CHARS 0
+#else
+#define TINT_HAS_FLOAT_TO_CHARS 1
+#endif
 
 namespace tint::strconv {
 
@@ -63,8 +81,91 @@ struct Traits<double> {
     static constexpr int kMantissaBits = 52;
 };
 
+#if TINT_HAS_FLOAT_TO_CHARS
+
+/// The number of decimals that StringStream prints in fixed-point.
+constexpr int kFixedPointDecimals = 20;
+
+/// 2 to the power of kFixedPointDecimals.
+constexpr double kFixedPointScale = static_cast<double>(uint64_t{1} << kFixedPointDecimals);
+
+/// StringStream only prints in fixed-point if the text is shorter than this.
+constexpr size_t kFixedPointLengthLimit = 45;
+
+/// The most characters that a finite double needs in fixed-point: a sign, 309 integer digits, the
+/// decimal point and the decimals.
+constexpr int kMaxFixedPointChars =
+    1 + (std::numeric_limits<double>::max_exponent10 + 1) + 1 + kFixedPointDecimals;
+
+/// The size of the buffer that a value is printed into.
+constexpr int kBufferSize = 400;
+static_assert(kBufferSize >= kMaxFixedPointChars);
+
+/// @returns true if @p str, which is @p value printed in fixed-point with kFixedPointDecimals
+/// decimals, parses back as @p value
+template <typename F>
+bool ParsesBackAs(std::string_view str, F value) {
+    // Parsing is slow, so first check whether the value has at most kFixedPointDecimals fractional
+    // bits. If it does, the decimals are exact and parse back as the value. Scaling by
+    // kFixedPointScale is exact, and a value that overflows to infinity is an integer.
+    const double scaled = static_cast<double>(value) * kFixedPointScale;
+    if (std::equal_to<double>()(scaled, std::trunc(scaled))) {
+        return true;
+    }
+    // Parse as a double, as StringStream does.
+    auto parsed = ParseDouble(str);
+    return parsed == Success && std::equal_to<F>()(static_cast<F>(parsed.Get()), value);
+}
+
+/// Appends the finite value @p value to @p out, with the same text that StringStream prints for it,
+/// but without using iostreams.
+/// StringStream prints the value in fixed-point with kFixedPointDecimals decimals and trailing
+/// zeros removed, if that parses back as the value and is shorter than kFixedPointLengthLimit
+/// characters. Otherwise it prints the value with max_digits10 significant digits, in printf's %g
+/// style. std::to_chars() with a precision produces the same text as printf.
+template <typename F>
+void AppendFinite(std::string& out, F value) {
+    // StringStream prints a float as a double.
+    const auto d = static_cast<double>(value);
+
+    std::array<char, kBufferSize> buf{};
+
+    // Print the value in fixed-point, and use that if it parses back as the value and is not too
+    // long.
+    auto fixed = std::to_chars(buf.data(), std::to_address(buf.end()), d, std::chars_format::fixed,
+                               kFixedPointDecimals);
+    std::string_view str(buf.begin(), buf.end());
+    str = str.substr(0, static_cast<size_t>(fixed.ptr - buf.data()));
+    if (ParsesBackAs(str, value)) {
+        // Remove trailing zeros, but keep at least one digit after the decimal point.
+        while (str.size() >= 2 && str.back() == '0' && str[str.size() - 2] != '.') {
+            str.remove_suffix(1);
+        }
+        // The lowest float needs 42 characters in fixed-point. Doubles can need over 300, so the
+        // limit stops those from cluttering the output.
+        if (str.size() < kFixedPointLengthLimit) {
+            out += str;
+            return;
+        }
+    }
+
+    // Otherwise, print the value with enough significant digits to parse back as the value.
+    auto general = std::to_chars(buf.data(), std::to_address(buf.end()), d,
+                                 std::chars_format::general, std::numeric_limits<F>::max_digits10);
+    out.append(buf.data(), static_cast<size_t>(general.ptr - buf.data()));
+}
+
+#endif  // TINT_HAS_FLOAT_TO_CHARS
+
 template <typename F>
 std::string ToString(F f) {
+#if TINT_HAS_FLOAT_TO_CHARS
+    if (std::isfinite(f)) {
+        std::string out;
+        AppendFinite(out, f);
+        return out;
+    }
+#endif
     StringStream s;
     s << f;
     return s.str();
@@ -74,6 +175,21 @@ template <typename F>
 std::string ToBitPreservingString(F f) {
     using T = Traits<F>;
     using uint_t = typename T::uint_t;
+
+#if TINT_HAS_FLOAT_TO_CHARS
+    // Zero and normal values: the sign, then the magnitude as ToString() prints it.
+    const int fp_class = std::fpclassify(f);
+    if (fp_class == FP_ZERO || fp_class == FP_NORMAL) {
+        std::string out;
+        auto bits = tint::Bitcast<uint_t>(f);
+        if (bits & T::kSignMask) {
+            out += '-';
+            bits &= ~T::kSignMask;
+        }
+        AppendFinite(out, tint::Bitcast<F>(bits));
+        return out;
+    }
+#endif
 
     // For the NaN case, avoid handling the number as a floating point value.
     // Some machines will modify the top bit in the mantissa of a NaN.
