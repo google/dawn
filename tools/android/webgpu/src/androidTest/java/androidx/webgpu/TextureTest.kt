@@ -27,11 +27,13 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -434,7 +436,9 @@ class TextureTest {
           }
         }
       } finally {
-        pollingJob.cancelAndJoin()
+        withContext(NonCancellable) {
+          pollingJob.cancelAndJoin()
+        }
         silentWebGpu.close()
       }
     }

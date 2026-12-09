@@ -33,6 +33,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assume
 import org.junit.Before
@@ -151,12 +152,12 @@ class SurfaceTest {
   @Test
   fun createSurface_withValidAndReleasedSurface() {
     runBlocking {
-      webGpu.execute {
+      webGpu.execute<Unit> {
         webGpu.instance.createSurface(
           GPUSurfaceDescriptor(label = "test-surface", surface = validSurface)
         ).use { gpuSurface ->
           assertNotEquals(0L, gpuSurface.handle)
-          gpuSurface.getCapabilities(webGpu.adapter)
+          assertNotNull(gpuSurface.getCapabilities(webGpu.adapter))
         }
 
         webGpu.instance.createSurface(
@@ -166,7 +167,7 @@ class SurfaceTest {
             .build()
         ).use { gpuSurface ->
           assertNotEquals(0L, gpuSurface.handle)
-          gpuSurface.getCapabilities(webGpu.adapter)
+          assertNotNull(gpuSurface.getCapabilities(webGpu.adapter))
         }
 
         val tempTexture = SurfaceTexture(0)
@@ -174,7 +175,7 @@ class SurfaceTest {
         releasedSurface.release()
         try {
           assertThrows(IllegalArgumentException::class.java) {
-            webGpu.instance.createSurface(GPUSurfaceDescriptor(surface = releasedSurface))
+            webGpu.instance.createSurface(GPUSurfaceDescriptor(surface = releasedSurface)).close()
           }
         } finally {
           tempTexture.release()
@@ -204,7 +205,7 @@ class SurfaceTest {
           // Release the Java Surface while GPUSurface is still alive; Dawn must hold its own ref.
           tempSurface.release()
           // Exercise Dawn's retained ANativeWindow before releasing tempTexture.
-          gpuSurface.getCapabilities(webGpu.adapter)
+          assertNotNull(gpuSurface.getCapabilities(webGpu.adapter))
         } finally {
           gpuSurface?.close()
           tempSurface.release()
@@ -219,7 +220,7 @@ class SurfaceTest {
             assertNotEquals(0L, repeatedSurface.handle)
           }
         }
-        webGpu.webgpuSurface.getCapabilities(webGpu.adapter)
+        assertNotNull(webGpu.webgpuSurface.getCapabilities(webGpu.adapter))
       }
     }
   }
