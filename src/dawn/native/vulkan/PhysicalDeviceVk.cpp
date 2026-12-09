@@ -1497,9 +1497,10 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
 
         // TODO(590533194): re-enable IMG when the bug is fixed.
         // TODO(590821313): re-enable Nvidia when the bug is fixed.
+        // TODO(594866575): re-enable QC when the bug is fixed.
         if (GetDeviceInfo().HasExt(DeviceExt::FloatControls2) &&
             GetDeviceInfo().floatControls2Features.shaderFloatControls2 == VK_TRUE &&
-            !(IsAndroidImgTec() || IsNvidia())) {
+            !(IsAndroidImgTec() || IsNvidia() || IsAndroidQualcomm())) {
             if (preserve32Bit) {
                 setFC2_32Bit = true;
                 deviceToggles->Default(Toggle::SpirvFloatControls2_32bit, true);
