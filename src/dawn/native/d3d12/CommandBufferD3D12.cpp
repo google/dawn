@@ -732,19 +732,13 @@ class BindGroupStateTracker : public BindGroupTrackerBase<false> {
             // dynamic resource bindings in the BGL by binding number. Because the BGL packs
             // (uniform and storage) dynamic buffers at the front, and are sorted by binding
             // number, we can retrieve them in the right order via the dynamicOffsets index.
-            const BindingInfo& bindingInfo = group->GetLayout()->GetBindingInfo(bindingIndex);
-
             if (bgl->IsStorageBufferBinding(bindingIndex)) {
                 // Dynamic storage buffers are already bound to the root descriptor table, and
                 // only need the dynamic offsets updated in the immediate data.
                 // Collect the offsets so we can update the immediates after the loop.
-                // PipelineLayoutD3D12 and BindGroupD3D12 reserve a slot for every dynamic storage
-                // buffer regardless of visibility, so keep slot alignment by writing 0 for None.
-                storageBufferDynamicOffsets.push_back(bindingInfo.visibility ==
-                                                              wgpu::ShaderStage::None
-                                                          ? 0u
-                                                          : uint32_t{dynamicOffsets[i]});
+                storageBufferDynamicOffsets.push_back(uint32_t{dynamicOffsets[i]});
             } else {
+                const BindingInfo& bindingInfo = group->GetLayout()->GetBindingInfo(bindingIndex);
                 if (bindingInfo.visibility == wgpu::ShaderStage::None) {
                     // Skip dynamic uniform buffers that are not visible. D3D12 does not have None
                     // visibility for root descriptors.
