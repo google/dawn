@@ -901,6 +901,98 @@ TEST_P(OOBDynamicBufferOffsetTests, NonVisibleBindingDoesNotDisableRobustness) {
     EXPECT_BUFFER_U32_RANGE_EQ(expected.data(), outBuf, 0, kBufferElems);
 }
 
+// Regression test: a dynamic storage buffer binding with ShaderStage::None visibility must not
+// shift immediate dynamic offset slots for subsequent visible dynamic storage buffers in the same
+// bind group on D3D12.
+TEST_P(OOBDynamicBufferOffsetTests, NonVisibleDynamicStorageBufferDoesNotShiftOffsets) {
+    constexpr uint32_t kSentinelSlice = 0x11111111u;
+    constexpr uint32_t kSentinelOutside = 0x22222222u;
+    constexpr uint64_t kSliceSize = 256;
+    const uint32_t kStride =
+        std::max<uint32_t>(256u, GetSupportedLimits().minStorageBufferOffsetAlignment);
+
+    std::vector<uint32_t> words((2 * kStride) / sizeof(uint32_t), 0xdeadbeefu);
+    words[0] = kSentinelSlice;
+    words[kStride / sizeof(uint32_t)] = kSentinelOutside;
+    wgpu::Buffer dataBuf = utils::CreateBufferFromData(
+        device, words.data(), words.size() * sizeof(uint32_t),
+        wgpu::BufferUsage::Storage | wgpu::BufferUsage::CopyDst);
+
+    wgpu::BufferDescriptor outDesc;
+    outDesc.size = 2 * sizeof(uint32_t);
+    outDesc.usage = wgpu::BufferUsage::Storage | wgpu::BufferUsage::CopySrc;
+    wgpu::Buffer outBuf = device.CreateBuffer(&outDesc);
+
+    wgpu::BindGroupLayout bglA = utils::MakeBindGroupLayout(
+        device, {
+                    {0, wgpu::ShaderStage::Compute, wgpu::BufferBindingType::ReadOnlyStorage, true},
+                    {1, wgpu::ShaderStage::Compute, wgpu::BufferBindingType::ReadOnlyStorage, true},
+                });
+    wgpu::BindGroupLayout bglB = utils::MakeBindGroupLayout(
+        device, {
+                    {0, wgpu::ShaderStage::None, wgpu::BufferBindingType::ReadOnlyStorage, true},
+                    {1, wgpu::ShaderStage::Compute, wgpu::BufferBindingType::ReadOnlyStorage, true},
+                });
+    wgpu::BindGroupLayout bglSink = utils::MakeBindGroupLayout(
+        device, {{0, wgpu::ShaderStage::Compute, wgpu::BufferBindingType::Storage}});
+
+    wgpu::ShaderModule moduleA = utils::CreateShaderModule(device, R"(
+        @group(0) @binding(0) var<storage, read> a0 : array<u32>;
+        @group(0) @binding(1) var<storage, read> a1 : array<u32>;
+        @group(1) @binding(0) var<storage, read_write> sink : array<u32>;
+
+        @compute @workgroup_size(1)
+        fn main() {
+            sink[0] = a0[0] + a1[0];
+        }
+    )");
+    wgpu::ShaderModule moduleB = utils::CreateShaderModule(device, R"(
+        @group(0) @binding(1) var<storage, read> b1 : array<u32>;
+        @group(1) @binding(0) var<storage, read_write> sink : array<u32>;
+
+        @compute @workgroup_size(1)
+        fn main() {
+            sink[1] = b1[0];
+        }
+    )");
+
+    wgpu::ComputePipelineDescriptor cpDescA;
+    cpDescA.layout = utils::MakePipelineLayout(device, {bglA, bglSink});
+    cpDescA.compute.module = moduleA;
+    wgpu::ComputePipeline pipelineA = device.CreateComputePipeline(&cpDescA);
+
+    wgpu::ComputePipelineDescriptor cpDescB;
+    cpDescB.layout = utils::MakePipelineLayout(device, {bglB, bglSink});
+    cpDescB.compute.module = moduleB;
+    wgpu::ComputePipeline pipelineB = device.CreateComputePipeline(&cpDescB);
+
+    wgpu::BindGroup bgA = utils::MakeBindGroup(
+        device, bglA, {{0, dataBuf, 0, kSliceSize}, {1, dataBuf, 0, kSliceSize}});
+    wgpu::BindGroup bgB = utils::MakeBindGroup(
+        device, bglB, {{0, dataBuf, 0, kSliceSize}, {1, dataBuf, 0, kSliceSize}});
+    wgpu::BindGroup bgSink = utils::MakeBindGroup(device, bglSink, {{0, outBuf}});
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+    pass.SetPipeline(pipelineA);
+    uint32_t offsetsA[2] = {0, kStride};
+    pass.SetBindGroup(0, bgA, 2, offsetsA);
+    pass.SetBindGroup(1, bgSink);
+    pass.DispatchWorkgroups(1);
+
+    pass.SetPipeline(pipelineB);
+    uint32_t offsetsB[2] = {0, 0};
+    pass.SetBindGroup(0, bgB, 2, offsetsB);
+    pass.DispatchWorkgroups(1);
+    pass.End();
+
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    EXPECT_BUFFER_U32_EQ(kSentinelSlice + kSentinelOutside, outBuf, 0);
+    EXPECT_BUFFER_U32_EQ(kSentinelSlice, outBuf, sizeof(uint32_t));
+}
+
 // DAWN_INSTANTIATE_TEST(OOBDynamicBufferOffsetTests, D3D12Backend());
 
 DAWN_INSTANTIATE_TEST(OOBDynamicBufferOffsetTests,
