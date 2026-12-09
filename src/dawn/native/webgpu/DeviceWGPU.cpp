@@ -84,6 +84,7 @@ constexpr Toggle kOuterToggles[] = {
     Toggle::DisableBindGroupLayoutEntryArraySize,
     Toggle::EnableImmediateErrorHandling,
     Toggle::EnableTintIRValidationAsserts,
+    Toggle::EmulateUnalignedCopyBufferToBuffer,
 
     // Toggles enabled by default for all backend, do not force set them to avoid warnings.
     Toggle::LazyClearResourceOnFirstUse,

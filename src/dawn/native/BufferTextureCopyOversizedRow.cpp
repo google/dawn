@@ -36,6 +36,7 @@
 #include "src/dawn/native/CommandEncoder.h"
 #include "src/dawn/native/Device.h"
 #include "src/dawn/native/Texture.h"
+#include "src/dawn/native/Toggles.h"
 
 namespace dawn::native {
 
@@ -76,40 +77,48 @@ ResultOrError<Ref<TextureBase>> CreateUnalignedTailScratchTexture(DeviceBase* de
 }
 
 // Copies `size` bytes from `srcBuffer[srcOffset]` to `dstBuffer[dstOffset]` (with 4-byte-aligned
-// offsets) without reading or writing past `size`. Copies the 4-byte-aligned prefix via
-// CopyBufferToBuffer and transfers any trailing 1-3 bytes through `*scratchTexture` (lazily
-// created as a `{remBytes, 1, 1}` R8Uint texture so callers can reuse it across rows).
-// TODO(crbug.com/590159189): Gate the scratch-texture tail behind a device toggle enabled only on
-// non-Apple Macs and WGPU, and remove it once unaligned CopyBufferToBuffer sizes are supported
-// (https://github.com/gpuweb/gpuweb/issues/5203).
-MaybeError CopyBufferToBufferWithUnalignedTail(CommandEncoder* commandEncoder,
-                                               CommandAllocator* allocator,
-                                               BufferBase* srcBuffer,
-                                               uint64_t srcOffset,
-                                               BufferBase* dstBuffer,
-                                               uint64_t dstOffset,
-                                               uint64_t size,
-                                               Ref<TextureBase>* scratchTexture) {
+// offsets) without reading or writing past `size`. When EmulateUnalignedCopyBufferToBuffer is
+// disabled, issues a single direct CopyBufferToBufferCmd with exact `size`. Otherwise, copies the
+// 4-byte-aligned prefix via CopyBufferToBuffer and transfers any trailing 1-3 bytes through
+// `*scratchTexture` (lazily created as a `{remBytes, 1, 1}` R8Uint texture so callers can reuse it
+// across rows).
+MaybeError CopyBufferToBuffer(CommandEncoder* commandEncoder,
+                              CommandAllocator* allocator,
+                              BufferBase* srcBuffer,
+                              uint64_t srcOffset,
+                              BufferBase* dstBuffer,
+                              uint64_t dstOffset,
+                              uint64_t size,
+                              Ref<TextureBase>* scratchTexture) {
     DAWN_ASSERT(srcOffset % kCopyBufferToBufferOffsetAlignment == 0);
     DAWN_ASSERT(dstOffset % kCopyBufferToBufferOffsetAlignment == 0);
     DAWN_ASSERT(srcOffset + size <= srcBuffer->GetSize());
     DAWN_ASSERT(dstOffset + size <= dstBuffer->GetSize());
 
-    const uint64_t alignedBytes = AlignDown(size, kCopyBufferToBufferOffsetAlignment);
-    if (alignedBytes > 0) {
+    const bool emulateUnalignedCopy =
+        commandEncoder->GetDevice()->IsToggleEnabled(Toggle::EmulateUnalignedCopyBufferToBuffer);
+    const uint64_t b2bBytes =
+        emulateUnalignedCopy ? AlignDown(size, kCopyBufferToBufferOffsetAlignment) : size;
+    if (b2bBytes > 0) {
         CopyBufferToBufferCmd* b2b =
             allocator->Allocate<CopyBufferToBufferCmd>(Command::CopyBufferToBuffer);
         b2b->source = srcBuffer;
         b2b->sourceOffset = srcOffset;
         b2b->destination = dstBuffer;
         b2b->destinationOffset = dstOffset;
-        b2b->size = alignedBytes;
+        b2b->size = b2bBytes;
     }
 
-    const uint32_t remBytes = checked_cast<uint32_t>(size - alignedBytes);
+    const uint32_t remBytes = checked_cast<uint32_t>(size - b2bBytes);
     if (remBytes == 0) {
         return {};
     }
+
+    // We only reach this tail copy when emulating unaligned copies with trailing 1-3 bytes.
+    // TODO(crbug.com/592744451): Remove this workaround once non-Apple Metal GPUs are no longer
+    // supported and WGPU supports unaligned CopyBufferToBuffer sizes
+    // (https://github.com/gpuweb/gpuweb/issues/5203).
+    DAWN_ASSERT(emulateUnalignedCopy);
 
     if (*scratchTexture == nullptr) {
         DAWN_TRY_ASSIGN(*scratchTexture,
@@ -119,12 +128,12 @@ MaybeError CopyBufferToBufferWithUnalignedTail(CommandEncoder* commandEncoder,
 
     TexelCopyBufferInfo tailSrc = {};
     tailSrc.buffer = srcBuffer;
-    tailSrc.layout.offset = srcOffset + alignedBytes;
+    tailSrc.layout.offset = srcOffset + b2bBytes;
     TexelCopyTextureInfo scratchInfo = {};
     scratchInfo.texture = scratchTexture->Get();
     TexelCopyBufferInfo tailDst = {};
     tailDst.buffer = dstBuffer;
-    tailDst.layout.offset = dstOffset + alignedBytes;
+    tailDst.layout.offset = dstOffset + b2bBytes;
     const Extent3D tailExtent = {remBytes, 1, 1};
     commandEncoder->APICopyBufferToTexture(&tailSrc, &scratchInfo, &tailExtent);
     commandEncoder->APICopyTextureToBuffer(&scratchInfo, &tailDst, &tailExtent);
@@ -348,14 +357,9 @@ MaybeError CopyBufferToTextureViaTempBufferForOversizedRow(CommandEncoder* comma
         for (BlockCount y{0u}; y < copySize.height; y += BlockCount{1u}) {
             const uint64_t rowOffset = layerOffset + static_cast<uint64_t>(y) * srcBytesPerRow;
             const uint64_t dstRowOffset = static_cast<uint64_t>(y) * compactBytesPerRow;
-            // Round up to 4 bytes when trailing source bytes are available so only a tightly sized
-            // final row needs the R8Uint tail copy.
-            const uint64_t bytesToCopy = (rowOffset + copyRowBytes <= bufferCopy.buffer->GetSize())
-                                             ? copyRowBytes
-                                             : rowBytes;
-            DAWN_TRY(CopyBufferToBufferWithUnalignedTail(
-                commandEncoder, allocator, bufferCopy.buffer.Get(), rowOffset, tempBuffer.Get(),
-                dstRowOffset, bytesToCopy, &scratchTexture));
+            DAWN_TRY(CopyBufferToBuffer(commandEncoder, allocator, bufferCopy.buffer.Get(),
+                                        rowOffset, tempBuffer.Get(), dstRowOffset, rowBytes,
+                                        &scratchTexture));
         }
 
         CopyBufferToTextureCmd* b2t =
@@ -427,9 +431,9 @@ MaybeError CopyTextureToBufferViaTempBufferForOversizedRow(CommandEncoder* comma
         for (BlockCount y{0u}; y < copySize.height; y += BlockCount{1u}) {
             const uint64_t srcRowOffset = static_cast<uint64_t>(y) * compactBytesPerRow;
             const uint64_t dstRowOffset = layerOffset + static_cast<uint64_t>(y) * dstBytesPerRow;
-            DAWN_TRY(CopyBufferToBufferWithUnalignedTail(
-                commandEncoder, allocator, tempBuffer.Get(), srcRowOffset, bufferCopy.buffer.Get(),
-                dstRowOffset, rowBytes, &scratchTexture));
+            DAWN_TRY(CopyBufferToBuffer(commandEncoder, allocator, tempBuffer.Get(), srcRowOffset,
+                                        bufferCopy.buffer.Get(), dstRowOffset, rowBytes,
+                                        &scratchTexture));
         }
     }
     return {};

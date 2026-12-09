@@ -627,6 +627,12 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         deviceToggles->Default(Toggle::MetalReplaceWorkgroupBoolWithU32, true);
     }
 
+    // Non-Apple Metal GPUs require CopyBufferToBuffer sizes to be a multiple of 4 bytes
+    // (https://github.com/gpuweb/gpuweb/issues/5203).
+    if (![*mDevice supportsFamily:MTLGPUFamilyApple1]) {
+        deviceToggles->Default(Toggle::EmulateUnalignedCopyBufferToBuffer, true);
+    }
+
     // Enable the integer range analysis for shader robustness by default if the corresponding
     // platform feature is enabled.
     deviceToggles->Default(

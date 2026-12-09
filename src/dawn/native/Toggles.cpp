@@ -1120,6 +1120,11 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
       "Split large basic blocks with a never-taken branch driven by a non-constant zero immediate "
       "to work around a shader compiler bug in Qualcomm's proprietary Adreno Vulkan driver.",
       "https://crbug.com/593056791", ToggleStage::Device}},
+    {Toggle::EmulateUnalignedCopyBufferToBuffer,
+     {"emulate_unaligned_copy_buffer_to_buffer",
+      "Emulate CopyBufferToBuffer with non-4-byte-aligned sizes by copying the 4-byte-aligned "
+      "prefix and transferring any trailing 1-3 bytes via an R8Uint scratch texture.",
+      "https://crbug.com/590159189", ToggleStage::Device}},
 
     // Comment to separate the }} so it is clearer what to copy-paste to add a toggle.
 }};

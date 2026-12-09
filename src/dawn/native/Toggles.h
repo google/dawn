@@ -259,6 +259,7 @@ enum class Toggle {
     VulkanForkExplicitLayoutMatrixStructs,
     VulkanGuardControlFlowConditions,
     VulkanSplitLargeBlocks,
+    EmulateUnalignedCopyBufferToBuffer,
 
     EnumCount,
     InvalidEnum = EnumCount,
