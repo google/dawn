@@ -416,7 +416,12 @@ deps = {
   },
 
   'third_party/zlib': {
-    'url': '{chromium_git}/chromium/src/third_party/zlib@6c58acf8b576ffb36af94ff5eedded7a0f3edb66',
+    'url': '{chromium_git}/chromium/src/third_party/zlib@f1ca9daf96877c13fec30fff5cd4d2f5c9cb581b',
+    'condition': 'dawn_standalone',
+  },
+
+  'third_party/minizip': {
+    'url': '{chromium_git}/chromium/src/third_party/minizip@80cac65badfb86bd0f29f0f225011c267fb176e7',
     'condition': 'dawn_standalone',
   },
 

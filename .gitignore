@@ -54,6 +54,7 @@
 /third_party/llvm-libclang
 /third_party/markupsafe
 /third_party/mesa/src
+/third_party/minizip
 /third_party/nasm/src
 /third_party/ninja
 /third_party/node

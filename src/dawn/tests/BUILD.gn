@@ -489,9 +489,9 @@ dawn_test("dawn_unittests") {
       "${dawn_root}/src/dawn/node/standalone:event_loop",
       "${dawn_root}/src/dawn/node/standalone:file_bundle",
       "${dawn_root}/src/dawn/node/standalone:polyfills",
+      "//third_party/minizip",
       "//third_party/v8/src:v8",
       "//third_party/v8/src:v8_libplatform",
-      "//third_party/zlib:minizip",
     ]
   }
 
