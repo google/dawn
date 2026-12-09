@@ -1062,16 +1062,16 @@ source_set("sources") {
     if (dawn_enable_spirv_validation) {
       defines += [ "DAWN_ENABLE_SPIRV_VALIDATION" ]
     }
+  }
 
-    # These backends can make use of RenderDoc's API
-    if (dawn_enable_d3d12 || (dawn_enable_vulkan && !is_fuchsia)) {
-      defines += [ "DAWN_ENABLE_RENDERDOC" ]
-      include_dirs += [ "$dawn_root/third_party/renderdoc" ]
-      sources += [
-        "utils/RenderDoc.cpp",
-        "utils/RenderDoc.h",
-      ]
-    }
+  # These backends can make use of RenderDoc's API
+  if (dawn_enable_d3d12 || (dawn_enable_vulkan && !is_fuchsia)) {
+    defines += [ "DAWN_ENABLE_RENDERDOC" ]
+    include_dirs += [ "$dawn_root/third_party/renderdoc" ]
+    sources += [
+      "utils/RenderDoc.cpp",
+      "utils/RenderDoc.h",
+    ]
   }
 }
 
