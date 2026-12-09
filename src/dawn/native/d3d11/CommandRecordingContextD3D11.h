@@ -34,7 +34,6 @@
 #include <utility>
 
 #include "absl/container/flat_hash_set.h"
-#include "absl/container/inlined_vector.h"
 #include "src/dawn/common/Constants.h"
 #include "src/dawn/common/Math.h"
 #include "src/dawn/common/MutexProtected.h"
@@ -84,6 +83,11 @@ class CommandRecordingContext {
         CommandRecordingContextGuard<CommandRecordingContext,
                                      ::dawn::detail::MutexProtectedTraits<CommandRecordingContext>>;
 
+    CommandRecordingContext();
+    ~CommandRecordingContext();
+    CommandRecordingContext(CommandRecordingContext&&);
+    CommandRecordingContext& operator=(CommandRecordingContext&&);
+
     MaybeError Initialize(Device* device);
     void Destroy();
 
@@ -123,9 +127,9 @@ class CommandRecordingContext {
 
     bool mNeedsFence = false;
 
-    // List of buffers to sync their CPU accessible storages.
-    // Use inlined vector to avoid heap allocation when the vector is empty.
-    absl::InlinedVector<GPUUsableBuffer*, 1> mBuffersToSyncWithCPU;
+    // Set of buffers to sync their CPU accessible storages. Keep a Ref because operations such as
+    // Queue::WriteBuffer record into pending commands without a CommandBuffer keeping them alive.
+    absl::flat_hash_set<Ref<GPUUsableBuffer>> mBuffersToSyncWithCPU;
 
     Ref<Device> mDevice;
 };
