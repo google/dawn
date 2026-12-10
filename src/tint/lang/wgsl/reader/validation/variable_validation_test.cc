@@ -30,9 +30,9 @@
 namespace tint::wgsl::reader {
 namespace {
 
-using ValVariableValidationTest = ValidationTest;
+using ValVariableTest = ValidationTest;
 
-TEST_F(ValVariableValidationTest, GlobalVariable_Immediate_Array) {
+TEST_F(ValVariableTest, GlobalVariable_Immediate_Array) {
     EXPECT_ERROR(R"(var<immediate> v : array<u32, 4>;)",
                  R"(input.wgsl:1:20 error: arrays cannot be used in the <immediate> address space
 var<immediate> v : array<u32, 4>;
@@ -44,7 +44,7 @@ var<immediate> v : array<u32, 4>;
 )");
 }
 
-TEST_F(ValVariableValidationTest, GlobalVariable_Immediate_ArrayInStruct) {
+TEST_F(ValVariableTest, GlobalVariable_Immediate_ArrayInStruct) {
     EXPECT_ERROR(R"(
 struct S {
   a : u32,
@@ -67,7 +67,7 @@ var<immediate> v : S;
 }
 
 // TODO(459529440): Enable once ProgramToIr calls IR validator at end
-TEST_F(ValVariableValidationTest, DISABLED_FunctionScopeVar_ExcessiveElements) {
+TEST_F(ValVariableTest, DISABLED_FunctionScopeVar_ExcessiveElements) {
     EXPECT_ERROR(
         R"(
 fn main() {
@@ -81,7 +81,7 @@ fn main() {
 }
 
 // TODO(459529440): Enable once ProgramToIr calls IR validator at end
-TEST_F(ValVariableValidationTest, DISABLED_PrivateScopeVar_ExcessiveElements) {
+TEST_F(ValVariableTest, DISABLED_PrivateScopeVar_ExcessiveElements) {
     EXPECT_ERROR(
         R"(
 var<private> v : array<bool, 65535>;
@@ -93,7 +93,7 @@ var<private> v : array<bool, 65535>;
 }
 
 // TODO(459529440): ValVariableValidationTestEnable once ProgramToIr calls IR validator at end
-TEST_F(ValVariableValidationTest, DISABLED_NestedArray_ExcessiveElements) {
+TEST_F(ValVariableTest, DISABLED_NestedArray_ExcessiveElements) {
     EXPECT_ERROR(
         R"(
 fn main() {
@@ -107,7 +107,7 @@ fn main() {
 }
 
 // TODO(459529440): Enable once ProgramToIr calls IR validator at end
-TEST_F(ValVariableValidationTest, DISABLED_StructInArray_ExcessiveElements) {
+TEST_F(ValVariableTest, DISABLED_StructInArray_ExcessiveElements) {
     EXPECT_ERROR(
         R"(
 struct S {
@@ -127,7 +127,7 @@ fn main() {
 }
 
 // TODO(459529440): Enable once ProgramToIr calls IR validator at end
-TEST_F(ValVariableValidationTest, DISABLED_StructWithMultipleArrays_ExcessiveElements) {
+TEST_F(ValVariableTest, DISABLED_StructWithMultipleArrays_ExcessiveElements) {
     EXPECT_ERROR(
         R"(
 struct S {
@@ -144,14 +144,14 @@ fn main() {
 )");
 }
 
-TEST_F(ValVariableValidationTest, WorkgroupScopeVar_ExcessiveElements_Success) {
+TEST_F(ValVariableTest, WorkgroupScopeVar_ExcessiveElements_Success) {
     EXPECT_SUCCESS(R"(
 var<workgroup> v : array<bool, 65535>;
 )");
 }
 
 // TODO(459529440): Enable once ProgramToIr calls IR validator at end
-TEST_F(ValVariableValidationTest, DISABLED_Let_ExcessiveElements) {
+TEST_F(ValVariableTest, DISABLED_Let_ExcessiveElements) {
     EXPECT_ERROR(
         R"(
 fn main() {
@@ -164,7 +164,7 @@ fn main() {
 )");
 }
 
-TEST_F(ValVariableValidationTest, PhonyAssignment_ExcessiveElements) {
+TEST_F(ValVariableTest, PhonyAssignment_ExcessiveElements) {
     EXPECT_ERROR(
         R"(
 @group(0) @binding(0) var<storage> v : array<i32, 1000000>;
@@ -178,7 +178,7 @@ fn main() {
 )");
 }
 
-TEST_F(ValVariableValidationTest, ReturnType_ExcessiveElements) {
+TEST_F(ValVariableTest, ReturnType_ExcessiveElements) {
     EXPECT_ERROR(
         R"(
 @group(0) @binding(0) var<storage> v : array<i32, 1000000>;

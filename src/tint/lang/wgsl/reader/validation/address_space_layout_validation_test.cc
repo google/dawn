@@ -30,10 +30,10 @@
 namespace tint::wgsl::reader {
 namespace {
 
-using ValAddressSpaceLayoutValidationTest = ValidationTest;
+using ValAddressSpaceLayoutTest = ValidationTest;
 
 // Detect unaligned member for storage buffers
-TEST_F(ValAddressSpaceLayoutValidationTest, StorageBuffer_UnalignedMember) {
+TEST_F(ValAddressSpaceLayoutTest, StorageBuffer_UnalignedMember) {
     EXPECT_ERROR(R"(
 struct S {
     @size(5) a : f32,
@@ -48,7 +48,7 @@ input.wgsl:4:12 error: alignment must be a multiple of '4' bytes
 )");
 }
 
-TEST_F(ValAddressSpaceLayoutValidationTest, StorageBuffer_UnalignedMember_SuggestedFix) {
+TEST_F(ValAddressSpaceLayoutTest, StorageBuffer_UnalignedMember_SuggestedFix) {
     EXPECT_SUCCESS(R"(
 struct S {
     @size(5) a : f32,
@@ -59,7 +59,7 @@ struct S {
 }
 
 // Detect unaligned struct member for uniform buffers
-TEST_F(ValAddressSpaceLayoutValidationTest, UniformBuffer_UnalignedMember_Struct) {
+TEST_F(ValAddressSpaceLayoutTest, UniformBuffer_UnalignedMember_Struct) {
     EXPECT_ERROR(
         R"(
 struct Inner {
@@ -80,7 +80,7 @@ input.wgsl:8:12 error: alignment must be a multiple of '4' bytes
 )");
 }
 
-TEST_F(ValAddressSpaceLayoutValidationTest, UniformBuffer_UnalignedMember_Struct_SuggestedFix) {
+TEST_F(ValAddressSpaceLayoutTest, UniformBuffer_UnalignedMember_Struct_SuggestedFix) {
     EXPECT_SUCCESS(R"(
 struct Inner {
     scalar : i32,
@@ -94,8 +94,7 @@ struct Outer {
 @group(0) @binding(0) var<uniform> a : Outer;)");
 }
 
-TEST_F(ValAddressSpaceLayoutValidationTest,
-       UniformBuffer_MembersOffsetNotMultipleOf16_SuggestedFix) {
+TEST_F(ValAddressSpaceLayoutTest, UniformBuffer_MembersOffsetNotMultipleOf16_SuggestedFix) {
     EXPECT_SUCCESS(R"(
 struct Inner {
     @align(4) @size(5) scalar : i32,
@@ -111,7 +110,7 @@ struct Outer {
 
 // Make sure that this doesn't fail validation because vec3's align is 16, but
 // size is 12. 's' should be at offset 12, which is okay here.
-TEST_F(ValAddressSpaceLayoutValidationTest, UniformBuffer_Vec3MemberOffset_NoFail) {
+TEST_F(ValAddressSpaceLayoutTest, UniformBuffer_Vec3MemberOffset_NoFail) {
     EXPECT_SUCCESS(R"(
 struct ScalarPackedAtEndOfVec3 {
     v : vec3<f32>,
@@ -122,7 +121,7 @@ struct ScalarPackedAtEndOfVec3 {
 
 // Make sure that this doesn't fail validation because vec3's align is 8, but
 // size is 6. 's' should be at offset 6, which is okay here.
-TEST_F(ValAddressSpaceLayoutValidationTest, UniformBuffer_Vec3F16MemberOffset_NoFail) {
+TEST_F(ValAddressSpaceLayoutTest, UniformBuffer_Vec3F16MemberOffset_NoFail) {
     EXPECT_SUCCESS(R"(
 enable f16;
 struct ScalarPackedAtEndOfVec3 {
@@ -133,7 +132,7 @@ struct ScalarPackedAtEndOfVec3 {
 }
 
 // Detect unaligned member for immediate data buffers
-TEST_F(ValAddressSpaceLayoutValidationTest, Immediate_UnalignedMember) {
+TEST_F(ValAddressSpaceLayoutTest, Immediate_UnalignedMember) {
     EXPECT_ERROR(R"(
 struct S {
     @size(5) a : f32,
@@ -148,7 +147,7 @@ input.wgsl:4:12 error: alignment must be a multiple of '4' bytes
 )");
 }
 
-TEST_F(ValAddressSpaceLayoutValidationTest, Immediate_Aligned) {
+TEST_F(ValAddressSpaceLayoutTest, Immediate_Aligned) {
     EXPECT_SUCCESS(R"(
 struct S {
     @size(5) a : f32,

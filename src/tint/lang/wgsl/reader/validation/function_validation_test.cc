@@ -30,9 +30,9 @@
 namespace tint::wgsl::reader {
 namespace {
 
-using ValFunctionValidationTest = ValidationTest;
+using ValFunctionTest = ValidationTest;
 
-TEST_F(ValFunctionValidationTest, Parameter_PointerImmediate_Array) {
+TEST_F(ValFunctionTest, Parameter_PointerImmediate_Array) {
     EXPECT_ERROR(R"(
 fn foo(p : ptr<immediate, array<f32, 2>>) { }
 )",
@@ -46,7 +46,7 @@ fn foo(p : ptr<immediate, array<f32, 2>>) { }
 )");
 }
 
-TEST_F(ValFunctionValidationTest, Parameter_PointerImmediate_ArrayInStruct) {
+TEST_F(ValFunctionTest, Parameter_PointerImmediate_ArrayInStruct) {
     EXPECT_ERROR(R"(
 struct S {
   a : array<f32, 2>,

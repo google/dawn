@@ -30,9 +30,9 @@
 namespace tint::wgsl::reader {
 namespace {
 
-using ValTypeValidationTest = ValidationTest;
+using ValTypeTest = ValidationTest;
 
-TEST_F(ValTypeValidationTest, ArraySize_FloatOverride) {
+TEST_F(ValTypeTest, ArraySize_FloatOverride) {
     EXPECT_ERROR(
         R"(
 override size = 10.0;

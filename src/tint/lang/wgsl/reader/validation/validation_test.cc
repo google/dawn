@@ -30,8 +30,6 @@
 namespace tint::wgsl::reader {
 namespace {
 
-using ValidationDeathTest = ValidationTest;
-
 TEST_F(ValidationTest, WorkgroupMemoryUsedInVertexStage) {
     EXPECT_ERROR(
         R"(
