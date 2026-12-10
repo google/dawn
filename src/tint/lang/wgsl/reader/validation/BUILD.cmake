@@ -43,6 +43,7 @@ if(TINT_BUILD_WGSL_READER)
 tint_add_target(tint_lang_wgsl_reader_validation_test test
   lang/wgsl/reader/validation/address_space_layout_validation_test.cc
   lang/wgsl/reader/validation/address_space_validation_test.cc
+  lang/wgsl/reader/validation/atomic_vec2u_min_max_extension_test.cc
   lang/wgsl/reader/validation/helper_test.cc
   lang/wgsl/reader/validation/helper_test.h
   lang/wgsl/reader/validation/interpolated_string_test.cc
