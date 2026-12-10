@@ -34,7 +34,7 @@ vars = {
   'dawn_agility_sdk_version': 'version:2@1.621.0',
   'dawn_direct3d_warp_version': 'version:3@1.0.23.chromium.1',
   'dawn_bazelisk_version': 'version:3@1.29.0',
-  'dawn_llvm-dev_version': 'version:3@22.1.8',
+  'dawn_llvm-dev_version': 'version:3@23.1.7',
   'dawn_zstd_version': 'Lf-seQJdussz81cZXnez5xIxEdkejDRxKumQpHbHMOUC',
 
   # GN variable required by //testing that will be output in the gclient_args.gni
