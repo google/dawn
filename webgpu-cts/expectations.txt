@@ -514,6 +514,7 @@ crbug.com/42240899 [ android-r ] webgpu:api,validation,encoding,cmds,copyTexture
 # Miscellaneous flakes
 crbug.com/42241275 [ dawn-backend-validation intel-0x9bc5 ubuntu ] webgpu:api,operation,command_buffer,image_copy:origins_and_extents:initMethod="WriteTexture";checkMethod="FullCopyT2B";* [ RetryOnFailure ]
 crbug.com/42241275 [ intel-0x9bc5 ubuntu ] webgpu:api,operation,command_buffer,image_copy:* [ RetryOnFailure ]
+crbug.com/588222637 [ intel-0x9bc5 ubuntu ] webgpu:api,operation,command_buffer,image_copy:origins_and_extents:initMethod="WriteTexture";checkMethod="FullCopyT2B";format="eac-r11unorm";dimension="2d" [ Failure ]
 
 # Occlusion result incorrect with writeMask 0 on Intel
 crbug.com/42240657 [ angle-d3d11 intel-0x9bc5 release win10 ] webgpu:api,operation,command_buffer,queries,occlusionQuery:occlusion_query,depth:writeMask=0;* [ Failure ]
