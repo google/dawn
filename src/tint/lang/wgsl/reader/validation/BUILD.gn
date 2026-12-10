@@ -59,6 +59,7 @@ if (tint_build_unittests) {
         "type_validation_test.cc",
         "uniformity_test.cc",
         "validation_test.cc",
+        "variable_validation_test.cc",
       ]
       deps = [
         "${dawn_root}/src/utils",

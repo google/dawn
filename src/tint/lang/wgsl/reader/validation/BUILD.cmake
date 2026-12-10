@@ -54,6 +54,7 @@ tint_add_target(tint_lang_wgsl_reader_validation_test test
   lang/wgsl/reader/validation/type_validation_test.cc
   lang/wgsl/reader/validation/uniformity_test.cc
   lang/wgsl/reader/validation/validation_test.cc
+  lang/wgsl/reader/validation/variable_validation_test.cc
 )
 
 tint_target_add_dependencies(tint_lang_wgsl_reader_validation_test test

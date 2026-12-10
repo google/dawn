@@ -57,6 +57,7 @@ cc_library(
     "type_validation_test.cc",
     "uniformity_test.cc",
     "validation_test.cc",
+    "variable_validation_test.cc",
   ],
   deps = [
     "//src/tint/api/common",
