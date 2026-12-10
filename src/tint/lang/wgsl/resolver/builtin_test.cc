@@ -259,26 +259,6 @@ TEST_F(ResolverBuiltinArrayTest, ArrayLength_Vector) {
     EXPECT_TRUE(TypeOf(call)->Is<core::type::U32>());
 }
 
-TEST_F(ResolverBuiltinArrayTest, ArrayLength_Buffer_Workgroup) {
-    EXPECT_SUCCESS(R"(
-fn bar(p : ptr<workgroup, buffer>) -> u32 {
-  return arrayLength(bufferView<array<u32>>(p, 0));
-}
-fn foo(p : ptr<workgroup, buffer<128>>) -> u32 {
-  return arrayLength(bufferArrayView<array<u32>>(p, 0, 128));
-})");
-}
-
-TEST_F(ResolverBuiltinArrayTest, ArrayLength_Buffer_Uniform) {
-    EXPECT_SUCCESS(R"(
-fn bar(p : ptr<uniform, buffer>) -> u32 {
-  return arrayLength(bufferView<array<u32>>(p, 0));
-}
-fn foo(p : ptr<uniform, buffer<128>>) -> u32 {
-  return arrayLength(bufferArrayView<array<u32>>(p, 0, 128));
-})");
-}
-
 TEST_F(ResolverBuiltinArrayTest, ArrayLength_Error_ArraySized) {
     GlobalVar("arr", ty.array<i32, 4>(), core::AddressSpace::kPrivate);
     auto* call = Call("arrayLength", AddressOf("arr"));

@@ -50,6 +50,7 @@ if (tint_build_unittests) {
         "address_space_validation_test.cc",
         "atomic_vec2u_min_max_extension_test.cc",
         "buffer_test.cc",
+        "builtin_test.cc",
         "helper_test.cc",
         "helper_test.h",
         "interpolated_string_test.cc",
