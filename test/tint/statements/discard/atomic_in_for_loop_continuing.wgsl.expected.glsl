@@ -46,10 +46,11 @@ int foo_inner(float v_1, vec2 coord) {
       }
     }
   }
+  int v_5 = result;
   if (!(continue_execution)) {
     discard;
   }
-  return result;
+  return v_5;
 }
 void main() {
   foo_loc0_Output = foo_inner(tint_interstage_location0, tint_interstage_location1);

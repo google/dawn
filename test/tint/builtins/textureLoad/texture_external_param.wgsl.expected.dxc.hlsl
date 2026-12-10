@@ -107,88 +107,89 @@ float4 tint_TextureLoadMultiplanarExternal(Texture2D<float4> plane_0, Texture2D<
     v_14 = mul(params.yuvToRgbConversionMatrix, float4(v_17, plane_1.Load(int3(int2(tint_v2f32_to_v2u32((v_12 * params.plane1CoordFactor))), int(0))).xy, 1.0f));
     v_15 = 1.0f;
   }
-  float3 v_18 = v_14;
-  float3 v_19 = (0.0f).xxx;
+  float v_18 = v_15;
+  float3 v_19 = v_14;
+  float3 v_20 = (0.0f).xxx;
   if ((params.doYuvToRgbConversionOnly == 0u)) {
-    tint_TransferFunctionParams v_20 = params.srcTransferFunction;
-    float3 v_21 = tint_ApplySrcTransferFunction(v_18, v_20);
-    float3 v_22 = (0.0f).xxx;
+    tint_TransferFunctionParams v_21 = params.srcTransferFunction;
+    float3 v_22 = tint_ApplySrcTransferFunction(v_19, v_21);
+    float3 v_23 = (0.0f).xxx;
     if ((params.ootfParam.w != 0.0f)) {
-      float v_23 = dot(params.ootfParam.xyz, v_21);
-      v_22 = (v_21 * (float(sign(v_23)) * pow(abs(v_23), params.ootfParam.w)));
+      float v_24 = dot(params.ootfParam.xyz, v_22);
+      v_23 = (v_22 * (float(sign(v_24)) * pow(abs(v_24), params.ootfParam.w)));
     } else {
-      v_22 = v_21;
+      v_23 = v_22;
     }
-    tint_TransferFunctionParams v_24 = params.dstTransferFunction;
-    v_19 = tint_ApplyGammaTransferFunction(mul(v_22, params.gamutConversionMatrix), v_24);
+    tint_TransferFunctionParams v_25 = params.dstTransferFunction;
+    v_20 = tint_ApplyGammaTransferFunction(mul(v_23, params.gamutConversionMatrix), v_25);
   } else {
-    v_19 = v_18;
+    v_20 = v_19;
   }
-  return float4(v_19, v_15);
+  return float4(v_20, v_18);
 }
 
 float4 textureLoad2d(Texture2D<float4> texture_plane0, Texture2D<float4> texture_plane1, tint_ExternalTextureParams texture_params, int2 coords) {
   return tint_TextureLoadMultiplanarExternal(texture_plane0, texture_plane1, texture_params, uint2(coords));
 }
 
-float3x2 v_25(uint start_byte_offset) {
-  uint4 v_26 = arg_0_params[(start_byte_offset / 16u)];
-  uint v_27 = (8u + start_byte_offset);
-  uint4 v_28 = arg_0_params[(v_27 / 16u)];
-  uint v_29 = (16u + start_byte_offset);
-  uint4 v_30 = arg_0_params[(v_29 / 16u)];
-  return float3x2(asfloat(select((((start_byte_offset & 15u) >> 2u) == 2u), v_26.zw, v_26.xy)), asfloat(select((((v_27 & 15u) >> 2u) == 2u), v_28.zw, v_28.xy)), asfloat(select((((v_29 & 15u) >> 2u) == 2u), v_30.zw, v_30.xy)));
+float3x2 v_26(uint start_byte_offset) {
+  uint4 v_27 = arg_0_params[(start_byte_offset / 16u)];
+  uint v_28 = (8u + start_byte_offset);
+  uint4 v_29 = arg_0_params[(v_28 / 16u)];
+  uint v_30 = (16u + start_byte_offset);
+  uint4 v_31 = arg_0_params[(v_30 / 16u)];
+  return float3x2(asfloat(select((((start_byte_offset & 15u) >> 2u) == 2u), v_27.zw, v_27.xy)), asfloat(select((((v_28 & 15u) >> 2u) == 2u), v_29.zw, v_29.xy)), asfloat(select((((v_30 & 15u) >> 2u) == 2u), v_31.zw, v_31.xy)));
 }
 
-float3x3 v_31(uint start_byte_offset) {
+float3x3 v_32(uint start_byte_offset) {
   return float3x3(asfloat(arg_0_params[(start_byte_offset / 16u)].xyz), asfloat(arg_0_params[((16u + start_byte_offset) / 16u)].xyz), asfloat(arg_0_params[((32u + start_byte_offset) / 16u)].xyz));
 }
 
-tint_TransferFunctionParams v_32(uint start_byte_offset) {
-  uint v_33 = (4u + start_byte_offset);
-  uint v_34 = (8u + start_byte_offset);
-  uint v_35 = (12u + start_byte_offset);
-  uint v_36 = (16u + start_byte_offset);
-  uint v_37 = (20u + start_byte_offset);
-  uint v_38 = (24u + start_byte_offset);
-  uint v_39 = (28u + start_byte_offset);
-  tint_TransferFunctionParams v_40 = {arg_0_params[(start_byte_offset / 16u)][((start_byte_offset & 15u) >> 2u)], asfloat(arg_0_params[(v_33 / 16u)][((v_33 & 15u) >> 2u)]), asfloat(arg_0_params[(v_34 / 16u)][((v_34 & 15u) >> 2u)]), asfloat(arg_0_params[(v_35 / 16u)][((v_35 & 15u) >> 2u)]), asfloat(arg_0_params[(v_36 / 16u)][((v_36 & 15u) >> 2u)]), asfloat(arg_0_params[(v_37 / 16u)][((v_37 & 15u) >> 2u)]), asfloat(arg_0_params[(v_38 / 16u)][((v_38 & 15u) >> 2u)]), asfloat(arg_0_params[(v_39 / 16u)][((v_39 & 15u) >> 2u)])};
-  return v_40;
+tint_TransferFunctionParams v_33(uint start_byte_offset) {
+  uint v_34 = (4u + start_byte_offset);
+  uint v_35 = (8u + start_byte_offset);
+  uint v_36 = (12u + start_byte_offset);
+  uint v_37 = (16u + start_byte_offset);
+  uint v_38 = (20u + start_byte_offset);
+  uint v_39 = (24u + start_byte_offset);
+  uint v_40 = (28u + start_byte_offset);
+  tint_TransferFunctionParams v_41 = {arg_0_params[(start_byte_offset / 16u)][((start_byte_offset & 15u) >> 2u)], asfloat(arg_0_params[(v_34 / 16u)][((v_34 & 15u) >> 2u)]), asfloat(arg_0_params[(v_35 / 16u)][((v_35 & 15u) >> 2u)]), asfloat(arg_0_params[(v_36 / 16u)][((v_36 & 15u) >> 2u)]), asfloat(arg_0_params[(v_37 / 16u)][((v_37 & 15u) >> 2u)]), asfloat(arg_0_params[(v_38 / 16u)][((v_38 & 15u) >> 2u)]), asfloat(arg_0_params[(v_39 / 16u)][((v_39 & 15u) >> 2u)]), asfloat(arg_0_params[(v_40 / 16u)][((v_40 & 15u) >> 2u)])};
+  return v_41;
 }
 
-float3x4 v_41(uint start_byte_offset) {
+float3x4 v_42(uint start_byte_offset) {
   return float3x4(asfloat(arg_0_params[(start_byte_offset / 16u)]), asfloat(arg_0_params[((16u + start_byte_offset) / 16u)]), asfloat(arg_0_params[((32u + start_byte_offset) / 16u)]));
 }
 
-tint_ExternalTextureParams v_42(uint start_byte_offset) {
-  uint v_43 = arg_0_params[(start_byte_offset / 16u)][((start_byte_offset & 15u) >> 2u)];
-  uint v_44 = (4u + start_byte_offset);
-  uint v_45 = arg_0_params[(v_44 / 16u)][((v_44 & 15u) >> 2u)];
-  float3x4 v_46 = v_41((16u + start_byte_offset));
-  tint_TransferFunctionParams v_47 = v_32((64u + start_byte_offset));
-  tint_TransferFunctionParams v_48 = v_32((96u + start_byte_offset));
-  float3x3 v_49 = v_31((128u + start_byte_offset));
-  float3x2 v_50 = v_25((176u + start_byte_offset));
-  float3x2 v_51 = v_25((200u + start_byte_offset));
-  uint v_52 = (224u + start_byte_offset);
-  uint4 v_53 = arg_0_params[(v_52 / 16u)];
-  uint v_54 = (232u + start_byte_offset);
-  uint4 v_55 = arg_0_params[(v_54 / 16u)];
-  uint v_56 = (240u + start_byte_offset);
-  uint4 v_57 = arg_0_params[(v_56 / 16u)];
-  uint v_58 = (248u + start_byte_offset);
-  uint4 v_59 = arg_0_params[(v_58 / 16u)];
-  uint v_60 = (256u + start_byte_offset);
-  uint4 v_61 = arg_0_params[(v_60 / 16u)];
-  uint v_62 = (264u + start_byte_offset);
-  uint4 v_63 = arg_0_params[(v_62 / 16u)];
-  tint_ExternalTextureParams v_64 = {v_43, v_45, v_46, v_47, v_48, v_49, v_50, v_51, asfloat(select((((v_52 & 15u) >> 2u) == 2u), v_53.zw, v_53.xy)), asfloat(select((((v_54 & 15u) >> 2u) == 2u), v_55.zw, v_55.xy)), asfloat(select((((v_56 & 15u) >> 2u) == 2u), v_57.zw, v_57.xy)), asfloat(select((((v_58 & 15u) >> 2u) == 2u), v_59.zw, v_59.xy)), select((((v_60 & 15u) >> 2u) == 2u), v_61.zw, v_61.xy), asfloat(select((((v_62 & 15u) >> 2u) == 2u), v_63.zw, v_63.xy)), asfloat(arg_0_params[((272u + start_byte_offset) / 16u)])};
-  return v_64;
+tint_ExternalTextureParams v_43(uint start_byte_offset) {
+  uint v_44 = arg_0_params[(start_byte_offset / 16u)][((start_byte_offset & 15u) >> 2u)];
+  uint v_45 = (4u + start_byte_offset);
+  uint v_46 = arg_0_params[(v_45 / 16u)][((v_45 & 15u) >> 2u)];
+  float3x4 v_47 = v_42((16u + start_byte_offset));
+  tint_TransferFunctionParams v_48 = v_33((64u + start_byte_offset));
+  tint_TransferFunctionParams v_49 = v_33((96u + start_byte_offset));
+  float3x3 v_50 = v_32((128u + start_byte_offset));
+  float3x2 v_51 = v_26((176u + start_byte_offset));
+  float3x2 v_52 = v_26((200u + start_byte_offset));
+  uint v_53 = (224u + start_byte_offset);
+  uint4 v_54 = arg_0_params[(v_53 / 16u)];
+  uint v_55 = (232u + start_byte_offset);
+  uint4 v_56 = arg_0_params[(v_55 / 16u)];
+  uint v_57 = (240u + start_byte_offset);
+  uint4 v_58 = arg_0_params[(v_57 / 16u)];
+  uint v_59 = (248u + start_byte_offset);
+  uint4 v_60 = arg_0_params[(v_59 / 16u)];
+  uint v_61 = (256u + start_byte_offset);
+  uint4 v_62 = arg_0_params[(v_61 / 16u)];
+  uint v_63 = (264u + start_byte_offset);
+  uint4 v_64 = arg_0_params[(v_63 / 16u)];
+  tint_ExternalTextureParams v_65 = {v_44, v_46, v_47, v_48, v_49, v_50, v_51, v_52, asfloat(select((((v_53 & 15u) >> 2u) == 2u), v_54.zw, v_54.xy)), asfloat(select((((v_55 & 15u) >> 2u) == 2u), v_56.zw, v_56.xy)), asfloat(select((((v_57 & 15u) >> 2u) == 2u), v_58.zw, v_58.xy)), asfloat(select((((v_59 & 15u) >> 2u) == 2u), v_60.zw, v_60.xy)), select((((v_61 & 15u) >> 2u) == 2u), v_62.zw, v_62.xy), asfloat(select((((v_63 & 15u) >> 2u) == 2u), v_64.zw, v_64.xy)), asfloat(arg_0_params[((272u + start_byte_offset) / 16u)])};
+  return v_65;
 }
 
 void doTextureLoad() {
-  tint_ExternalTextureParams v_65 = v_42(0u);
-  float4 res = textureLoad2d(arg_0_plane0, arg_0_plane1, v_65, (int(0)).xx);
+  tint_ExternalTextureParams v_66 = v_43(0u);
+  float4 res = textureLoad2d(arg_0_plane0, arg_0_plane1, v_66, (int(0)).xx);
 }
 
 float4 vertex_main_inner() {
@@ -197,8 +198,8 @@ float4 vertex_main_inner() {
 }
 
 vertex_main_outputs vertex_main() {
-  vertex_main_outputs v_66 = {vertex_main_inner()};
-  return v_66;
+  vertex_main_outputs v_67 = {vertex_main_inner()};
+  return v_67;
 }
 
 //
@@ -306,88 +307,89 @@ float4 tint_TextureLoadMultiplanarExternal(Texture2D<float4> plane_0, Texture2D<
     v_14 = mul(params.yuvToRgbConversionMatrix, float4(v_17, plane_1.Load(int3(int2(tint_v2f32_to_v2u32((v_12 * params.plane1CoordFactor))), int(0))).xy, 1.0f));
     v_15 = 1.0f;
   }
-  float3 v_18 = v_14;
-  float3 v_19 = (0.0f).xxx;
+  float v_18 = v_15;
+  float3 v_19 = v_14;
+  float3 v_20 = (0.0f).xxx;
   if ((params.doYuvToRgbConversionOnly == 0u)) {
-    tint_TransferFunctionParams v_20 = params.srcTransferFunction;
-    float3 v_21 = tint_ApplySrcTransferFunction(v_18, v_20);
-    float3 v_22 = (0.0f).xxx;
+    tint_TransferFunctionParams v_21 = params.srcTransferFunction;
+    float3 v_22 = tint_ApplySrcTransferFunction(v_19, v_21);
+    float3 v_23 = (0.0f).xxx;
     if ((params.ootfParam.w != 0.0f)) {
-      float v_23 = dot(params.ootfParam.xyz, v_21);
-      v_22 = (v_21 * (float(sign(v_23)) * pow(abs(v_23), params.ootfParam.w)));
+      float v_24 = dot(params.ootfParam.xyz, v_22);
+      v_23 = (v_22 * (float(sign(v_24)) * pow(abs(v_24), params.ootfParam.w)));
     } else {
-      v_22 = v_21;
+      v_23 = v_22;
     }
-    tint_TransferFunctionParams v_24 = params.dstTransferFunction;
-    v_19 = tint_ApplyGammaTransferFunction(mul(v_22, params.gamutConversionMatrix), v_24);
+    tint_TransferFunctionParams v_25 = params.dstTransferFunction;
+    v_20 = tint_ApplyGammaTransferFunction(mul(v_23, params.gamutConversionMatrix), v_25);
   } else {
-    v_19 = v_18;
+    v_20 = v_19;
   }
-  return float4(v_19, v_15);
+  return float4(v_20, v_18);
 }
 
 float4 textureLoad2d(Texture2D<float4> texture_plane0, Texture2D<float4> texture_plane1, tint_ExternalTextureParams texture_params, int2 coords) {
   return tint_TextureLoadMultiplanarExternal(texture_plane0, texture_plane1, texture_params, uint2(coords));
 }
 
-float3x2 v_25(uint start_byte_offset) {
-  uint4 v_26 = arg_0_params[(start_byte_offset / 16u)];
-  uint v_27 = (8u + start_byte_offset);
-  uint4 v_28 = arg_0_params[(v_27 / 16u)];
-  uint v_29 = (16u + start_byte_offset);
-  uint4 v_30 = arg_0_params[(v_29 / 16u)];
-  return float3x2(asfloat(select((((start_byte_offset & 15u) >> 2u) == 2u), v_26.zw, v_26.xy)), asfloat(select((((v_27 & 15u) >> 2u) == 2u), v_28.zw, v_28.xy)), asfloat(select((((v_29 & 15u) >> 2u) == 2u), v_30.zw, v_30.xy)));
+float3x2 v_26(uint start_byte_offset) {
+  uint4 v_27 = arg_0_params[(start_byte_offset / 16u)];
+  uint v_28 = (8u + start_byte_offset);
+  uint4 v_29 = arg_0_params[(v_28 / 16u)];
+  uint v_30 = (16u + start_byte_offset);
+  uint4 v_31 = arg_0_params[(v_30 / 16u)];
+  return float3x2(asfloat(select((((start_byte_offset & 15u) >> 2u) == 2u), v_27.zw, v_27.xy)), asfloat(select((((v_28 & 15u) >> 2u) == 2u), v_29.zw, v_29.xy)), asfloat(select((((v_30 & 15u) >> 2u) == 2u), v_31.zw, v_31.xy)));
 }
 
-float3x3 v_31(uint start_byte_offset) {
+float3x3 v_32(uint start_byte_offset) {
   return float3x3(asfloat(arg_0_params[(start_byte_offset / 16u)].xyz), asfloat(arg_0_params[((16u + start_byte_offset) / 16u)].xyz), asfloat(arg_0_params[((32u + start_byte_offset) / 16u)].xyz));
 }
 
-tint_TransferFunctionParams v_32(uint start_byte_offset) {
-  uint v_33 = (4u + start_byte_offset);
-  uint v_34 = (8u + start_byte_offset);
-  uint v_35 = (12u + start_byte_offset);
-  uint v_36 = (16u + start_byte_offset);
-  uint v_37 = (20u + start_byte_offset);
-  uint v_38 = (24u + start_byte_offset);
-  uint v_39 = (28u + start_byte_offset);
-  tint_TransferFunctionParams v_40 = {arg_0_params[(start_byte_offset / 16u)][((start_byte_offset & 15u) >> 2u)], asfloat(arg_0_params[(v_33 / 16u)][((v_33 & 15u) >> 2u)]), asfloat(arg_0_params[(v_34 / 16u)][((v_34 & 15u) >> 2u)]), asfloat(arg_0_params[(v_35 / 16u)][((v_35 & 15u) >> 2u)]), asfloat(arg_0_params[(v_36 / 16u)][((v_36 & 15u) >> 2u)]), asfloat(arg_0_params[(v_37 / 16u)][((v_37 & 15u) >> 2u)]), asfloat(arg_0_params[(v_38 / 16u)][((v_38 & 15u) >> 2u)]), asfloat(arg_0_params[(v_39 / 16u)][((v_39 & 15u) >> 2u)])};
-  return v_40;
+tint_TransferFunctionParams v_33(uint start_byte_offset) {
+  uint v_34 = (4u + start_byte_offset);
+  uint v_35 = (8u + start_byte_offset);
+  uint v_36 = (12u + start_byte_offset);
+  uint v_37 = (16u + start_byte_offset);
+  uint v_38 = (20u + start_byte_offset);
+  uint v_39 = (24u + start_byte_offset);
+  uint v_40 = (28u + start_byte_offset);
+  tint_TransferFunctionParams v_41 = {arg_0_params[(start_byte_offset / 16u)][((start_byte_offset & 15u) >> 2u)], asfloat(arg_0_params[(v_34 / 16u)][((v_34 & 15u) >> 2u)]), asfloat(arg_0_params[(v_35 / 16u)][((v_35 & 15u) >> 2u)]), asfloat(arg_0_params[(v_36 / 16u)][((v_36 & 15u) >> 2u)]), asfloat(arg_0_params[(v_37 / 16u)][((v_37 & 15u) >> 2u)]), asfloat(arg_0_params[(v_38 / 16u)][((v_38 & 15u) >> 2u)]), asfloat(arg_0_params[(v_39 / 16u)][((v_39 & 15u) >> 2u)]), asfloat(arg_0_params[(v_40 / 16u)][((v_40 & 15u) >> 2u)])};
+  return v_41;
 }
 
-float3x4 v_41(uint start_byte_offset) {
+float3x4 v_42(uint start_byte_offset) {
   return float3x4(asfloat(arg_0_params[(start_byte_offset / 16u)]), asfloat(arg_0_params[((16u + start_byte_offset) / 16u)]), asfloat(arg_0_params[((32u + start_byte_offset) / 16u)]));
 }
 
-tint_ExternalTextureParams v_42(uint start_byte_offset) {
-  uint v_43 = arg_0_params[(start_byte_offset / 16u)][((start_byte_offset & 15u) >> 2u)];
-  uint v_44 = (4u + start_byte_offset);
-  uint v_45 = arg_0_params[(v_44 / 16u)][((v_44 & 15u) >> 2u)];
-  float3x4 v_46 = v_41((16u + start_byte_offset));
-  tint_TransferFunctionParams v_47 = v_32((64u + start_byte_offset));
-  tint_TransferFunctionParams v_48 = v_32((96u + start_byte_offset));
-  float3x3 v_49 = v_31((128u + start_byte_offset));
-  float3x2 v_50 = v_25((176u + start_byte_offset));
-  float3x2 v_51 = v_25((200u + start_byte_offset));
-  uint v_52 = (224u + start_byte_offset);
-  uint4 v_53 = arg_0_params[(v_52 / 16u)];
-  uint v_54 = (232u + start_byte_offset);
-  uint4 v_55 = arg_0_params[(v_54 / 16u)];
-  uint v_56 = (240u + start_byte_offset);
-  uint4 v_57 = arg_0_params[(v_56 / 16u)];
-  uint v_58 = (248u + start_byte_offset);
-  uint4 v_59 = arg_0_params[(v_58 / 16u)];
-  uint v_60 = (256u + start_byte_offset);
-  uint4 v_61 = arg_0_params[(v_60 / 16u)];
-  uint v_62 = (264u + start_byte_offset);
-  uint4 v_63 = arg_0_params[(v_62 / 16u)];
-  tint_ExternalTextureParams v_64 = {v_43, v_45, v_46, v_47, v_48, v_49, v_50, v_51, asfloat(select((((v_52 & 15u) >> 2u) == 2u), v_53.zw, v_53.xy)), asfloat(select((((v_54 & 15u) >> 2u) == 2u), v_55.zw, v_55.xy)), asfloat(select((((v_56 & 15u) >> 2u) == 2u), v_57.zw, v_57.xy)), asfloat(select((((v_58 & 15u) >> 2u) == 2u), v_59.zw, v_59.xy)), select((((v_60 & 15u) >> 2u) == 2u), v_61.zw, v_61.xy), asfloat(select((((v_62 & 15u) >> 2u) == 2u), v_63.zw, v_63.xy)), asfloat(arg_0_params[((272u + start_byte_offset) / 16u)])};
-  return v_64;
+tint_ExternalTextureParams v_43(uint start_byte_offset) {
+  uint v_44 = arg_0_params[(start_byte_offset / 16u)][((start_byte_offset & 15u) >> 2u)];
+  uint v_45 = (4u + start_byte_offset);
+  uint v_46 = arg_0_params[(v_45 / 16u)][((v_45 & 15u) >> 2u)];
+  float3x4 v_47 = v_42((16u + start_byte_offset));
+  tint_TransferFunctionParams v_48 = v_33((64u + start_byte_offset));
+  tint_TransferFunctionParams v_49 = v_33((96u + start_byte_offset));
+  float3x3 v_50 = v_32((128u + start_byte_offset));
+  float3x2 v_51 = v_26((176u + start_byte_offset));
+  float3x2 v_52 = v_26((200u + start_byte_offset));
+  uint v_53 = (224u + start_byte_offset);
+  uint4 v_54 = arg_0_params[(v_53 / 16u)];
+  uint v_55 = (232u + start_byte_offset);
+  uint4 v_56 = arg_0_params[(v_55 / 16u)];
+  uint v_57 = (240u + start_byte_offset);
+  uint4 v_58 = arg_0_params[(v_57 / 16u)];
+  uint v_59 = (248u + start_byte_offset);
+  uint4 v_60 = arg_0_params[(v_59 / 16u)];
+  uint v_61 = (256u + start_byte_offset);
+  uint4 v_62 = arg_0_params[(v_61 / 16u)];
+  uint v_63 = (264u + start_byte_offset);
+  uint4 v_64 = arg_0_params[(v_63 / 16u)];
+  tint_ExternalTextureParams v_65 = {v_44, v_46, v_47, v_48, v_49, v_50, v_51, v_52, asfloat(select((((v_53 & 15u) >> 2u) == 2u), v_54.zw, v_54.xy)), asfloat(select((((v_55 & 15u) >> 2u) == 2u), v_56.zw, v_56.xy)), asfloat(select((((v_57 & 15u) >> 2u) == 2u), v_58.zw, v_58.xy)), asfloat(select((((v_59 & 15u) >> 2u) == 2u), v_60.zw, v_60.xy)), select((((v_61 & 15u) >> 2u) == 2u), v_62.zw, v_62.xy), asfloat(select((((v_63 & 15u) >> 2u) == 2u), v_64.zw, v_64.xy)), asfloat(arg_0_params[((272u + start_byte_offset) / 16u)])};
+  return v_65;
 }
 
 void doTextureLoad() {
-  tint_ExternalTextureParams v_65 = v_42(0u);
-  float4 res = textureLoad2d(arg_0_plane0, arg_0_plane1, v_65, (int(0)).xx);
+  tint_ExternalTextureParams v_66 = v_43(0u);
+  float4 res = textureLoad2d(arg_0_plane0, arg_0_plane1, v_66, (int(0)).xx);
 }
 
 void fragment_main() {
@@ -499,88 +501,89 @@ float4 tint_TextureLoadMultiplanarExternal(Texture2D<float4> plane_0, Texture2D<
     v_14 = mul(params.yuvToRgbConversionMatrix, float4(v_17, plane_1.Load(int3(int2(tint_v2f32_to_v2u32((v_12 * params.plane1CoordFactor))), int(0))).xy, 1.0f));
     v_15 = 1.0f;
   }
-  float3 v_18 = v_14;
-  float3 v_19 = (0.0f).xxx;
+  float v_18 = v_15;
+  float3 v_19 = v_14;
+  float3 v_20 = (0.0f).xxx;
   if ((params.doYuvToRgbConversionOnly == 0u)) {
-    tint_TransferFunctionParams v_20 = params.srcTransferFunction;
-    float3 v_21 = tint_ApplySrcTransferFunction(v_18, v_20);
-    float3 v_22 = (0.0f).xxx;
+    tint_TransferFunctionParams v_21 = params.srcTransferFunction;
+    float3 v_22 = tint_ApplySrcTransferFunction(v_19, v_21);
+    float3 v_23 = (0.0f).xxx;
     if ((params.ootfParam.w != 0.0f)) {
-      float v_23 = dot(params.ootfParam.xyz, v_21);
-      v_22 = (v_21 * (float(sign(v_23)) * pow(abs(v_23), params.ootfParam.w)));
+      float v_24 = dot(params.ootfParam.xyz, v_22);
+      v_23 = (v_22 * (float(sign(v_24)) * pow(abs(v_24), params.ootfParam.w)));
     } else {
-      v_22 = v_21;
+      v_23 = v_22;
     }
-    tint_TransferFunctionParams v_24 = params.dstTransferFunction;
-    v_19 = tint_ApplyGammaTransferFunction(mul(v_22, params.gamutConversionMatrix), v_24);
+    tint_TransferFunctionParams v_25 = params.dstTransferFunction;
+    v_20 = tint_ApplyGammaTransferFunction(mul(v_23, params.gamutConversionMatrix), v_25);
   } else {
-    v_19 = v_18;
+    v_20 = v_19;
   }
-  return float4(v_19, v_15);
+  return float4(v_20, v_18);
 }
 
 float4 textureLoad2d(Texture2D<float4> texture_plane0, Texture2D<float4> texture_plane1, tint_ExternalTextureParams texture_params, int2 coords) {
   return tint_TextureLoadMultiplanarExternal(texture_plane0, texture_plane1, texture_params, uint2(coords));
 }
 
-float3x2 v_25(uint start_byte_offset) {
-  uint4 v_26 = arg_0_params[(start_byte_offset / 16u)];
-  uint v_27 = (8u + start_byte_offset);
-  uint4 v_28 = arg_0_params[(v_27 / 16u)];
-  uint v_29 = (16u + start_byte_offset);
-  uint4 v_30 = arg_0_params[(v_29 / 16u)];
-  return float3x2(asfloat(select((((start_byte_offset & 15u) >> 2u) == 2u), v_26.zw, v_26.xy)), asfloat(select((((v_27 & 15u) >> 2u) == 2u), v_28.zw, v_28.xy)), asfloat(select((((v_29 & 15u) >> 2u) == 2u), v_30.zw, v_30.xy)));
+float3x2 v_26(uint start_byte_offset) {
+  uint4 v_27 = arg_0_params[(start_byte_offset / 16u)];
+  uint v_28 = (8u + start_byte_offset);
+  uint4 v_29 = arg_0_params[(v_28 / 16u)];
+  uint v_30 = (16u + start_byte_offset);
+  uint4 v_31 = arg_0_params[(v_30 / 16u)];
+  return float3x2(asfloat(select((((start_byte_offset & 15u) >> 2u) == 2u), v_27.zw, v_27.xy)), asfloat(select((((v_28 & 15u) >> 2u) == 2u), v_29.zw, v_29.xy)), asfloat(select((((v_30 & 15u) >> 2u) == 2u), v_31.zw, v_31.xy)));
 }
 
-float3x3 v_31(uint start_byte_offset) {
+float3x3 v_32(uint start_byte_offset) {
   return float3x3(asfloat(arg_0_params[(start_byte_offset / 16u)].xyz), asfloat(arg_0_params[((16u + start_byte_offset) / 16u)].xyz), asfloat(arg_0_params[((32u + start_byte_offset) / 16u)].xyz));
 }
 
-tint_TransferFunctionParams v_32(uint start_byte_offset) {
-  uint v_33 = (4u + start_byte_offset);
-  uint v_34 = (8u + start_byte_offset);
-  uint v_35 = (12u + start_byte_offset);
-  uint v_36 = (16u + start_byte_offset);
-  uint v_37 = (20u + start_byte_offset);
-  uint v_38 = (24u + start_byte_offset);
-  uint v_39 = (28u + start_byte_offset);
-  tint_TransferFunctionParams v_40 = {arg_0_params[(start_byte_offset / 16u)][((start_byte_offset & 15u) >> 2u)], asfloat(arg_0_params[(v_33 / 16u)][((v_33 & 15u) >> 2u)]), asfloat(arg_0_params[(v_34 / 16u)][((v_34 & 15u) >> 2u)]), asfloat(arg_0_params[(v_35 / 16u)][((v_35 & 15u) >> 2u)]), asfloat(arg_0_params[(v_36 / 16u)][((v_36 & 15u) >> 2u)]), asfloat(arg_0_params[(v_37 / 16u)][((v_37 & 15u) >> 2u)]), asfloat(arg_0_params[(v_38 / 16u)][((v_38 & 15u) >> 2u)]), asfloat(arg_0_params[(v_39 / 16u)][((v_39 & 15u) >> 2u)])};
-  return v_40;
+tint_TransferFunctionParams v_33(uint start_byte_offset) {
+  uint v_34 = (4u + start_byte_offset);
+  uint v_35 = (8u + start_byte_offset);
+  uint v_36 = (12u + start_byte_offset);
+  uint v_37 = (16u + start_byte_offset);
+  uint v_38 = (20u + start_byte_offset);
+  uint v_39 = (24u + start_byte_offset);
+  uint v_40 = (28u + start_byte_offset);
+  tint_TransferFunctionParams v_41 = {arg_0_params[(start_byte_offset / 16u)][((start_byte_offset & 15u) >> 2u)], asfloat(arg_0_params[(v_34 / 16u)][((v_34 & 15u) >> 2u)]), asfloat(arg_0_params[(v_35 / 16u)][((v_35 & 15u) >> 2u)]), asfloat(arg_0_params[(v_36 / 16u)][((v_36 & 15u) >> 2u)]), asfloat(arg_0_params[(v_37 / 16u)][((v_37 & 15u) >> 2u)]), asfloat(arg_0_params[(v_38 / 16u)][((v_38 & 15u) >> 2u)]), asfloat(arg_0_params[(v_39 / 16u)][((v_39 & 15u) >> 2u)]), asfloat(arg_0_params[(v_40 / 16u)][((v_40 & 15u) >> 2u)])};
+  return v_41;
 }
 
-float3x4 v_41(uint start_byte_offset) {
+float3x4 v_42(uint start_byte_offset) {
   return float3x4(asfloat(arg_0_params[(start_byte_offset / 16u)]), asfloat(arg_0_params[((16u + start_byte_offset) / 16u)]), asfloat(arg_0_params[((32u + start_byte_offset) / 16u)]));
 }
 
-tint_ExternalTextureParams v_42(uint start_byte_offset) {
-  uint v_43 = arg_0_params[(start_byte_offset / 16u)][((start_byte_offset & 15u) >> 2u)];
-  uint v_44 = (4u + start_byte_offset);
-  uint v_45 = arg_0_params[(v_44 / 16u)][((v_44 & 15u) >> 2u)];
-  float3x4 v_46 = v_41((16u + start_byte_offset));
-  tint_TransferFunctionParams v_47 = v_32((64u + start_byte_offset));
-  tint_TransferFunctionParams v_48 = v_32((96u + start_byte_offset));
-  float3x3 v_49 = v_31((128u + start_byte_offset));
-  float3x2 v_50 = v_25((176u + start_byte_offset));
-  float3x2 v_51 = v_25((200u + start_byte_offset));
-  uint v_52 = (224u + start_byte_offset);
-  uint4 v_53 = arg_0_params[(v_52 / 16u)];
-  uint v_54 = (232u + start_byte_offset);
-  uint4 v_55 = arg_0_params[(v_54 / 16u)];
-  uint v_56 = (240u + start_byte_offset);
-  uint4 v_57 = arg_0_params[(v_56 / 16u)];
-  uint v_58 = (248u + start_byte_offset);
-  uint4 v_59 = arg_0_params[(v_58 / 16u)];
-  uint v_60 = (256u + start_byte_offset);
-  uint4 v_61 = arg_0_params[(v_60 / 16u)];
-  uint v_62 = (264u + start_byte_offset);
-  uint4 v_63 = arg_0_params[(v_62 / 16u)];
-  tint_ExternalTextureParams v_64 = {v_43, v_45, v_46, v_47, v_48, v_49, v_50, v_51, asfloat(select((((v_52 & 15u) >> 2u) == 2u), v_53.zw, v_53.xy)), asfloat(select((((v_54 & 15u) >> 2u) == 2u), v_55.zw, v_55.xy)), asfloat(select((((v_56 & 15u) >> 2u) == 2u), v_57.zw, v_57.xy)), asfloat(select((((v_58 & 15u) >> 2u) == 2u), v_59.zw, v_59.xy)), select((((v_60 & 15u) >> 2u) == 2u), v_61.zw, v_61.xy), asfloat(select((((v_62 & 15u) >> 2u) == 2u), v_63.zw, v_63.xy)), asfloat(arg_0_params[((272u + start_byte_offset) / 16u)])};
-  return v_64;
+tint_ExternalTextureParams v_43(uint start_byte_offset) {
+  uint v_44 = arg_0_params[(start_byte_offset / 16u)][((start_byte_offset & 15u) >> 2u)];
+  uint v_45 = (4u + start_byte_offset);
+  uint v_46 = arg_0_params[(v_45 / 16u)][((v_45 & 15u) >> 2u)];
+  float3x4 v_47 = v_42((16u + start_byte_offset));
+  tint_TransferFunctionParams v_48 = v_33((64u + start_byte_offset));
+  tint_TransferFunctionParams v_49 = v_33((96u + start_byte_offset));
+  float3x3 v_50 = v_32((128u + start_byte_offset));
+  float3x2 v_51 = v_26((176u + start_byte_offset));
+  float3x2 v_52 = v_26((200u + start_byte_offset));
+  uint v_53 = (224u + start_byte_offset);
+  uint4 v_54 = arg_0_params[(v_53 / 16u)];
+  uint v_55 = (232u + start_byte_offset);
+  uint4 v_56 = arg_0_params[(v_55 / 16u)];
+  uint v_57 = (240u + start_byte_offset);
+  uint4 v_58 = arg_0_params[(v_57 / 16u)];
+  uint v_59 = (248u + start_byte_offset);
+  uint4 v_60 = arg_0_params[(v_59 / 16u)];
+  uint v_61 = (256u + start_byte_offset);
+  uint4 v_62 = arg_0_params[(v_61 / 16u)];
+  uint v_63 = (264u + start_byte_offset);
+  uint4 v_64 = arg_0_params[(v_63 / 16u)];
+  tint_ExternalTextureParams v_65 = {v_44, v_46, v_47, v_48, v_49, v_50, v_51, v_52, asfloat(select((((v_53 & 15u) >> 2u) == 2u), v_54.zw, v_54.xy)), asfloat(select((((v_55 & 15u) >> 2u) == 2u), v_56.zw, v_56.xy)), asfloat(select((((v_57 & 15u) >> 2u) == 2u), v_58.zw, v_58.xy)), asfloat(select((((v_59 & 15u) >> 2u) == 2u), v_60.zw, v_60.xy)), select((((v_61 & 15u) >> 2u) == 2u), v_62.zw, v_62.xy), asfloat(select((((v_63 & 15u) >> 2u) == 2u), v_64.zw, v_64.xy)), asfloat(arg_0_params[((272u + start_byte_offset) / 16u)])};
+  return v_65;
 }
 
 void doTextureLoad() {
-  tint_ExternalTextureParams v_65 = v_42(0u);
-  float4 res = textureLoad2d(arg_0_plane0, arg_0_plane1, v_65, (int(0)).xx);
+  tint_ExternalTextureParams v_66 = v_43(0u);
+  float4 res = textureLoad2d(arg_0_plane0, arg_0_plane1, v_66, (int(0)).xx);
 }
 
 [numthreads(1, 1, 1)]

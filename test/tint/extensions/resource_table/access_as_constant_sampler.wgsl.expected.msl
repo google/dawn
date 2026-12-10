@@ -37,6 +37,7 @@ float4 fs_inner(tint_module_vars_struct tint_module_vars) {
   } else {
     v_1 = 6u;
   }
+  uint const texture_kind = v_1;
   uint v_2 = 0u;
   if (has_resource) {
     v_2 = 0u;
@@ -57,6 +58,7 @@ float4 fs_inner(tint_module_vars_struct tint_module_vars) {
   } else {
     v_5 = 41u;
   }
+  uint const sampler_kind = v_5;
   uint v_6 = 0u;
   if (has_resource_1) {
     v_6 = 1u;
@@ -64,20 +66,19 @@ float4 fs_inner(tint_module_vars_struct tint_module_vars) {
     v_6 = (4u + (*tint_module_vars.tint_resource_table_metadata).array_length);
   }
   sampler const v_7 = reinterpret_cast<const constant tint_resource_table_struct_sampler*>(tint_module_vars.tint_resource_table)[v_6].resource;
-  bool const v_8 = (v_1 == 6u);
-  bool v_9 = false;
-  if ((v_5 == 40u)) {
-    v_9 = v_8;
+  bool v_8 = false;
+  if ((sampler_kind == 40u)) {
+    v_8 = (texture_kind == 6u);
   } else {
-    v_9 = true;
+    v_8 = true;
   }
-  float4 v_10 = 0.0f;
-  if (v_9) {
-    v_10 = v_3.sample(v_7, float2(0.0f));
+  float4 v_9 = 0.0f;
+  if (v_8) {
+    v_9 = v_3.sample(v_7, float2(0.0f));
   } else {
-    v_10 = float4(0.0f);
+    v_9 = float4(0.0f);
   }
-  return v_10;
+  return v_9;
 }
 
 fragment fs_outputs fs(const constant ulong* tint_resource_table [[buffer(28)]], const device tint_resource_table_metadata_struct* tint_resource_table_metadata [[buffer(29)]]) {

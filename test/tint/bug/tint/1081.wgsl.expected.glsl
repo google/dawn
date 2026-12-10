@@ -31,10 +31,11 @@ int main_inner(ivec3 x) {
       }
     }
   }
+  int v = y;
   if (!(continue_execution)) {
     discard;
   }
-  return y;
+  return v;
 }
 void main() {
   main_loc2_Output = main_inner(tint_interstage_location1);

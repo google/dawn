@@ -129,22 +129,23 @@ float4 tint_TextureLoadMultiplanarExternal(texture2d<float, access::sample> plan
     v_13 = (float4(v_16, plane_1.read(uint2((v_11 * params.plane1CoordFactor)), 0u).xy, 1.0f) * params.yuvToRgbConversionMatrix);
     v_14 = 1.0f;
   }
-  float3 const v_17 = v_13;
-  float3 v_18 = 0.0f;
+  float const v_17 = v_14;
+  float3 const v_18 = v_13;
+  float3 v_19 = 0.0f;
   if ((params.doYuvToRgbConversionOnly == 0u)) {
-    float3 const v_19 = tint_ApplySrcTransferFunction(v_17, params.srcTransferFunction);
-    float3 v_20 = 0.0f;
+    float3 const v_20 = tint_ApplySrcTransferFunction(v_18, params.srcTransferFunction);
+    float3 v_21 = 0.0f;
     if ((params.ootfParam.w != 0.0f)) {
-      float const v_21 = dot(params.ootfParam.xyz, v_19);
-      v_20 = (v_19 * (sign(v_21) * powr(abs(v_21), params.ootfParam.w)));
+      float const v_22 = dot(params.ootfParam.xyz, v_20);
+      v_21 = (v_20 * (sign(v_22) * powr(abs(v_22), params.ootfParam.w)));
     } else {
-      v_20 = v_19;
+      v_21 = v_20;
     }
-    v_18 = tint_ApplyGammaTransferFunction((params.gamutConversionMatrix * v_20), params.dstTransferFunction);
+    v_19 = tint_ApplyGammaTransferFunction((params.gamutConversionMatrix * v_21), params.dstTransferFunction);
   } else {
-    v_18 = v_17;
+    v_19 = v_18;
   }
-  return float4(v_18, v_14);
+  return float4(v_19, v_17);
 }
 
 float4 textureLoad2d(texture2d<float, access::sample> texture_plane0, texture2d<float, access::sample> texture_plane1, tint_ExternalTextureParams texture_params, int2 coords) {
@@ -152,14 +153,14 @@ float4 textureLoad2d(texture2d<float, access::sample> texture_plane0, texture2d<
 }
 
 tint_ExternalTextureParams tint_load_struct_packed_vec3(const constant tint_ExternalTextureParams_packed_vec3* const from) {
-  uint const v_22 = (*from).numPlanes;
-  uint const v_23 = (*from).doYuvToRgbConversionOnly;
-  float3x4 const v_24 = (*from).yuvToRgbConversionMatrix;
-  tint_TransferFunctionParams const v_25 = (*from).srcTransferFunction;
-  tint_TransferFunctionParams const v_26 = (*from).dstTransferFunction;
-  array<tint_packed_vec3_f32_array_element, 3> const v_27 = (*from).gamutConversionMatrix;
-  float3x3 const v_28 = float3x3(float3(v_27[0u].packed), float3(v_27[1u].packed), float3(v_27[2u].packed));
-  return tint_ExternalTextureParams{.numPlanes=v_22, .doYuvToRgbConversionOnly=v_23, .yuvToRgbConversionMatrix=v_24, .srcTransferFunction=v_25, .dstTransferFunction=v_26, .gamutConversionMatrix=v_28, .sampleTransform=(*from).sampleTransform, .loadTransform=(*from).loadTransform, .samplePlane0RectMin=(*from).samplePlane0RectMin, .samplePlane0RectMax=(*from).samplePlane0RectMax, .samplePlane1RectMin=(*from).samplePlane1RectMin, .samplePlane1RectMax=(*from).samplePlane1RectMax, .apparentSize=(*from).apparentSize, .plane1CoordFactor=(*from).plane1CoordFactor, .ootfParam=(*from).ootfParam};
+  uint const v_23 = (*from).numPlanes;
+  uint const v_24 = (*from).doYuvToRgbConversionOnly;
+  float3x4 const v_25 = (*from).yuvToRgbConversionMatrix;
+  tint_TransferFunctionParams const v_26 = (*from).srcTransferFunction;
+  tint_TransferFunctionParams const v_27 = (*from).dstTransferFunction;
+  array<tint_packed_vec3_f32_array_element, 3> const v_28 = (*from).gamutConversionMatrix;
+  float3x3 const v_29 = float3x3(float3(v_28[0u].packed), float3(v_28[1u].packed), float3(v_28[2u].packed));
+  return tint_ExternalTextureParams{.numPlanes=v_23, .doYuvToRgbConversionOnly=v_24, .yuvToRgbConversionMatrix=v_25, .srcTransferFunction=v_26, .dstTransferFunction=v_27, .gamutConversionMatrix=v_29, .sampleTransform=(*from).sampleTransform, .loadTransform=(*from).loadTransform, .samplePlane0RectMin=(*from).samplePlane0RectMin, .samplePlane0RectMax=(*from).samplePlane0RectMax, .samplePlane1RectMin=(*from).samplePlane1RectMin, .samplePlane1RectMax=(*from).samplePlane1RectMax, .apparentSize=(*from).apparentSize, .plane1CoordFactor=(*from).plane1CoordFactor, .ootfParam=(*from).ootfParam};
 }
 
 void doTextureLoad(tint_module_vars_struct tint_module_vars) {
@@ -304,22 +305,23 @@ float4 tint_TextureLoadMultiplanarExternal(texture2d<float, access::sample> plan
     v_13 = (float4(v_16, plane_1.read(uint2((v_11 * params.plane1CoordFactor)), 0u).xy, 1.0f) * params.yuvToRgbConversionMatrix);
     v_14 = 1.0f;
   }
-  float3 const v_17 = v_13;
-  float3 v_18 = 0.0f;
+  float const v_17 = v_14;
+  float3 const v_18 = v_13;
+  float3 v_19 = 0.0f;
   if ((params.doYuvToRgbConversionOnly == 0u)) {
-    float3 const v_19 = tint_ApplySrcTransferFunction(v_17, params.srcTransferFunction);
-    float3 v_20 = 0.0f;
+    float3 const v_20 = tint_ApplySrcTransferFunction(v_18, params.srcTransferFunction);
+    float3 v_21 = 0.0f;
     if ((params.ootfParam.w != 0.0f)) {
-      float const v_21 = dot(params.ootfParam.xyz, v_19);
-      v_20 = (v_19 * (sign(v_21) * powr(abs(v_21), params.ootfParam.w)));
+      float const v_22 = dot(params.ootfParam.xyz, v_20);
+      v_21 = (v_20 * (sign(v_22) * powr(abs(v_22), params.ootfParam.w)));
     } else {
-      v_20 = v_19;
+      v_21 = v_20;
     }
-    v_18 = tint_ApplyGammaTransferFunction((params.gamutConversionMatrix * v_20), params.dstTransferFunction);
+    v_19 = tint_ApplyGammaTransferFunction((params.gamutConversionMatrix * v_21), params.dstTransferFunction);
   } else {
-    v_18 = v_17;
+    v_19 = v_18;
   }
-  return float4(v_18, v_14);
+  return float4(v_19, v_17);
 }
 
 float4 textureLoad2d(texture2d<float, access::sample> texture_plane0, texture2d<float, access::sample> texture_plane1, tint_ExternalTextureParams texture_params, int2 coords) {
@@ -327,14 +329,14 @@ float4 textureLoad2d(texture2d<float, access::sample> texture_plane0, texture2d<
 }
 
 tint_ExternalTextureParams tint_load_struct_packed_vec3(const constant tint_ExternalTextureParams_packed_vec3* const from) {
-  uint const v_22 = (*from).numPlanes;
-  uint const v_23 = (*from).doYuvToRgbConversionOnly;
-  float3x4 const v_24 = (*from).yuvToRgbConversionMatrix;
-  tint_TransferFunctionParams const v_25 = (*from).srcTransferFunction;
-  tint_TransferFunctionParams const v_26 = (*from).dstTransferFunction;
-  array<tint_packed_vec3_f32_array_element, 3> const v_27 = (*from).gamutConversionMatrix;
-  float3x3 const v_28 = float3x3(float3(v_27[0u].packed), float3(v_27[1u].packed), float3(v_27[2u].packed));
-  return tint_ExternalTextureParams{.numPlanes=v_22, .doYuvToRgbConversionOnly=v_23, .yuvToRgbConversionMatrix=v_24, .srcTransferFunction=v_25, .dstTransferFunction=v_26, .gamutConversionMatrix=v_28, .sampleTransform=(*from).sampleTransform, .loadTransform=(*from).loadTransform, .samplePlane0RectMin=(*from).samplePlane0RectMin, .samplePlane0RectMax=(*from).samplePlane0RectMax, .samplePlane1RectMin=(*from).samplePlane1RectMin, .samplePlane1RectMax=(*from).samplePlane1RectMax, .apparentSize=(*from).apparentSize, .plane1CoordFactor=(*from).plane1CoordFactor, .ootfParam=(*from).ootfParam};
+  uint const v_23 = (*from).numPlanes;
+  uint const v_24 = (*from).doYuvToRgbConversionOnly;
+  float3x4 const v_25 = (*from).yuvToRgbConversionMatrix;
+  tint_TransferFunctionParams const v_26 = (*from).srcTransferFunction;
+  tint_TransferFunctionParams const v_27 = (*from).dstTransferFunction;
+  array<tint_packed_vec3_f32_array_element, 3> const v_28 = (*from).gamutConversionMatrix;
+  float3x3 const v_29 = float3x3(float3(v_28[0u].packed), float3(v_28[1u].packed), float3(v_28[2u].packed));
+  return tint_ExternalTextureParams{.numPlanes=v_23, .doYuvToRgbConversionOnly=v_24, .yuvToRgbConversionMatrix=v_25, .srcTransferFunction=v_26, .dstTransferFunction=v_27, .gamutConversionMatrix=v_29, .sampleTransform=(*from).sampleTransform, .loadTransform=(*from).loadTransform, .samplePlane0RectMin=(*from).samplePlane0RectMin, .samplePlane0RectMax=(*from).samplePlane0RectMax, .samplePlane1RectMin=(*from).samplePlane1RectMin, .samplePlane1RectMax=(*from).samplePlane1RectMax, .apparentSize=(*from).apparentSize, .plane1CoordFactor=(*from).plane1CoordFactor, .ootfParam=(*from).ootfParam};
 }
 
 void doTextureLoad(tint_module_vars_struct tint_module_vars) {
@@ -472,22 +474,23 @@ float4 tint_TextureLoadMultiplanarExternal(texture2d<float, access::sample> plan
     v_13 = (float4(v_16, plane_1.read(uint2((v_11 * params.plane1CoordFactor)), 0u).xy, 1.0f) * params.yuvToRgbConversionMatrix);
     v_14 = 1.0f;
   }
-  float3 const v_17 = v_13;
-  float3 v_18 = 0.0f;
+  float const v_17 = v_14;
+  float3 const v_18 = v_13;
+  float3 v_19 = 0.0f;
   if ((params.doYuvToRgbConversionOnly == 0u)) {
-    float3 const v_19 = tint_ApplySrcTransferFunction(v_17, params.srcTransferFunction);
-    float3 v_20 = 0.0f;
+    float3 const v_20 = tint_ApplySrcTransferFunction(v_18, params.srcTransferFunction);
+    float3 v_21 = 0.0f;
     if ((params.ootfParam.w != 0.0f)) {
-      float const v_21 = dot(params.ootfParam.xyz, v_19);
-      v_20 = (v_19 * (sign(v_21) * powr(abs(v_21), params.ootfParam.w)));
+      float const v_22 = dot(params.ootfParam.xyz, v_20);
+      v_21 = (v_20 * (sign(v_22) * powr(abs(v_22), params.ootfParam.w)));
     } else {
-      v_20 = v_19;
+      v_21 = v_20;
     }
-    v_18 = tint_ApplyGammaTransferFunction((params.gamutConversionMatrix * v_20), params.dstTransferFunction);
+    v_19 = tint_ApplyGammaTransferFunction((params.gamutConversionMatrix * v_21), params.dstTransferFunction);
   } else {
-    v_18 = v_17;
+    v_19 = v_18;
   }
-  return float4(v_18, v_14);
+  return float4(v_19, v_17);
 }
 
 float4 textureLoad2d(texture2d<float, access::sample> texture_plane0, texture2d<float, access::sample> texture_plane1, tint_ExternalTextureParams texture_params, int2 coords) {
@@ -495,14 +498,14 @@ float4 textureLoad2d(texture2d<float, access::sample> texture_plane0, texture2d<
 }
 
 tint_ExternalTextureParams tint_load_struct_packed_vec3(const constant tint_ExternalTextureParams_packed_vec3* const from) {
-  uint const v_22 = (*from).numPlanes;
-  uint const v_23 = (*from).doYuvToRgbConversionOnly;
-  float3x4 const v_24 = (*from).yuvToRgbConversionMatrix;
-  tint_TransferFunctionParams const v_25 = (*from).srcTransferFunction;
-  tint_TransferFunctionParams const v_26 = (*from).dstTransferFunction;
-  array<tint_packed_vec3_f32_array_element, 3> const v_27 = (*from).gamutConversionMatrix;
-  float3x3 const v_28 = float3x3(float3(v_27[0u].packed), float3(v_27[1u].packed), float3(v_27[2u].packed));
-  return tint_ExternalTextureParams{.numPlanes=v_22, .doYuvToRgbConversionOnly=v_23, .yuvToRgbConversionMatrix=v_24, .srcTransferFunction=v_25, .dstTransferFunction=v_26, .gamutConversionMatrix=v_28, .sampleTransform=(*from).sampleTransform, .loadTransform=(*from).loadTransform, .samplePlane0RectMin=(*from).samplePlane0RectMin, .samplePlane0RectMax=(*from).samplePlane0RectMax, .samplePlane1RectMin=(*from).samplePlane1RectMin, .samplePlane1RectMax=(*from).samplePlane1RectMax, .apparentSize=(*from).apparentSize, .plane1CoordFactor=(*from).plane1CoordFactor, .ootfParam=(*from).ootfParam};
+  uint const v_23 = (*from).numPlanes;
+  uint const v_24 = (*from).doYuvToRgbConversionOnly;
+  float3x4 const v_25 = (*from).yuvToRgbConversionMatrix;
+  tint_TransferFunctionParams const v_26 = (*from).srcTransferFunction;
+  tint_TransferFunctionParams const v_27 = (*from).dstTransferFunction;
+  array<tint_packed_vec3_f32_array_element, 3> const v_28 = (*from).gamutConversionMatrix;
+  float3x3 const v_29 = float3x3(float3(v_28[0u].packed), float3(v_28[1u].packed), float3(v_28[2u].packed));
+  return tint_ExternalTextureParams{.numPlanes=v_23, .doYuvToRgbConversionOnly=v_24, .yuvToRgbConversionMatrix=v_25, .srcTransferFunction=v_26, .dstTransferFunction=v_27, .gamutConversionMatrix=v_29, .sampleTransform=(*from).sampleTransform, .loadTransform=(*from).loadTransform, .samplePlane0RectMin=(*from).samplePlane0RectMin, .samplePlane0RectMax=(*from).samplePlane0RectMax, .samplePlane1RectMin=(*from).samplePlane1RectMin, .samplePlane1RectMax=(*from).samplePlane1RectMax, .apparentSize=(*from).apparentSize, .plane1CoordFactor=(*from).plane1CoordFactor, .ootfParam=(*from).ootfParam};
 }
 
 void doTextureLoad(tint_module_vars_struct tint_module_vars) {

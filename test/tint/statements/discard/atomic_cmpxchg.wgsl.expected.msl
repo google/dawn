@@ -32,10 +32,11 @@ int foo_inner(tint_module_vars_struct tint_module_vars) {
   if (result.exchanged) {
     x = result.old_value;
   }
+  int const v_3 = x;
   if (!((*tint_module_vars.continue_execution))) {
     discard_fragment();
   }
-  return x;
+  return v_3;
 }
 
 fragment foo_outputs foo(device atomic_int* a [[buffer(0)]]) {

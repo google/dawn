@@ -49,10 +49,11 @@ vec4 fs_main_inner(vec2 texcoord) {
     continue_execution = false;
   }
   vec4 srcColor = vec4(0.0f);
+  vec4 v = srcColor;
   if (!(continue_execution)) {
     discard;
   }
-  return srcColor;
+  return v;
 }
 void main() {
   fs_main_loc0_Output = fs_main_inner(tint_interstage_location0);

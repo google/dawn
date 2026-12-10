@@ -306,5 +306,37 @@ kernel void entry() {
 )");
 }
 
+TEST_F(MslWriterTest, IfMutatesVarLoadedBeforeIf) {
+    auto* func = b.ComputeFunction("entry");
+    b.Append(func->Block(), [&] {
+        auto* x = b.Var("x", 1_i);
+        auto* cond = b.Var("cond", true);
+        auto* val = b.Load(x);
+        auto* if_ = b.If(b.Load(cond));
+        b.Append(if_->True(), [&] {
+            b.Store(x, 42_i);
+            b.ExitIf(if_);
+        });
+        b.Let("res", val);
+        b.Return(func);
+    });
+
+    auto result = Generate();
+    ASSERT_EQ(result, Success) << result.Failure() << output_.msl;
+
+    EXPECT_EQ(output_.msl, MetalHeader() + R"(
+[[max_total_threads_per_threadgroup(1)]]
+kernel void entry() {
+  int x = 1;
+  bool cond = true;
+  int const v = x;
+  if (cond) {
+    x = 42;
+  }
+  int const res = v;
+}
+)");
+}
+
 }  // namespace
 }  // namespace tint::msl::writer

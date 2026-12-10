@@ -1309,5 +1309,69 @@ TEST_F(IR_ValueToLetTest, NoSideEffectCall_UsedMultipleTimes) {
     EXPECT_EQ(str(), expect);
 }
 
+TEST_F(IR_ValueToLetTest, ControlInstructionFlushesPendingLoad) {
+    auto* g = b.Var<private_, i32>("g");
+    mod.root_block->Append(g);
+
+    auto* cond = b.FunctionParam<bool>("cond");
+    auto* fn = b.Function("F", ty.i32());
+    fn->SetParams({cond});
+
+    b.Append(fn->Block(), [&] {
+        auto* v = b.Name("v", b.Load(g));
+        auto* if_ = b.If(cond);
+        b.Append(if_->True(), [&] {
+            b.Store(g, 42_i);
+            b.ExitIf(if_);
+        });
+        auto* add = b.Add(v, 1_i);
+        b.Return(fn, add);
+    });
+
+    auto* src = R"(
+$B1: {  # root
+  %g:ptr<private, i32, read_write> = var
+}
+
+%F = func(%cond:bool):i32 {
+  $B2: {
+    %v:i32 = load %g
+    if %cond [t: $B3] {  # if_1
+      $B3: {  # true
+        store %g, 42i
+        exit_if  # if_1
+      }
+    }
+    %5:i32 = add %v, 1i
+    ret %5
+  }
+}
+)";
+    EXPECT_EQ(str(), src);
+
+    auto* expect = R"(
+$B1: {  # root
+  %g:ptr<private, i32, read_write> = var
+}
+
+%F = func(%cond:bool):i32 {
+  $B2: {
+    %4:i32 = load %g
+    %v:i32 = let %4
+    if %cond [t: $B3] {  # if_1
+      $B3: {  # true
+        store %g, 42i
+        exit_if  # if_1
+      }
+    }
+    %6:i32 = add %v, 1i
+    ret %6
+  }
+}
+)";
+    Run(ValueToLet, ValueToLetConfig{});
+    EXPECT_EQ(str(), expect);
+}
+
 }  // namespace
 }  // namespace tint::core::ir::transform

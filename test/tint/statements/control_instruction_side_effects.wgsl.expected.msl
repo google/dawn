@@ -1,0 +1,30 @@
+#include <metal_stdlib>
+using namespace metal;
+
+struct tint_module_vars_struct {
+  thread bool* g;
+  device uint* out;
+};
+
+bool side_effect(tint_module_vars_struct tint_module_vars) {
+  (*tint_module_vars.g) = true;
+  return true;
+}
+
+bool f(bool cond, tint_module_vars_struct tint_module_vars) {
+  bool const v = (*tint_module_vars.g);
+  bool v_1 = false;
+  if (cond) {
+    v_1 = side_effect(tint_module_vars);
+  } else {
+    v_1 = false;
+  }
+  return (v == v_1);
+}
+
+[[max_total_threads_per_threadgroup(1)]]
+kernel void v_2(device uint* out [[buffer(0)]]) {
+  thread bool g = false;
+  tint_module_vars_struct const tint_module_vars = tint_module_vars_struct{.g=(&g), .out=out};
+  (*tint_module_vars.out) = select(1u, 2u, f(true, tint_module_vars));
+}

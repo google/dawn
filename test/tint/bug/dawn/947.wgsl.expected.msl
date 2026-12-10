@@ -68,10 +68,11 @@ float4 fs_main_inner(float2 texcoord, tint_module_vars_struct tint_module_vars) 
     (*tint_module_vars.continue_execution) = false;
   }
   float4 srcColor = float4(0.0f);
+  float4 const v = srcColor;
   if (!((*tint_module_vars.continue_execution))) {
     discard_fragment();
   }
-  return srcColor;
+  return v;
 }
 
 fragment fs_main_outputs fs_main(fs_main_inputs inputs [[stage_in]]) {

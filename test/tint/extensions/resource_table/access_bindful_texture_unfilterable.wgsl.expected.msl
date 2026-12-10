@@ -34,6 +34,7 @@ float4 fs_inner(tint_module_vars_struct tint_module_vars) {
   } else {
     v_1 = 41u;
   }
+  uint const sampler_kind = v_1;
   uint v_2 = 0u;
   if (has_resource) {
     v_2 = 2u;
@@ -42,7 +43,7 @@ float4 fs_inner(tint_module_vars_struct tint_module_vars) {
   }
   sampler const v_3 = reinterpret_cast<const constant tint_resource_table_struct_sampler*>(tint_module_vars.tint_resource_table)[v_2].resource;
   bool v_4 = false;
-  if ((v_1 == 40u)) {
+  if ((sampler_kind == 40u)) {
     v_4 = false;
   } else {
     v_4 = true;

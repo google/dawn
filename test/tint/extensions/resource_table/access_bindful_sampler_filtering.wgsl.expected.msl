@@ -34,6 +34,7 @@ float4 fs_inner(tint_module_vars_struct tint_module_vars) {
   } else {
     v_1 = 6u;
   }
+  uint const texture_kind = v_1;
   uint v_2 = 0u;
   if (has_resource) {
     v_2 = 0u;
@@ -42,7 +43,7 @@ float4 fs_inner(tint_module_vars_struct tint_module_vars) {
   }
   texture2d<float, access::sample> const v_3 = reinterpret_cast<const constant tint_resource_table_struct_texture_2d_f32*>(tint_module_vars.tint_resource_table)[v_2].resource;
   float4 v_4 = 0.0f;
-  if ((v_1 == 6u)) {
+  if ((texture_kind == 6u)) {
     v_4 = v_3.sample(tint_module_vars.s, float2(0.0f));
   } else {
     v_4 = float4(0.0f);

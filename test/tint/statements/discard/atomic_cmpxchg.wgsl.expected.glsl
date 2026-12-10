@@ -26,10 +26,11 @@ int foo_inner() {
   if (result.exchanged) {
     x = result.old_value;
   }
+  int v_3 = x;
   if (!(continue_execution)) {
     discard;
   }
-  return x;
+  return v_3;
 }
 void main() {
   foo_loc0_Output = foo_inner();

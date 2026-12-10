@@ -70,6 +70,10 @@ class ControlInstruction : public Castable<ControlInstruction, OperandInstructio
     /// @param exit the exit instruction
     void RemoveExit(Exit* exit);
 
+    // Treat all control instructions as a side effect barrier as we don't know if the value
+    // is mutated within the control instruction.
+    Accesses GetSideEffects() const override { return Accesses{Access::kLoad, Access::kStore}; }
+
     /// @copydoc Instruction::Destroy
     void Destroy() override;
 
