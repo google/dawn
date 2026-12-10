@@ -314,18 +314,6 @@ TEST_F(ResolverTypeValidationTest, ArraySize_IVecConst) {
         "12:34 error: array count must evaluate to an integer expression, but is type 'vec2<i32>'");
 }
 
-TEST_F(ResolverTypeValidationTest, ArraySize_FloatOverride) {
-    EXPECT_ERROR(
-        R"(
-override size = 10.0;
-var<private> a : array<f32, size>;
-)",
-        R"(input.wgsl:3:29 error: array count must evaluate to an integer expression, but is type 'f32'
-var<private> a : array<f32, size>;
-                            ^^^^
-)");
-}
-
 TEST_F(ResolverTypeValidationTest, ArraySize_UnderElementCountLimit) {
     // var<private> a : array<f32, 65535>;
     GlobalVar("a", ty.array(ty.f32(), Expr(Source{{12, 34}}, 65535_a)),

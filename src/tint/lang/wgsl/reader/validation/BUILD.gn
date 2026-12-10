@@ -56,6 +56,7 @@ if (tint_build_unittests) {
         "helper_test.h",
         "interpolated_string_test.cc",
         "subgroup_matrix_test.cc",
+        "type_validation_test.cc",
         "uniformity_test.cc",
         "validation_test.cc",
       ]
