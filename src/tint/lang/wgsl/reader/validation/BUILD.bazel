@@ -50,6 +50,7 @@ cc_library(
     "helper_test.cc",
     "helper_test.h",
     "interpolated_string_test.cc",
+    "subgroup_matrix_test.cc",
     "uniformity_test.cc",
     "validation_test.cc",
   ],
