@@ -2613,6 +2613,22 @@ testing::AssertionResult CheckImpl<float>(const float& expected,
 }
 
 template <>
+testing::AssertionResult CheckImpl<uint8_t>(const uint8_t& expected,
+                                            const uint8_t& actual,
+                                            const uint8_t& tolerance) {
+    if (abs(static_cast<int32_t>(expected) - static_cast<int32_t>(actual)) > tolerance) {
+        if (tolerance == 0) {
+            return testing::AssertionFailure() << absl::StrFormat(
+                       "%u (0x%02X), actual %u (0x%02X)", expected, expected, actual, actual);
+        }
+        return testing::AssertionFailure()
+               << absl::StrFormat("within %u of %u (0x%02X), actual %u (0x%02X)", tolerance,
+                                  expected, expected, actual, actual);
+    }
+    return testing::AssertionSuccess();
+}
+
+template <>
 testing::AssertionResult CheckImpl<uint16_t>(const uint16_t& expected,
                                              const uint16_t& actual,
                                              const uint16_t& tolerance) {

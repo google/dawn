@@ -34,8 +34,11 @@
 #include <array>
 #include <iostream>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
+#include "absl/strings/str_format.h"
 #include "gtest/gtest.h"
 #include "partition_alloc/pointers/raw_ptr.h"
 #include "src/dawn/common/Math.h"
@@ -138,6 +141,12 @@ std::ostream& operator<<(std::ostream& o, const wgpu::SubgroupMatrixConfig& conf
     return o;
 }
 
+std::string ConfigToString(const wgpu::SubgroupMatrixConfig& config) {
+    std::ostringstream o;
+    o << config;
+    return o.str();
+}
+
 /// A Matrix object holds the data and layout of a single matrix.
 /// Provides helper functions to get and set values in different formats and to fill the matrix with
 /// interesting values.
@@ -148,12 +157,28 @@ struct Matrix {
           component_type(ct),
           column_major(colmajor),
           data(new uint8_t[TotalByteSize()]) {}
+    Matrix(const Matrix& other)
+        : Matrix(other.cols, other.rows, other.component_type, other.column_major) {
+        memcpy(data, other.data, TotalByteSize());
+    }
+    Matrix(uint32_t c,
+           uint32_t r,
+           wgpu::SubgroupMatrixComponentType ct,
+           bool colmajor,
+           Span<const std::byte> bytes)
+        : Matrix(c, r, ct, colmajor) {
+        DAWN_ASSERT(bytes.size() == TotalByteSize());
+        memcpy(data, bytes.data(), bytes.size());
+    }
     ~Matrix() { delete[] data; }
 
-    Matrix(const Matrix&) = delete;
     Matrix& operator=(const Matrix&) = delete;
 
     uint32_t TotalByteSize() const { return cols * rows * ComponentTypeToByteSize(component_type); }
+
+    uint32_t ElementIndex(uint32_t c, uint32_t r) const {
+        return column_major ? (c * rows + r) : (c + r * cols);
+    }
 
     void Fill(uint32_t value_offset = 0) {
         // Pick values that should not cause precision issues for small matrix multiplies.
@@ -283,6 +308,79 @@ struct Matrix {
         abort();
     }
 
+    uint32_t GetRawBits(uint32_t c, uint32_t r) const {
+        switch (component_type) {
+            case wgpu::SubgroupMatrixComponentType::F32:
+            case wgpu::SubgroupMatrixComponentType::U32:
+            case wgpu::SubgroupMatrixComponentType::I32:
+                return GetValue<uint32_t>(c, r);
+            case wgpu::SubgroupMatrixComponentType::F16:
+            case wgpu::SubgroupMatrixComponentType::Bf16:
+                return GetValue<uint16_t>(c, r);
+            case wgpu::SubgroupMatrixComponentType::U8:
+            case wgpu::SubgroupMatrixComponentType::I8:
+            case wgpu::SubgroupMatrixComponentType::F8_e4m3:
+            case wgpu::SubgroupMatrixComponentType::F8_e5m2:
+                return GetValue<uint8_t>(c, r);
+        }
+        DAWN_UNREACHABLE();
+    }
+
+    std::string FormatValue(uint32_t c, uint32_t r, bool withHex = false) const {
+        switch (component_type) {
+            case wgpu::SubgroupMatrixComponentType::F32: {
+                float val = GetValue<float>(c, r);
+                uint32_t bits = GetValue<uint32_t>(c, r);
+                return withHex ? absl::StrFormat("%.9g (0x%08X)", val, bits)
+                               : absl::StrFormat("%.9g", val);
+            }
+            case wgpu::SubgroupMatrixComponentType::F16: {
+                uint16_t bits = GetValue<uint16_t>(c, r);
+                std::string valStr;
+                if (IsFloat16NaN(bits)) {
+                    valStr = "nan";
+                } else if ((bits & 0x7FFFu) == 0x7C00u) {
+                    valStr = (bits & 0x8000u) ? "-inf" : "inf";
+                } else {
+                    valStr = absl::StrFormat("%.9g", Float16ToFloat32(bits));
+                }
+                return withHex ? absl::StrFormat("%s (0x%04X)", valStr, bits) : valStr;
+            }
+            case wgpu::SubgroupMatrixComponentType::Bf16: {
+                uint16_t bits = GetValue<uint16_t>(c, r);
+                float val = BFloat16ToFloat32(bits);
+                return withHex ? absl::StrFormat("%.9g (0x%04X)", val, bits)
+                               : absl::StrFormat("%.9g", val);
+            }
+            case wgpu::SubgroupMatrixComponentType::U32: {
+                uint32_t val = GetValue<uint32_t>(c, r);
+                return withHex ? absl::StrFormat("%u (0x%08X)", val, val)
+                               : absl::StrFormat("%u", val);
+            }
+            case wgpu::SubgroupMatrixComponentType::I32: {
+                int32_t val = GetValue<int32_t>(c, r);
+                return withHex ? absl::StrFormat("%d (0x%08X)", val, static_cast<uint32_t>(val))
+                               : absl::StrFormat("%d", val);
+            }
+            case wgpu::SubgroupMatrixComponentType::U8: {
+                uint8_t val = GetValue<uint8_t>(c, r);
+                return withHex ? absl::StrFormat("%u (0x%02X)", val, val)
+                               : absl::StrFormat("%u", val);
+            }
+            case wgpu::SubgroupMatrixComponentType::I8: {
+                int8_t val = GetValue<int8_t>(c, r);
+                return withHex ? absl::StrFormat("%d (0x%02X)", val, static_cast<uint8_t>(val))
+                               : absl::StrFormat("%d", val);
+            }
+            case wgpu::SubgroupMatrixComponentType::F8_e4m3:
+            case wgpu::SubgroupMatrixComponentType::F8_e5m2: {
+                uint8_t bits = GetValue<uint8_t>(c, r);
+                return absl::StrFormat("0x%02X", bits);
+            }
+        }
+        DAWN_UNREACHABLE();
+    }
+
     const uint32_t cols;
     const uint32_t rows;
     const wgpu::SubgroupMatrixComponentType component_type;
@@ -294,27 +392,100 @@ struct Matrix {
     template <typename T>
     T GetValue(uint32_t c, uint32_t r) const {
         T value;
-        uint32_t index = 0;
-        if (column_major) {
-            index = c * rows + r;
-        } else {
-            index = c + r * cols;
-        }
-        memcpy(&value, data + index * sizeof(T), sizeof(T));
+        memcpy(&value, data + ElementIndex(c, r) * sizeof(T), sizeof(T));
         return value;
     }
 
     template <typename T>
     void SetValue(T value, uint32_t c, uint32_t r) {
-        uint32_t index = 0;
-        if (column_major) {
-            index = c * rows + r;
-        } else {
-            index = c + r * cols;
-        }
-        memcpy(data + index * sizeof(T), &value, sizeof(T));
+        memcpy(data + ElementIndex(c, r) * sizeof(T), &value, sizeof(T));
     }
 };
+
+class ExpectMatrixEq : public detail::Expectation {
+  public:
+    explicit ExpectMatrixEq(const Matrix& expected) : mExpected(expected) {}
+
+    testing::AssertionResult Check(Span<const std::byte> data) override {
+        DAWN_ASSERT(data.size() == mExpected.TotalByteSize());
+        if (memcmp(data.data(), mExpected.data, mExpected.TotalByteSize()) == 0) {
+            return testing::AssertionSuccess();
+        }
+
+        Matrix actual(mExpected.cols, mExpected.rows, mExpected.component_type,
+                      mExpected.column_major, data);
+
+        bool foundFirst = false;
+        uint32_t firstRow = 0;
+        uint32_t firstCol = 0;
+        uint32_t mismatchCount = 0;
+        for (uint32_t r = 0; r < mExpected.rows; ++r) {
+            for (uint32_t c = 0; c < mExpected.cols; ++c) {
+                if (mExpected.GetRawBits(c, r) != actual.GetRawBits(c, r)) {
+                    if (!foundFirst) {
+                        foundFirst = true;
+                        firstRow = r;
+                        firstCol = c;
+                    }
+                    ++mismatchCount;
+                }
+            }
+        }
+        DAWN_ASSERT(foundFirst);
+
+        const uint32_t totalElements = mExpected.cols * mExpected.rows;
+        testing::AssertionResult result =
+            testing::AssertionFailure()
+            << "Expected matrix[r=" << firstRow << ", c=" << firstCol << "] (index "
+            << mExpected.ElementIndex(firstCol, firstRow) << ", "
+            << (mExpected.column_major ? "col-major" : "row-major") << ", " << mExpected.rows
+            << " rows x " << mExpected.cols << " cols, "
+            << ComponentTypeToWgslType(mExpected.component_type) << ") to be "
+            << mExpected.FormatValue(firstCol, firstRow, /*withHex=*/true) << ", actual "
+            << actual.FormatValue(firstCol, firstRow, /*withHex=*/true) << " (" << mismatchCount
+            << "/" << totalElements << " elements mismatched)\n";
+
+        if (totalElements <= 1024) {
+            std::vector<std::string> expectedStrs;
+            std::vector<std::string> actualStrs;
+            expectedStrs.reserve(totalElements);
+            actualStrs.reserve(totalElements);
+            size_t maxWidth = 0;
+            for (uint32_t r = 0; r < mExpected.rows; ++r) {
+                for (uint32_t c = 0; c < mExpected.cols; ++c) {
+                    expectedStrs.push_back(mExpected.FormatValue(c, r));
+                    actualStrs.push_back(actual.FormatValue(c, r));
+                    maxWidth = std::max(maxWidth, expectedStrs.back().size());
+                    maxWidth = std::max(maxWidth, actualStrs.back().size());
+                }
+            }
+
+            auto printMatrix = [&](const std::vector<std::string>& strs) {
+                for (uint32_t r = 0; r < mExpected.rows; ++r) {
+                    result << absl::StrFormat("row %2u:", r);
+                    for (uint32_t c = 0; c < mExpected.cols; ++c) {
+                        const std::string& s = strs[r * mExpected.cols + c];
+                        result << " " << std::string(maxWidth - s.size(), ' ') << s;
+                    }
+                    result << "\n";
+                }
+            };
+
+            result << "Expected:\n";
+            printMatrix(expectedStrs);
+            result << "Actual:\n";
+            printMatrix(actualStrs);
+        }
+
+        return result;
+    }
+
+  private:
+    Matrix mExpected;
+};
+
+#define EXPECT_MATRIX_EQ(expected, buffer, offset) \
+    EXPECT_BUFFER(buffer, offset, (expected).TotalByteSize(), new ExpectMatrixEq(expected))
 
 template <typename T>
 void GenerateReferenceMatrixMultiplyInner(Matrix& expected,
@@ -413,7 +584,127 @@ void GenerateReferenceMatrixMultiply(Matrix& expected,
     }
 }
 
-class SubgroupMatrixTest : public DawnTest {
+template <typename Params = AdapterTestParam>
+class SubgroupMatrixTestBase : public DawnTestWithParams<Params> {
+  protected:
+    // Creates a compute pipeline from WGSL source while capturing shader module errors and using
+    // CreateComputePipelineAsync so that backend OOM/unrecoverable pipeline compilation errors
+    // (such as VK_ERROR_OUT_OF_DEVICE_MEMORY on large shaders) surface as InternalError rather than
+    // losing the device. Emits a non-fatal test failure if creation fails (unless
+    // `allowInternalError` is true and the pipeline fails with InternalError), and returns nullptr
+    // on any error so callers can skip execution and buffer comparison for this configuration.
+    wgpu::ComputePipeline CreateComputePipelineWithErrorCheck(
+        const std::string& shaderSource,
+        const wgpu::SubgroupMatrixConfig& config,
+        wgpu::PipelineLayout layout = nullptr,
+        bool allowInternalError = false) {
+        this->device.PushErrorScope(wgpu::ErrorFilter::Validation);
+        this->device.PushErrorScope(wgpu::ErrorFilter::OutOfMemory);
+        this->device.PushErrorScope(wgpu::ErrorFilter::Internal);
+
+        wgpu::ShaderModule module = utils::CreateShaderModule(this->device, shaderSource);
+
+        struct ScopeResult {
+            wgpu::PopErrorScopeStatus status = wgpu::PopErrorScopeStatus::Success;
+            wgpu::ErrorType type = wgpu::ErrorType::NoError;
+            std::string message;
+        };
+        std::array<ScopeResult, 3> results;
+        std::array<wgpu::Future, 3> futures;
+        for (size_t i = 0; i < 3; ++i) {
+            futures[i] = this->device.PopErrorScope(
+                wgpu::CallbackMode::WaitAnyOnly,
+                [&result = results[i]](wgpu::PopErrorScopeStatus status, wgpu::ErrorType type,
+                                       wgpu::StringView msg) {
+                    result.status = status;
+                    result.type = type;
+                    result.message = std::string(std::string_view(msg));
+                });
+        }
+
+        this->WaitForAllOperations();
+
+        bool shaderFailed = false;
+        for (size_t i = 0; i < 3; ++i) {
+            wgpu::WaitStatus waitStatus = this->instance.WaitAny(futures[i], UINT64_MAX);
+            if (waitStatus != wgpu::WaitStatus::Success) {
+                shaderFailed = true;
+                ADD_FAILURE() << "Waiting for PopErrorScope failed (" << ConfigToString(config)
+                              << ")";
+                continue;
+            }
+            if (results[i].status != wgpu::PopErrorScopeStatus::Success) {
+                shaderFailed = true;
+                ADD_FAILURE() << "PopErrorScope failed (" << ConfigToString(config)
+                              << "): " << results[i].message;
+                continue;
+            }
+            if (results[i].type != wgpu::ErrorType::NoError) {
+                shaderFailed = true;
+                EXPECT_EQ(results[i].type, wgpu::ErrorType::NoError)
+                    << "creating shader module failed (" << ConfigToString(config)
+                    << "): " << results[i].message;
+            }
+        }
+        if (shaderFailed) {
+            return nullptr;
+        }
+
+        wgpu::ComputePipelineDescriptor csDesc;
+        csDesc.layout = std::move(layout);
+        csDesc.compute.module = std::move(module);
+
+        wgpu::CreatePipelineAsyncStatus asyncStatus = wgpu::CreatePipelineAsyncStatus::Success;
+        wgpu::ComputePipeline pipeline;
+        std::string asyncMessage;
+        bool done = false;
+
+        wgpu::Future pipelineFuture = this->device.CreateComputePipelineAsync(
+            &csDesc,
+            this->UsesWire() ? wgpu::CallbackMode::AllowProcessEvents
+                             : wgpu::CallbackMode::WaitAnyOnly,
+            [&](wgpu::CreatePipelineAsyncStatus status, wgpu::ComputePipeline createdPipeline,
+                wgpu::StringView msg) {
+                asyncStatus = status;
+                pipeline = std::move(createdPipeline);
+                asyncMessage = std::string(std::string_view(msg));
+                done = true;
+            });
+
+        if (!this->UsesWire()) {
+            wgpu::WaitStatus waitStatus = this->instance.WaitAny(pipelineFuture, UINT64_MAX);
+            if (waitStatus != wgpu::WaitStatus::Success) {
+                ADD_FAILURE() << "Waiting for CreateComputePipelineAsync failed ("
+                              << ConfigToString(config) << ")";
+                return nullptr;
+            }
+        } else {
+            while (!done) {
+                this->WaitForAllOperations();
+                if (!done) {
+                    this->WaitABit();
+                }
+            }
+        }
+
+        if (asyncStatus != wgpu::CreatePipelineAsyncStatus::Success) {
+            if (allowInternalError &&
+                asyncStatus == wgpu::CreatePipelineAsyncStatus::InternalError) {
+                std::cerr << "creating pipeline failed (" << ConfigToString(config)
+                          << "): " << asyncMessage << "\n";
+            } else {
+                EXPECT_EQ(asyncStatus, wgpu::CreatePipelineAsyncStatus::Success)
+                    << "creating pipeline failed (" << ConfigToString(config)
+                    << "): " << asyncMessage;
+            }
+            return nullptr;
+        }
+
+        return pipeline;
+    }
+};
+
+class SubgroupMatrixTest : public SubgroupMatrixTestBase<> {
   protected:
     std::vector<wgpu::FeatureName> GetRequiredFeatures() override {
         std::vector<wgpu::FeatureName> features;
@@ -567,11 +858,11 @@ fn main() {
     _ = subgroupMatrixMultiply<ResultType>(lhs, rhs);
 })";
 
-            wgpu::ComputePipelineDescriptor csDesc;
-            csDesc.compute.module = utils::CreateShaderModule(device, shader.str());
             if (supported) {
-                device.CreateComputePipeline(&csDesc);
+                CreateComputePipelineWithErrorCheck(shader.str(), config);
             } else {
+                wgpu::ComputePipelineDescriptor csDesc;
+                csDesc.compute.module = utils::CreateShaderModule(device, shader.str());
                 ASSERT_DEVICE_ERROR_MSG(device.CreateComputePipeline(&csDesc),
                                         HasSubstr("not supported by the device"));
             }
@@ -679,9 +970,7 @@ fn main() {
     _ = subgroup_matrix_result<ResultComponentType, N, M>();
 })";
 
-            wgpu::ComputePipelineDescriptor csDesc;
-            csDesc.compute.module = utils::CreateShaderModule(device, shader.str());
-            device.CreateComputePipeline(&csDesc);
+            CreateComputePipelineWithErrorCheck(shader.str(), config);
         }
     }
     DAWN_TEST_UNSUPPORTED_IF(!testedConfig);
@@ -702,7 +991,7 @@ enum MatrixOp {
 using ColumnMajor = bool;
 DAWN_TEST_PARAM_STRUCT(MatrixMatrixArithmeticParams, MatrixOp, ColumnMajor);
 
-class SubgroupMatrixArithmeticTest : public DawnTestWithParams<MatrixMatrixArithmeticParams> {
+class SubgroupMatrixArithmeticTest : public SubgroupMatrixTestBase<MatrixMatrixArithmeticParams> {
   protected:
     std::vector<wgpu::FeatureName> GetRequiredFeatures() override {
         std::vector<wgpu::FeatureName> features;
@@ -834,9 +1123,7 @@ if sgid != 0 {
 
         shader << storeResult << "\n}";
 
-        wgpu::ComputePipelineDescriptor csDesc;
-        csDesc.compute.module = utils::CreateShaderModule(device, shader.str());
-        return device.CreateComputePipeline(&csDesc);
+        return CreateComputePipelineWithErrorCheck(shader.str(), config);
     }
 
     void TestSubgroupMatrixConfig(const wgpu::SubgroupMatrixConfig& config,
@@ -850,6 +1137,9 @@ if sgid != 0 {
         // config.
         wgpu::ComputePipeline pipeline =
             GetComputePipelineFromSubgroupMatrixConfig(config, op, subgroupMaxSize, columnMajor);
+        if (!pipeline) {
+            return;
+        }
 
         // Create the input matrices and fill them with values.
         Matrix inputLHS(config.K, config.M, config.componentType, columnMajor);
@@ -926,7 +1216,7 @@ if sgid != 0 {
         // Verify the result against a reference implementation.
         Matrix expected(config.N, config.M, config.resultComponentType, columnMajor);
         GenerateReferenceMatrixMultiply(expected, inputLHS, inputRHS, acc, config.K);
-        EXPECT_BUFFER_U8_RANGE_EQ(expected.data, output, 0, expected.TotalByteSize()) << config;
+        EXPECT_MATRIX_EQ(expected, output, 0) << config;
     }
 };
 
@@ -1071,9 +1361,7 @@ if sgid != 0 {
 
         shader << storeResult << "\n}";
 
-        wgpu::ComputePipelineDescriptor csDesc;
-        csDesc.compute.module = utils::CreateShaderModule(device, shader.str());
-        return device.CreateComputePipeline(&csDesc);
+        return CreateComputePipelineWithErrorCheck(shader.str(), config);
     }
 
     void GenerateReferenceResult(Matrix& expected, const Matrix& lhs, MatrixOp op) {
@@ -1127,6 +1415,9 @@ if sgid != 0 {
         // config.
         wgpu::ComputePipeline pipeline =
             GetComputePipelineFromSubgroupMatrixConfig(config, op, subgroupMaxSize, columnMajor);
+        if (!pipeline) {
+            return;
+        }
 
         // Create the input matrices and fill them with values.
         Matrix inputLHS(config.K, config.M, config.componentType, columnMajor);
@@ -1165,7 +1456,7 @@ if sgid != 0 {
         // Verify the result against a reference implementation.
         Matrix expected(config.K, config.M, config.componentType, columnMajor);
         GenerateReferenceResult(expected, inputLHS, op);
-        EXPECT_BUFFER_U8_RANGE_EQ(expected.data, output, 0, expected.TotalByteSize()) << config;
+        EXPECT_MATRIX_EQ(expected, output, 0) << config;
     }
 };
 
@@ -1216,7 +1507,7 @@ DAWN_INSTANTIATE_TEST_P(SubgroupMatrix_MatrixScalarArithmeticTest,
 
 using InputColumnMajor = bool;
 DAWN_TEST_PARAM_STRUCT(MatrixStoreParams, InputColumnMajor);
-class SubgroupMatrix_MatrixStoreTest : public DawnTestWithParams<MatrixStoreParams> {
+class SubgroupMatrix_MatrixStoreTest : public SubgroupMatrixTestBase<MatrixStoreParams> {
   protected:
     std::vector<wgpu::FeatureName> GetRequiredFeatures() override {
         std::vector<wgpu::FeatureName> features;
@@ -1309,19 +1600,21 @@ fn main() {
 
         shader << "\n}";
 
-        wgpu::ComputePipelineDescriptor csDesc;
-        csDesc.compute.module = utils::CreateShaderModule(device, shader.str());
-        return device.CreateComputePipeline(&csDesc);
+        return CreateComputePipelineWithErrorCheck(shader.str(), config);
     }
 
     void TestSubgroupMatrixConfig(const wgpu::SubgroupMatrixConfig& config,
                                   uint32_t subgroupMaxSize,
                                   bool inputColumnMajor,
                                   uint32_t array_bytes) {
+        SCOPED_TRACE("array_bytes = " + std::to_string(array_bytes));
         // In the tests we use a compute pipeline to store a subgroup matrix into a storage buffer
         // and check if the data in the buffer matches the expectation.
         wgpu::ComputePipeline pipeline = GetComputePipelineFromSubgroupMatrixConfig(
             config, subgroupMaxSize, inputColumnMajor, array_bytes);
+        if (!pipeline) {
+            return;
+        }
 
         // Create the input matrix and fill it with values.
         Matrix inputMatrix(config.K, config.M, config.componentType, inputColumnMajor);
@@ -1361,8 +1654,7 @@ fn main() {
         std::vector<uint8_t> zeroBuffer(storeOffset, static_cast<uint8_t>(0));
         EXPECT_BUFFER_U8_RANGE_EQ(zeroBuffer.data(), output, 0, storeOffset)
             << config << "\narray_bytes = " << array_bytes;
-        EXPECT_BUFFER_U8_RANGE_EQ(inputMatrix.data, output, storeOffset,
-                                  inputMatrix.TotalByteSize())
+        EXPECT_MATRIX_EQ(inputMatrix, output, storeOffset)
             << config << "\narray_bytes = " << array_bytes;
     }
 };
@@ -1424,7 +1716,7 @@ DAWN_INSTANTIATE_TEST_P(SubgroupMatrix_MatrixStoreTest,
 // data that lies outside of the range that is bound to the shader.
 using DynamicOffset = bool;
 DAWN_TEST_PARAM_STRUCT(MatrixOutOfBoundsParams, InputColumnMajor, DynamicOffset);
-class SubgroupMatrix_OutOfBoundsTest : public DawnTestWithParams<MatrixOutOfBoundsParams> {
+class SubgroupMatrix_OutOfBoundsTest : public SubgroupMatrixTestBase<MatrixOutOfBoundsParams> {
   protected:
     static constexpr uint8_t kCanaryByte = 0xCD;
 
@@ -1539,11 +1831,11 @@ fn main() {
         return shader.str();
     }
 
-    wgpu::ComputePipeline MakePipeline(const std::string& source, wgpu::BindGroupLayout bgl) {
-        wgpu::ComputePipelineDescriptor csDesc;
-        csDesc.layout = utils::MakeBasicPipelineLayout(device, &bgl);
-        csDesc.compute.module = utils::CreateShaderModule(device, source);
-        return device.CreateComputePipeline(&csDesc);
+    wgpu::ComputePipeline MakePipeline(const std::string& source,
+                                       wgpu::BindGroupLayout bgl,
+                                       const wgpu::SubgroupMatrixConfig& config) {
+        return CreateComputePipelineWithErrorCheck(source, config,
+                                                   utils::MakeBasicPipelineLayout(device, &bgl));
     }
 
     wgpu::BindGroupLayout MakeBindGroupLayout(bool inputIsDynamic, bool outputIsDynamic) {
@@ -1563,8 +1855,11 @@ fn main() {
                               bool inputColumnMajor,
                               bool useDynamicOffset) {
         wgpu::BindGroupLayout bgl = MakeBindGroupLayout(false, useDynamicOffset);
-        wgpu::ComputePipeline pipeline =
-            MakePipeline(GetStoreOutOfBoundsShader(config, subgroupMaxSize, inputColumnMajor), bgl);
+        wgpu::ComputePipeline pipeline = MakePipeline(
+            GetStoreOutOfBoundsShader(config, subgroupMaxSize, inputColumnMajor), bgl, config);
+        if (!pipeline) {
+            return;
+        }
 
         Matrix inputMatrix(config.K, config.M, config.componentType, inputColumnMajor);
         inputMatrix.Fill(0);
@@ -1610,8 +1905,11 @@ fn main() {
                              bool inputColumnMajor,
                              bool useDynamicOffset) {
         wgpu::BindGroupLayout bgl = MakeBindGroupLayout(useDynamicOffset, false);
-        wgpu::ComputePipeline pipeline =
-            MakePipeline(GetLoadOutOfBoundsShader(config, subgroupMaxSize, inputColumnMajor), bgl);
+        wgpu::ComputePipeline pipeline = MakePipeline(
+            GetLoadOutOfBoundsShader(config, subgroupMaxSize, inputColumnMajor), bgl, config);
+        if (!pipeline) {
+            return;
+        }
 
         Matrix inputMatrix(config.K, config.M, config.componentType, inputColumnMajor);
         inputMatrix.Fill(0);
@@ -1728,7 +2026,8 @@ DAWN_INSTANTIATE_TEST_P(SubgroupMatrix_OutOfBoundsTest,
 
 using WithArgument = bool;
 DAWN_TEST_PARAM_STRUCT(MatrixConstructorParams, WithArgument);
-class SubgroupMatrix_MatrixConstructorTest : public DawnTestWithParams<MatrixConstructorParams> {
+class SubgroupMatrix_MatrixConstructorTest
+    : public SubgroupMatrixTestBase<MatrixConstructorParams> {
   protected:
     std::vector<wgpu::FeatureName> GetRequiredFeatures() override {
         std::vector<wgpu::FeatureName> features;
@@ -1797,9 +2096,7 @@ fn main() {
 
         shader << loadInput << "\n" << storeResult << "\n\n}";
 
-        wgpu::ComputePipelineDescriptor csDesc;
-        csDesc.compute.module = utils::CreateShaderModule(device, shader.str());
-        return device.CreateComputePipeline(&csDesc);
+        return CreateComputePipelineWithErrorCheck(shader.str(), config);
     }
 
     void TestSubgroupMatrixConfig(const wgpu::SubgroupMatrixConfig& config,
@@ -1809,6 +2106,9 @@ fn main() {
         // storage buffer and check if the data in the buffer matches the expectation.
         wgpu::ComputePipeline pipeline =
             GetComputePipelineFromSubgroupMatrixConfig(config, subgroupMaxSize, withArgument);
+        if (!pipeline) {
+            return;
+        }
 
         Matrix inputMatrix(config.K, config.M, config.componentType, false);
 
@@ -1833,7 +2133,7 @@ fn main() {
         // Verify the result in the output buffer.
         Matrix expected(config.K, config.M, config.componentType, false);
         GenerateReferenceResult(expected, withArgument);
-        EXPECT_BUFFER_U8_RANGE_EQ(expected.data, output, 0, expected.TotalByteSize()) << config;
+        EXPECT_MATRIX_EQ(expected, output, 0) << config;
     }
 
     void GenerateReferenceResult(Matrix& expected, bool withArgument) {
@@ -1896,7 +2196,7 @@ using TileDim = uint32_t;
 using WorkgroupSize = uint32_t;
 DAWN_TEST_PARAM_STRUCT(TiledMatrixMultiplyParams, TileDim, WorkgroupSize);
 class SubgroupMatrix_TiledMatrixMultiplyTest
-    : public DawnTestWithParams<TiledMatrixMultiplyParams> {
+    : public SubgroupMatrixTestBase<TiledMatrixMultiplyParams> {
   protected:
     using DawnTestBase::SupportsFeatures;
 
@@ -2103,36 +2403,13 @@ fn main(@builtin(subgroup_id) sgid: u32,
   }
 })";
 
-        // Wrap pipeline creation in an error scope since it may spuriously fail for reasons beyond
-        // out control (e.g. exceeding function stack space in the MSL compiler).
-        device.PushErrorScope(wgpu::ErrorFilter::Internal);
-
-        wgpu::ComputePipelineDescriptor csDesc;
-        csDesc.compute.module = utils::CreateShaderModule(device, shader.str());
-        wgpu::ComputePipeline pipeline = device.CreateComputePipeline(&csDesc);
-
-        bool createFailed = false;
-        auto popFuture = device.PopErrorScope(
-            wgpu::CallbackMode::WaitAnyOnly,
-            [&](wgpu::PopErrorScopeStatus, wgpu::ErrorType type, wgpu::StringView msg) {
-                switch (type) {
-                    case wgpu::ErrorType::NoError:
-                        return;
-                    case wgpu::ErrorType::Internal:
-                    case wgpu::ErrorType::OutOfMemory:
-                    case wgpu::ErrorType::Validation:
-                    case wgpu::ErrorType::Unknown:
-                        std::cerr << "creating pipeline failed: " << msg << "\n";
-                        createFailed = true;
-                        return;
-                }
-            });
-        WaitForAllOperations();
-        auto status = instance.WaitAny(popFuture, UINT64_MAX);
-        if (status != wgpu::WaitStatus::Success || createFailed) {
-            // Allow a spurious pipeline creation failure, unless this is one of the small cases
-            // that must always pass.
-            ASSERT_FALSE(mustPass) << "unexpected pipeline creation failure";
+        // Wrap pipeline creation in error scopes since it may spuriously fail with an internal
+        // error for reasons beyond our control (e.g. exceeding function stack space in the MSL
+        // compiler). Allow a spurious internal failure unless this is one of the small cases that
+        // must always pass.
+        wgpu::ComputePipeline pipeline = CreateComputePipelineWithErrorCheck(
+            shader.str(), config, /*layout=*/nullptr, /*allowInternalError=*/!mustPass);
+        if (!pipeline) {
             continue;
         }
 
@@ -2179,7 +2456,7 @@ fn main(@builtin(subgroup_id) sgid: u32,
         // Verify the result against a reference implementation.
         Matrix expected(matrix_cols, matrix_rows, config.resultComponentType, false);
         GenerateReferenceMatrixMultiply(expected, inputLHS, inputRHS, acc, config.K);
-        EXPECT_BUFFER_U8_RANGE_EQ(expected.data, output, 0, expected.TotalByteSize());
+        EXPECT_MATRIX_EQ(expected, output, 0) << config;
     }
 }
 
@@ -2208,7 +2485,7 @@ DAWN_INSTANTIATE_TEST_P(SubgroupMatrix_TiledMatrixMultiplyTest,
 
 // Test loading from workgroup address space and storing to storage address space.
 // The spec states that subgroupMatrixLoad/Store can operate on both workgroup and storage.
-class SubgroupMatrix_WorkgroupLoadStoreTest : public DawnTestWithParams<MatrixStoreParams> {
+class SubgroupMatrix_WorkgroupLoadStoreTest : public SubgroupMatrixTestBase<MatrixStoreParams> {
   protected:
     std::vector<wgpu::FeatureName> GetRequiredFeatures() override {
         std::vector<wgpu::FeatureName> features;
@@ -2289,9 +2566,7 @@ fn main(@builtin(local_invocation_index) lid: u32) {
 
         shader << "}\n";
 
-        wgpu::ComputePipelineDescriptor csDesc;
-        csDesc.compute.module = utils::CreateShaderModule(device, shader.str());
-        return device.CreateComputePipeline(&csDesc);
+        return CreateComputePipelineWithErrorCheck(shader.str(), config);
     }
 
     void TestSubgroupMatrixConfig(const wgpu::SubgroupMatrixConfig& config,
@@ -2299,6 +2574,9 @@ fn main(@builtin(local_invocation_index) lid: u32) {
                                   bool columnMajor) {
         wgpu::ComputePipeline pipeline =
             GetComputePipelineFromSubgroupMatrixConfig(config, subgroupMaxSize, columnMajor);
+        if (!pipeline) {
+            return;
+        }
 
         Matrix inputMatrix(config.K, config.M, config.componentType, columnMajor);
         inputMatrix.Fill(0);
@@ -2333,8 +2611,7 @@ fn main(@builtin(local_invocation_index) lid: u32) {
         queue.Submit(1, &commands);
 
         // Verify: data loaded from workgroup and stored to storage should match the original input.
-        EXPECT_BUFFER_U8_RANGE_EQ(inputMatrix.data, output, 0, inputMatrix.TotalByteSize())
-            << config;
+        EXPECT_MATRIX_EQ(inputMatrix, output, 0) << config;
     }
 };
 
