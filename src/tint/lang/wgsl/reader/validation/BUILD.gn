@@ -52,6 +52,7 @@ if (tint_build_unittests) {
         "helper_test.h",
         "interpolated_string_test.cc",
         "uniformity_test.cc",
+        "validation_test.cc",
       ]
       deps = [
         "${dawn_root}/src/utils",
