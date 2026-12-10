@@ -48,7 +48,10 @@ using namespace tint::core::number_suffixes;  // NOLINT
 
 class SpirvWriter_BuiltinPolyfillTest : public core::ir::transform::TransformTest {
   protected:
-    void SetUp() override { mod.properties.Add(core::ir::Property::kAllow64BitIntegers); }
+    void SetUp() override {
+        mod.properties.Add(core::ir::Property::kAllow16BitFloats,
+                           core::ir::Property::kAllow64BitIntegers);
+    }
 };
 
 TEST_F(SpirvWriter_BuiltinPolyfillTest, ArrayLength) {
@@ -4934,6 +4937,92 @@ TEST_F(SpirvWriter_BuiltinPolyfillTest, SubgroupMatrixLoad_Workgroup_RowMajor_U8
     EXPECT_EQ(expect, str());
 }
 
+TEST_F(SpirvWriter_BuiltinPolyfillTest, SubgroupMatrixLoad_StrideIsMatrixElements_F16_F32) {
+    auto* mat = ty.subgroup_matrix_result(ty.f16(), 8, 8);
+    auto* p = b.FunctionParam<ptr<storage, array<f32, 256>>>("p");
+    auto* func = b.Function("foo", mat);
+    func->SetParams({p});
+    b.Append(func->Block(), [&] {
+        auto* call = b.CallExplicit(
+            mat, core::BuiltinFn::kSubgroupMatrixLoad,
+            Vector<core::ir::TemplateParameter, 2>{mat, core::Majorness::kColMajor}, p, 64_u, 32_u);
+        b.Return(func, call);
+    });
+
+    auto* src = R"(
+%foo = func(%p:ptr<storage, array<f32, 256>, read_write>):subgroup_matrix_result<f16, 8, 8> {
+  $B1: {
+    %3:subgroup_matrix_result<f16, 8, 8> = subgroupMatrixLoad<subgroup_matrix_result<f16, 8, 8>, col_major> %p, 64u, 32u
+    ret %3
+  }
+}
+)";
+    EXPECT_EQ(src, str());
+
+    auto* expect = R"(
+%foo = func(%p:ptr<storage, array<f32, 256>, read_write>):subgroup_matrix_result<f16, 8, 8> {
+  $B1: {
+    %3:ptr<storage, f32, read_write> = access %p, 64u
+    %4:subgroup_matrix_result<f16, 8, 8> = spirv.cooperative_matrix_load<subgroup_matrix_result<f16, 8, 8>> %3, 1u, 64u, 32u
+    ret %4
+  }
+}
+)";
+
+    PolyfillConfig config{
+        .use_vulkan_memory_model = true,
+        .cooperative_matrix_stride_is_matrix_elements = true,
+    };
+    Run(BuiltinPolyfill, config);
+
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(SpirvWriter_BuiltinPolyfillTest, SubgroupMatrixLoad_StrideIsMatrixElements_U8_Vec4U) {
+    auto* mat = ty.subgroup_matrix_result(ty.u8(), 8, 8);
+    auto* p = b.FunctionParam<ptr<workgroup, array<vec4<u32>, 256>>>("p");
+    auto* stride = b.FunctionParam("stride", ty.i32());
+    auto* func = b.Function("foo", mat);
+    func->SetParams({p, stride});
+    b.Append(func->Block(), [&] {
+        auto* call =
+            b.CallExplicit(mat, core::BuiltinFn::kSubgroupMatrixLoad,
+                           Vector<core::ir::TemplateParameter, 2>{mat, core::Majorness::kRowMajor},
+                           p, 64_u, stride);
+        b.Return(func, call);
+    });
+
+    auto* src = R"(
+%foo = func(%p:ptr<workgroup, array<vec4<u32>, 256>, read_write>, %stride:i32):subgroup_matrix_result<u8, 8, 8> {
+  $B1: {
+    %4:subgroup_matrix_result<u8, 8, 8> = subgroupMatrixLoad<subgroup_matrix_result<u8, 8, 8>, row_major> %p, 64u, %stride
+    ret %4
+  }
+}
+)";
+    EXPECT_EQ(src, str());
+
+    auto* expect = R"(
+%foo = func(%p:ptr<workgroup, array<vec4<u32>, 256>, read_write>, %stride:i32):subgroup_matrix_result<u8, 8, 8> {
+  $B1: {
+    %4:u32 = bitcast<u32> %stride
+    %5:u32 = mul %4, 4u
+    %6:ptr<workgroup, vec4<u32>, read_write> = access %p, 64u
+    %7:subgroup_matrix_result<u8, 8, 8> = spirv.cooperative_matrix_load<subgroup_matrix_result<u8, 8, 8>> %6, 0u, %5, 32u
+    ret %7
+  }
+}
+)";
+
+    PolyfillConfig config{
+        .use_vulkan_memory_model = true,
+        .cooperative_matrix_stride_is_matrix_elements = true,
+    };
+    Run(BuiltinPolyfill, config);
+
+    EXPECT_EQ(expect, str());
+}
+
 TEST_F(SpirvWriter_BuiltinPolyfillTest, SubgroupMatrixStore_Storage_ColMajor_F32) {
     auto* p = b.FunctionParam<ptr<storage, array<f32, 256>>>("p");
     auto* m = b.FunctionParam("m", ty.subgroup_matrix_result(ty.f32(), 8, 8));
@@ -5235,6 +5324,90 @@ TEST_F(SpirvWriter_BuiltinPolyfillTest, SubgroupMatrixStore_Workgroup_RowMajor_U
 )";
 
     PolyfillConfig config{.use_vulkan_memory_model = true};
+    Run(BuiltinPolyfill, config);
+
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(SpirvWriter_BuiltinPolyfillTest, SubgroupMatrixStore_StrideIsMatrixElements_F16_F32) {
+    auto* p = b.FunctionParam<ptr<storage, array<f32, 256>>>("p");
+    auto* m = b.FunctionParam("m", ty.subgroup_matrix_result(ty.f16(), 8, 8));
+    auto* stride = b.FunctionParam("stride", ty.u32());
+    auto* func = b.Function("foo", ty.void_());
+    func->SetParams({p, m, stride});
+    b.Append(func->Block(), [&] {
+        b.CallExplicit(ty.void_(), core::BuiltinFn::kSubgroupMatrixStore,
+                       Vector<core::ir::TemplateParameter, 1>{core::Majorness::kColMajor}, p, 64_u,
+                       m, stride);
+        b.Return(func);
+    });
+
+    auto* src = R"(
+%foo = func(%p:ptr<storage, array<f32, 256>, read_write>, %m:subgroup_matrix_result<f16, 8, 8>, %stride:u32):void {
+  $B1: {
+    %5:void = subgroupMatrixStore<col_major> %p, 64u, %m, %stride
+    ret
+  }
+}
+)";
+    EXPECT_EQ(src, str());
+
+    auto* expect = R"(
+%foo = func(%p:ptr<storage, array<f32, 256>, read_write>, %m:subgroup_matrix_result<f16, 8, 8>, %stride:u32):void {
+  $B1: {
+    %5:u32 = mul %stride, 2u
+    %6:ptr<storage, f32, read_write> = access %p, 64u
+    %7:void = spirv.cooperative_matrix_store %6, %m, 1u, %5, 32u
+    ret
+  }
+}
+)";
+
+    PolyfillConfig config{
+        .use_vulkan_memory_model = true,
+        .cooperative_matrix_stride_is_matrix_elements = true,
+    };
+    Run(BuiltinPolyfill, config);
+
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(SpirvWriter_BuiltinPolyfillTest, SubgroupMatrixStore_StrideIsMatrixElements_U8_Vec4U) {
+    auto* p = b.FunctionParam<ptr<workgroup, array<vec4<u32>, 256>>>("p");
+    auto* m = b.FunctionParam("m", ty.subgroup_matrix_result(ty.u8(), 8, 8));
+    auto* func = b.Function("foo", ty.void_());
+    func->SetParams({p, m});
+    b.Append(func->Block(), [&] {
+        b.CallExplicit(ty.void_(), core::BuiltinFn::kSubgroupMatrixStore,
+                       Vector<core::ir::TemplateParameter, 1>{core::Majorness::kRowMajor}, p, 64_u,
+                       m, 32_u);
+        b.Return(func);
+    });
+
+    auto* src = R"(
+%foo = func(%p:ptr<workgroup, array<vec4<u32>, 256>, read_write>, %m:subgroup_matrix_result<u8, 8, 8>):void {
+  $B1: {
+    %4:void = subgroupMatrixStore<row_major> %p, 64u, %m, 32u
+    ret
+  }
+}
+)";
+    EXPECT_EQ(src, str());
+
+    auto* expect = R"(
+%foo = func(%p:ptr<workgroup, array<vec4<u32>, 256>, read_write>, %m:subgroup_matrix_result<u8, 8, 8>):void {
+  $B1: {
+    %4:ptr<workgroup, vec4<u32>, read_write> = access %p, 64u
+    %5:void = spirv.cooperative_matrix_store %4, %m, 0u, 128u, 32u
+    ret
+  }
+}
+)";
+
+    PolyfillConfig config{
+        .use_vulkan_memory_model = true,
+        .cooperative_matrix_stride_is_matrix_elements = true,
+    };
     Run(BuiltinPolyfill, config);
 
     EXPECT_EQ(expect, str());
