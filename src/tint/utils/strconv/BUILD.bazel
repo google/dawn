@@ -72,7 +72,6 @@ cc_library(
   deps = [
     "//src/tint/utils/memory",
     "//src/tint/utils/strconv",
-    "//src/tint/utils/text",
     "@gtest",
     "//src/utils",
   ],
