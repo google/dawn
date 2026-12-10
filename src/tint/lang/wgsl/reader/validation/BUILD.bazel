@@ -49,6 +49,7 @@ cc_library(
     "atomic_vec2u_min_max_extension_test.cc",
     "buffer_test.cc",
     "builtin_test.cc",
+    "function_validation_test.cc",
     "helper_test.cc",
     "helper_test.h",
     "interpolated_string_test.cc",
