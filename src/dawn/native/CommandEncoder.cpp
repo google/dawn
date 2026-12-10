@@ -57,7 +57,6 @@
 #include "src/dawn/native/ErrorData.h"
 #include "src/dawn/native/QueryHelper.h"
 #include "src/dawn/native/QuerySet.h"
-#include "src/dawn/native/Queue.h"
 #include "src/dawn/native/RenderPassEncoder.h"
 #include "src/dawn/native/RenderPassWorkaroundsHelper.h"
 #include "src/dawn/native/RenderPipeline.h"
@@ -1128,8 +1127,6 @@ MaybeValError ValidateQuerySetResolve(const QuerySetBase* querySet,
 }
 
 MaybeError EncodeTimestampsToNanosecondsConversion(CommandEncoder* encoder,
-                                                   QuerySetBase* querySet,
-                                                   QueryIndex firstQuery,
                                                    QueryIndex queryCount,
                                                    BufferBase* destination,
                                                    uint64_t destinationOffset) {
@@ -1139,20 +1136,10 @@ MaybeError EncodeTimestampsToNanosecondsConversion(CommandEncoder* encoder,
                                           ? kTimestampQuantizationMask
                                           : 0xFFFFFFFF;
 
-    // Timestamp params uniform buffer
     TimestampParams params(uint32_t{queryCount}, static_cast<uint32_t>(destinationOffset),
                            quantizationMask, device->GetTimestampPeriodInNS());
 
-    BufferDescriptor parmsDesc = {};
-    parmsDesc.usage = wgpu::BufferUsage::Uniform | wgpu::BufferUsage::CopyDst;
-    parmsDesc.size = sizeof(params);
-    Ref<BufferBase> paramsBuffer;
-    DAWN_TRY_ASSIGN(paramsBuffer, device->CreateBuffer(&parmsDesc));
-
-    DAWN_TRY(device->GetQueue()->WriteBuffer(paramsBuffer.Get(), 0, ByteSpanFromRef(params)));
-
-    return EncodeConvertTimestampsToNanoseconds(encoder, uint32_t{queryCount}, destination,
-                                                paramsBuffer.Get());
+    return EncodeConvertTimestampsToNanoseconds(encoder, destination, params);
 }
 
 bool ShouldUseTextureToBufferBlit(const TextureBase* texture,
@@ -2388,8 +2375,8 @@ void CommandEncoder::APIResolveQuerySet(QuerySetBase* querySet,
             }
 
             auto deviceGuard = GetDevice()->GetGuard();
-            DAWN_TRY(EncodeTimestampsToNanosecondsConversion(this, querySet, firstQuery, queryCount,
-                                                             destination, destinationOffset));
+            DAWN_TRY(EncodeTimestampsToNanosecondsConversion(this, queryCount, destination,
+                                                             destinationOffset));
             return {};
         },
         "encoding %s.ResolveQuerySet(%s, %u, %u, %s, %u).", this, querySet, firstQuery, queryCount,

@@ -29,7 +29,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <type_traits>
 
+#include "src/dawn/common/Constants.h"
 #include "src/dawn/common/Strings.h"
 #include "src/dawn/native/BindGroup.h"
 #include "src/dawn/native/BindGroupLayout.h"
@@ -40,6 +43,7 @@
 #include "src/dawn/native/Device.h"
 #include "src/dawn/native/InternalPipelineStore.h"
 #include "src/dawn/native/utils/NativeHelpers.h"
+#include "src/utils/span.h"
 
 namespace dawn::native {
 
@@ -51,10 +55,11 @@ static_assert(offsetof(dawn::native::TimestampParams, offset) == 4);
 static_assert(offsetof(dawn::native::TimestampParams, quantizationMask) == 8);
 static_assert(offsetof(dawn::native::TimestampParams, multiplier) == 12);
 static_assert(offsetof(dawn::native::TimestampParams, rightShift) == 16);
+static_assert(sizeof(dawn::native::TimestampParams) == 20);
+static_assert(sizeof(dawn::native::TimestampParams) % kImmediateElementByteSize == 0);
+static_assert(sizeof(dawn::native::TimestampParams) <= kMaxImmediateDataBytes);
+static_assert(std::is_trivially_copyable_v<dawn::native::TimestampParams>);
 
-// TODO(https://crbug.com/465714204): Use immediates instead of a params buffer, which will make
-// EncodeConvertTimestampsToNanoseconds take a TimestampParams directly, and removes the need for
-// the duplicate queryCount parameter.
 static const char sConvertTimestampsToNanoseconds[] = DAWN_MULTILINE(
     struct Timestamp {
         low  : u32,
@@ -74,7 +79,7 @@ static const char sConvertTimestampsToNanoseconds[] = DAWN_MULTILINE(
     }
 
     @group(0) @binding(0) var<storage, read_write> timestamps : TimestampArr;
-    @group(0) @binding(1) var<uniform> params : TimestampParams;
+    var<immediate> params : TimestampParams;
 
     const sizeofTimestamp : u32 = 8u;
 
@@ -134,22 +139,20 @@ ResultOrError<ComputePipelineBase*> GetOrCreateTimestampComputePipeline(DeviceBa
 
         // Create binding group layout
         Ref<BindGroupLayoutBase> bgl;
-        DAWN_TRY_ASSIGN(bgl,
-                        utils::MakeBindGroupLayout(
-                            device,
-                            {
-                                {0, wgpu::ShaderStage::Compute, kInternalStorageBufferBinding},
-                                {1, wgpu::ShaderStage::Compute, wgpu::BufferBindingType::Uniform},
-                            },
-                            /* allowInternalBinding */ true));
+        DAWN_TRY_ASSIGN(bgl, utils::MakeBindGroupLayout(
+                                 device,
+                                 {
+                                     {0, wgpu::ShaderStage::Compute, kInternalStorageBufferBinding},
+                                 },
+                                 /* allowInternalBinding */ true));
 
         // Create pipeline layout
         Ref<PipelineLayoutBase> layout;
-        DAWN_TRY_ASSIGN(layout, utils::MakeBasicPipelineLayout(device, bgl));
+        DAWN_TRY_ASSIGN(layout,
+                        utils::MakeBasicPipelineLayout(device, bgl, sizeof(TimestampParams)));
 
         // Create ComputePipeline.
         ComputePipelineDescriptor computePipelineDesc = {};
-        // Generate the layout based on shader module.
         computePipelineDesc.layout = layout.Get();
         computePipelineDesc.compute.module = store->timestampCS.Get();
         computePipelineDesc.compute.entryPoint = "main";
@@ -191,9 +194,8 @@ TimestampParams::TimestampParams(uint32_t count,
 }
 
 MaybeError EncodeConvertTimestampsToNanoseconds(CommandEncoder* encoder,
-                                                uint32_t queryCount,
                                                 BufferBase* timestamps,
-                                                BufferBase* params) {
+                                                const TimestampParams& params) {
     DeviceBase* device = encoder->GetDevice();
     DAWN_ASSERT(device->IsLockedByCurrentThreadIfNeeded());
 
@@ -206,14 +208,15 @@ MaybeError EncodeConvertTimestampsToNanoseconds(CommandEncoder* encoder,
 
     // Create bind group after all binding entries are set.
     Ref<BindGroupBase> bindGroup;
-    DAWN_TRY_ASSIGN(bindGroup, utils::MakeBindGroup(device, layout, {{0, timestamps}, {1, params}},
+    DAWN_TRY_ASSIGN(bindGroup, utils::MakeBindGroup(device, layout, {{0, timestamps}},
                                                     UsageValidationMode::Internal));
 
     // Create compute encoder and issue dispatch.
     Ref<ComputePassEncoder> pass = encoder->BeginComputePass();
     pass->APISetPipeline(pipeline);
     pass->APISetBindGroup(0, bindGroup.Get());
-    pass->APIDispatchWorkgroups((queryCount + 7) / 8);
+    pass->APISetImmediates(0, ByteSpanFromRef(params));
+    pass->APIDispatchWorkgroups((params.count + 7) / 8);
     pass->APIEnd();
 
     return {};

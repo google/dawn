@@ -2178,6 +2178,9 @@ class MultithreadTimestampQueryTests : public MultithreadTests {
 
         // Skip all tests if timestamp feature is not supported
         DAWN_TEST_UNSUPPORTED_IF(!SupportsFeatures({wgpu::FeatureName::TimestampQuery}));
+
+        // TODO(crbug.com/502083482): Fails on Windows 11/AMD RX 5500 XT.
+        DAWN_SUPPRESS_TEST_IF(IsWindows11() && IsAMD() && IsVulkan());
     }
 
     std::vector<wgpu::FeatureName> GetRequiredFeatures() override {
