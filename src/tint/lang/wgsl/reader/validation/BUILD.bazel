@@ -49,6 +49,7 @@ cc_library(
     "helper_test.cc",
     "helper_test.h",
     "interpolated_string_test.cc",
+    "uniformity_test.cc",
   ],
   deps = [
     "//src/tint/api/common",
@@ -60,6 +61,7 @@ cc_library(
     "//src/tint/lang/wgsl/ast",
     "//src/tint/lang/wgsl/program",
     "//src/tint/lang/wgsl/reader",
+    "//src/tint/lang/wgsl/resolver",
     "//src/tint/lang/wgsl/sem",
     "//src/tint/utils",
     "//src/tint/utils/containers",
