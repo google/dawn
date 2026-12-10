@@ -29,10 +29,6 @@
 #include "src/tint/lang/wgsl/resolver/eval_test.h"
 #include "src/tint/utils/result.h"
 
-#if TINT_BUILD_WGSL_READER
-#include "src/tint/lang/wgsl/reader/reader.h"
-#endif
-
 using namespace tint::core::fluent_types;     // NOLINT
 using namespace tint::core::number_suffixes;  // NOLINT
 
@@ -2257,53 +2253,6 @@ TEST_F(ConstEvalTest, ShortCircuit_Or_Error_BuiltinCall) {
 }
 
 ////////////////////////////////////////////////
-// Short-Circuit Literal
-////////////////////////////////////////////////
-
-// NOTE: Cannot demonstrate short-circuiting an invalid literal as const eval of a literal does not
-// fail.
-
-#if TINT_BUILD_WGSL_READER
-TEST_F(ConstEvalTest, ShortCircuit_And_Error_Literal) {
-    // NOTE: This fails parsing rather than resolving, which is why we can't use the ProgramBuilder
-    // for this test.
-    auto src = R"(
-const one = 1;
-const result = (one == 0) && (1111111111111111111111111111111i == 0);
-)";
-
-    auto file = std::make_unique<Source::File>("test", src);
-    auto program = wgsl::reader::Parse(file.get());
-    EXPECT_FALSE(program.IsValid());
-
-    auto error = program.Diagnostics().Str();
-    EXPECT_EQ(error, R"(test:3:31 error: value cannot be represented as 'i32'
-const result = (one == 0) && (1111111111111111111111111111111i == 0);
-                              ^
-)");
-}
-
-TEST_F(ConstEvalTest, ShortCircuit_Or_Error_Literal) {
-    // NOTE: This fails parsing rather than resolving, which is why we can't use the ProgramBuilder
-    // for this test.
-    auto src = R"(
-const one = 1;
-const result = (one == 1) || (1111111111111111111111111111111i == 0);
-)";
-
-    auto file = std::make_unique<Source::File>("test", src);
-    auto program = wgsl::reader::Parse(file.get());
-    EXPECT_FALSE(program.IsValid());
-
-    auto error = program.Diagnostics().Str();
-    EXPECT_EQ(error, R"(test:3:31 error: value cannot be represented as 'i32'
-const result = (one == 1) || (1111111111111111111111111111111i == 0);
-                              ^
-)");
-}
-#endif  // TINT_BUILD_WGSL_READER
-
-////////////////////////////////////////////////
 // Short-Circuit Member Access
 ////////////////////////////////////////////////
 
@@ -2576,77 +2525,6 @@ TEST_F(ConstEvalTest, ShortCircuit_Or_InvalidArrayElementCount) {
     EXPECT_FALSE(r()->Resolve());
     EXPECT_EQ(r()->error(), "error: sqrt must be called with a value >= 0");
 }
-
-////////////////////////////////////////////////
-// Short-Circuit Nested
-////////////////////////////////////////////////
-
-#if TINT_BUILD_WGSL_READER
-using ConstEvalTestShortCircuit = ConstEvalTestWithParam<std::tuple<const char*, bool>>;
-TEST_P(ConstEvalTestShortCircuit, Test) {
-    const char* expr = std::get<0>(GetParam());
-    bool should_pass = std::get<1>(GetParam());
-
-    auto src = std::string(R"(
-const one = 1;
-const result = )");
-    src = src + expr + ";";
-    auto file = std::make_unique<Source::File>("test", src);
-    auto program = wgsl::reader::Parse(file.get());
-
-    if (should_pass) {
-        auto error = program.Diagnostics().Str();
-
-        EXPECT_TRUE(program.IsValid()) << error;
-    } else {
-        EXPECT_FALSE(program.IsValid());
-    }
-}
-INSTANTIATE_TEST_SUITE_P(Nested,
-                         ConstEvalTestShortCircuit,
-                         testing::ValuesIn(std::vector<std::tuple<const char*, bool>>{
-                             // AND nested rhs
-                             {"(one == 0) && ((one == 0) && ((2/0)==0))", true},
-                             {"(one == 1) && ((one == 0) && ((2/0)==0))", true},
-                             {"(one == 0) && ((one == 1) && ((2/0)==0))", true},
-                             {"(one == 1) && ((one == 1) && ((2/0)==0))", false},
-                             // AND nested lhs
-                             {"((one == 0) && ((2/0)==0)) && (one == 0)", true},
-                             {"((one == 0) && ((2/0)==0)) && (one == 1)", true},
-                             {"((one == 1) && ((2/0)==0)) && (one == 0)", false},
-                             {"((one == 1) && ((2/0)==0)) && (one == 1)", false},
-                             // OR nested rhs
-                             {"(one == 1) || ((one == 1) || ((2/0)==0))", true},
-                             {"(one == 0) || ((one == 1) || ((2/0)==0))", true},
-                             {"(one == 1) || ((one == 0) || ((2/0)==0))", true},
-                             {"(one == 0) || ((one == 0) || ((2/0)==0))", false},
-                             // OR nested lhs
-                             {"((one == 1) || ((2/0)==0)) || (one == 1)", true},
-                             {"((one == 1) || ((2/0)==0)) || (one == 0)", true},
-                             {"((one == 0) || ((2/0)==0)) || (one == 1)", false},
-                             {"((one == 0) || ((2/0)==0)) || (one == 0)", false},
-                             // AND nested both sides
-                             {"((one == 0) && ((2/0)==0)) && ((one == 0) && ((2/0)==0))", true},
-                             {"((one == 0) && ((2/0)==0)) && ((one == 1) && ((2/0)==0))", true},
-                             {"((one == 1) && ((2/0)==0)) && ((one == 0) && ((2/0)==0))", false},
-                             {"((one == 1) && ((2/0)==0)) && ((one == 1) && ((2/0)==0))", false},
-                             // OR nested both sides
-                             {"((one == 1) || ((2/0)==0)) && ((one == 1) || ((2/0)==0))", true},
-                             {"((one == 1) || ((2/0)==0)) && ((one == 0) || ((2/0)==0))", false},
-                             {"((one == 0) || ((2/0)==0)) && ((one == 1) || ((2/0)==0))", false},
-                             {"((one == 0) || ((2/0)==0)) && ((one == 0) || ((2/0)==0))", false},
-                             // AND chained
-                             {"(one == 0) && (one == 0) && ((2 / 0) == 0)", true},
-                             {"(one == 1) && (one == 0) && ((2 / 0) == 0)", true},
-                             {"(one == 0) && (one == 1) && ((2 / 0) == 0)", true},
-                             {"(one == 1) && (one == 1) && ((2 / 0) == 0)", false},
-                             // OR chained
-                             {"(one == 1) || (one == 1) || ((2 / 0) == 0)", true},
-                             {"(one == 0) || (one == 1) || ((2 / 0) == 0)", true},
-                             {"(one == 1) || (one == 0) || ((2 / 0) == 0)", true},
-                             {"(one == 0) || (one == 0) || ((2 / 0) == 0)", false},
-                         }));
-#endif  // TINT_BUILD_WGSL_READER
 
 }  // namespace LogicalShortCircuit
 

@@ -63,6 +63,9 @@ class TestHelper {
 
 class ValidationTest : public TestHelper, public testing::Test {};
 
+template <typename T>
+class ValidationTestWithParam : public TestHelper, public testing::TestWithParam<T> {};
+
 }  // namespace tint::wgsl::reader
 
 #endif  // SRC_TINT_LANG_WGSL_READER_VALIDATION_HELPER_TEST_H_

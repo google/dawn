@@ -158,7 +158,6 @@ cc_binary(
       "//src/tint/lang/wgsl/reader/program_to_ir:test",
       "//src/tint/lang/wgsl/reader/validation:test",
       "//src/tint/lang/wgsl/reader:test",
-      "//src/tint/lang/wgsl/resolver:test",
     ],
     "//conditions:default": [],
   }) + select({
@@ -167,6 +166,7 @@ cc_binary(
       "//src/tint/lang/wgsl/ast:test",
       "//src/tint/lang/wgsl/ir:test",
       "//src/tint/lang/wgsl/program:test",
+      "//src/tint/lang/wgsl/resolver:test",
       "//src/tint/lang/wgsl/sem:test",
       "//src/tint/lang/wgsl:test",
     ],

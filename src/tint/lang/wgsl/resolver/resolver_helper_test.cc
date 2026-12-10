@@ -29,8 +29,6 @@
 
 #include <memory>
 
-#include "src/tint/lang/wgsl/reader/reader.h"
-
 namespace tint::resolver {
 
 TestHelper::TestHelper()
