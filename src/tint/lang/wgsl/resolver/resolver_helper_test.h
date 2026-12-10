@@ -50,14 +50,6 @@
 #include "src/tint/utils/containers/vector.h"
 #include "src/tint/utils/rtti/traits.h"
 
-#define EXPECT_ERROR(in, err)         \
-    SCOPED_TRACE("called from here"); \
-    ExpectError((in), (err))
-
-#define EXPECT_SUCCESS(in)            \
-    SCOPED_TRACE("called from here"); \
-    ExpectSuccess((in))
-
 namespace tint::resolver {
 
 /// Helper class for testing
@@ -141,14 +133,6 @@ class TestHelper : public ProgramBuilder {
     /// @returns the name for `type` that closely resembles how it would be
     /// declared in WGSL.
     std::string FriendlyName(const core::type::Type* type) { return type->FriendlyName(); }
-
-    /// Run @p wgsl through the whole WGSL frontend, and check that it fails with @p error.
-    void ExpectError(std::string_view wgsl,
-                     std::string_view error,
-                     wgsl::AllowedFeatures allowed_features = wgsl::AllowedFeatures::Everything());
-
-    /// Run @p wgsl through the whole WGSL frontend, and check that does not produce an error.
-    void ExpectSuccess(std::string_view wgsl);
 
     void SetOptions(const wgsl::AllowedFeatures& features);
 
