@@ -260,6 +260,7 @@ enum class Toggle {
     GuardControlFlowConditions,
     VulkanSplitLargeBlocks,
     EmulateUnalignedCopyBufferToBuffer,
+    VulkanPolyfillBoolVecConstruct,
 
     EnumCount,
     InvalidEnum = EnumCount,

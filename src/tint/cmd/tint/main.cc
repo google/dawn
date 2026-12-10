@@ -176,6 +176,7 @@ struct Options {
     bool use_float_controls_32bit = false;
     bool use_float_controls_16bit = false;
     bool polyfill_nested_aggregate_construct = false;
+    bool polyfill_bool_vec_construct = false;
     bool disguise_transpose_matrix_multiply = false;
     bool split_large_blocks = false;
     tint::spirv::writer::SpvVersion spirv_version = tint::spirv::writer::SpvVersion::kSpv13;
@@ -536,6 +537,12 @@ subgroup uniformity violations that may be produced)",
         Default{false});
     TINT_DEFER(opts->polyfill_nested_aggregate_construct =
                    *polyfill_nested_aggregate_construct.value);
+
+    auto& polyfill_bool_vec_construct = options.Add<BoolOption>(
+        "polyfill-bool-vec-construct",
+        "Build boolean vectors with mixed components from an integer vector (SPIR-V only)",
+        Default{false});
+    TINT_DEFER(opts->polyfill_bool_vec_construct = *polyfill_bool_vec_construct.value);
 
     auto& disguise_transpose_matrix_multiply = options.Add<BoolOption>(
         "disguise-transpose-matrix-multiply",
@@ -1177,6 +1184,7 @@ std::string Disassemble(const std::vector<uint32_t>& data) {
     gen_options.workarounds.polyfill_bool_vec_dynamic_load = options.polyfill_bool_vec_dynamic_load;
     gen_options.workarounds.polyfill_nested_aggregate_construct =
         options.polyfill_nested_aggregate_construct;
+    gen_options.workarounds.polyfill_bool_vec_construct = options.polyfill_bool_vec_construct;
     gen_options.workarounds.polyfill_pow = options.polyfill_pow;
     gen_options.workarounds.disguise_transpose_matrix_multiply =
         options.disguise_transpose_matrix_multiply;

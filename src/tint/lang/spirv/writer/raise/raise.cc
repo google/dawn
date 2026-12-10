@@ -66,6 +66,7 @@
 #include "src/tint/lang/spirv/writer/raise/keep_binding_array_as_pointer.h"
 #include "src/tint/lang/spirv/writer/raise/merge_return.h"
 #include "src/tint/lang/spirv/writer/raise/pass_matrix_by_pointer.h"
+#include "src/tint/lang/spirv/writer/raise/polyfill_bool_vec_construct.h"
 #include "src/tint/lang/spirv/writer/raise/polyfill_nested_aggregate_construct.h"
 #include "src/tint/lang/spirv/writer/raise/remove_unreachable_in_loop_continuing.h"
 #include "src/tint/lang/spirv/writer/raise/replace_unsigned_compare_zero.h"
@@ -332,6 +333,10 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
     // forked without explicit layout decorations.
     if (options.workarounds.polyfill_nested_aggregate_construct) {
         TINT_CHECK_RESULT(raise::PolyfillNestedAggregateConstruct(module));
+    }
+
+    if (options.workarounds.polyfill_bool_vec_construct) {
+        TINT_CHECK_RESULT(raise::PolyfillBoolVecConstruct(module));
     }
 
     // ForkExplicitLayoutTypes must come after DecomposeAccess, since it rewrites

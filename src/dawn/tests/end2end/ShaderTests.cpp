@@ -4771,6 +4771,42 @@ fn main() {
     EXPECT_BUFFER_U32_EQ(90u, buffer, 0);
 }
 
+// Regression test for crbug.com/594317280.
+TEST_P(ShaderTests, BoolVecConstructWithMixedComponents) {
+    wgpu::ShaderModule module = utils::CreateShaderModule(device, R"(
+@vertex
+fn vs() -> @builtin(position) vec4f {
+    return vec4f(0.0, 0.0, 0.0, 1.0);
+}
+
+@fragment
+fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+    let c = pos.w != 0.0;
+    let b = select(vec2<bool>(pos.x != 0.0), vec2<bool>(pos.y != 0.0, true), c);
+    return vec4f(f32(b.x), f32(b.y), 0.0, 1.0);
+}
+)");
+
+    utils::BasicRenderPass renderPass = utils::CreateBasicRenderPass(device, 1, 1);
+
+    utils::ComboRenderPipelineDescriptor descriptor;
+    descriptor.vertex.module = module;
+    descriptor.cFragment.module = module;
+    descriptor.cTargets[0].format = renderPass.colorFormat;
+    descriptor.primitive.topology = wgpu::PrimitiveTopology::PointList;
+    wgpu::RenderPipeline pipeline = device.CreateRenderPipeline(&descriptor);
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&renderPass.renderPassInfo);
+    pass.SetPipeline(pipeline);
+    pass.Draw(1);
+    pass.End();
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    EXPECT_PIXEL_RGBA8_EQ(utils::RGBA8::kYellow, renderPass.color, 0, 0);
+}
+
 DAWN_INSTANTIATE_TEST(ShaderTests,
                       D3D11Backend(),
                       D3D12Backend(),
