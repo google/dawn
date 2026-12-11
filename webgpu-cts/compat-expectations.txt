@@ -374,6 +374,11 @@ crbug.com/535351717 [ android-pixel-6 ] webgpu:api,validation,min_buffer_binding
 # Generates GL_OUT_OF_MEMORY
 crbug.com/361372970 [ android arm ] webgpu:api,validation,image_copy,layout_related:copy_end_overflows_u64:method="WriteTexture" [ Failure ]
 
+# Failures due to workaround in crbug.com/588864303
+# Fixed in newer drivers, keep suppressions until bots are updated.
+crbug.com/592503541 [ android-pixel-10 ] webgpu:shader,execution,limits:nesting_depth_composite_array: [ Failure ]
+crbug.com/592503541 [ android-pixel-10 ] webgpu:shader,execution,limits:nesting_depth_composite_struct: [ Failure ]
+
 # Flaky memory_sync failures on Intel
 crbug.com/42241023 [ intel-0x9bc5 linux ] webgpu:api,operation,memory_sync,buffer,multiple_buffers:ww:boundary="command-buffer";writeOps=["storage","b2b-copy"];contexts=["render-bundle-encoder","command-encoder"] [ Failure ]
 crbug.com/42241023 [ intel-0x9bc5 linux ] webgpu:api,operation,memory_sync,buffer,multiple_buffers:ww:boundary="command-buffer";writeOps=["storage","b2b-copy"];contexts=["render-pass-encoder","command-encoder"] [ Failure ]
