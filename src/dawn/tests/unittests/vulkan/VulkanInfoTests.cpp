@@ -52,6 +52,9 @@ TEST(VulkanInfoTests, IsMesaForMesaDriverIds) {
         VK_DRIVER_ID_MESA_NVK,        VK_DRIVER_ID_IMAGINATION_OPEN_SOURCE_MESA,
         VK_DRIVER_ID_MESA_HONEYKRISP, VK_DRIVER_ID_MESA_KOSMICKRISP,
         VK_DRIVER_ID_MESA_GFXSTREAM,
+#if VK_HEADER_VERSION >= 371
+        VK_DRIVER_ID_MESA_DORAJI,
+#endif
     };
 
     for (VkDriverId id : kMesaDriverIds) {

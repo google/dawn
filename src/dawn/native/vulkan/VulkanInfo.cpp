@@ -96,6 +96,9 @@ bool VulkanDeviceInfo::IsMesaDriver() const {
             case VK_DRIVER_ID_MESA_HONEYKRISP:
             case VK_DRIVER_ID_MESA_KOSMICKRISP:
             case VK_DRIVER_ID_MESA_GFXSTREAM:
+#if VK_HEADER_VERSION >= 371
+            case VK_DRIVER_ID_MESA_DORAJI:
+#endif
                 return true;
 
             // Exhaustively cover all other driver IDs.
