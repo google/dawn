@@ -64,12 +64,6 @@ using InterStageShaderVariablesMask = std::bitset<tint::hlsl::writer::kMaxInterS
     X(UnsafeUnserializedValue<ShaderModuleBase::ScopedUseTintProgram>, inputProgram) \
     X(SingleShaderStage, stage)                                                      \
     X(uint32_t, shaderModel)                                                         \
-    X(uint32_t, compileFlags)                                                        \
-    X(Compiler, compiler)                                                            \
-    X(std::wstring_view, dxcShaderProfile)                                           \
-    X(std::string_view, fxcShaderProfile)                                            \
-    X(uint32_t, firstIndexOffsetShaderRegister)                                      \
-    X(uint32_t, firstIndexOffsetRegisterSpace)                                       \
     X(tint::hlsl::writer::Options, tintOptions)                                      \
     X(LimitsForCompilationRequest, limits)                                           \
     X(UnsafeUnserializedValue<LimitsForCompilationRequest>, adapterSupportedLimits)  \

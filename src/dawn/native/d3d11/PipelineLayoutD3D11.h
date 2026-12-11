@@ -51,13 +51,6 @@ class PipelineLayout final : public PipelineLayoutBase {
     // constant buffer slot reserved for index offsets and num workgroups.
     static constexpr uint32_t kReservedConstantBufferSlot =
         D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT - 1;
-    static constexpr uint32_t kFirstIndexOffsetConstantBufferSlot = kReservedConstantBufferSlot;
-    static constexpr uint32_t kNumWorkgroupsConstantBufferSlot = kReservedConstantBufferSlot;
-
-    // The reserved groups and bindings are for internal use only. They must not conflict with
-    // external clients.
-    static constexpr uint32_t kReservedConstantsBindGroupIndex = kMaxBindGroups;
-    static constexpr uint32_t kFirstIndexOffsetBindingNumber = 0u;
 
     static constexpr uint32_t kInvalidSlot = 0xffffffff;
 
