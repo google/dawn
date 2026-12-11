@@ -1178,6 +1178,11 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         // unreachable switch default after merging duplicate successors.
         // TODO(https://crbug.com/594316115): Limit this to old drivers once there's a driver fix.
         deviceToggles->Default(Toggle::GuardControlFlowConditions, true);
+
+        // crbug.com/591193238 - Driver clears pending command buffer recording errors when
+        // recording VK_EXT_debug_utils command buffer labels.
+        // TODO(https://crbug.com/591193238): Limit this to old drivers once there's a driver fix.
+        deviceToggles->ForceSet(Toggle::UseUserDefinedDebugMarkersInBackend, false);
     }
 
     if (MayBeArmProprietary()) {

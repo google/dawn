@@ -91,6 +91,7 @@ constexpr Toggle kOuterToggles[] = {
     Toggle::TimestampQuantization,
     Toggle::BlobCacheHashValidation,
     Toggle::UseUserDefinedLabelsInBackend,
+    Toggle::UseUserDefinedDebugMarkersInBackend,
 };
 
 }  // namespace
@@ -127,6 +128,10 @@ ResultOrError<Ref<Device>> Device::Create(AdapterBase* adapter,
             outerDeviceToggles.ForceSet(t, false);
         }
     }
+
+    // Always record debug markers/groups on the outer device so capture preserves them, without
+    // forcing the toggle on the inner device.
+    outerDeviceToggles.ForceSet(Toggle::UseUserDefinedDebugMarkersInBackend, true);
 
     Ref<Device> device =
         AcquireRef(new Device(adapter, innerAdapter, descriptor, outerDeviceToggles, deviceToggles,

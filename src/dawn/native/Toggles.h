@@ -262,6 +262,7 @@ enum class Toggle {
     EmulateUnalignedCopyBufferToBuffer,
     VulkanPolyfillBoolVecConstruct,
     SplitEntryBlockForLargeArrays,
+    UseUserDefinedDebugMarkersInBackend,
 
     EnumCount,
     InvalidEnum = EnumCount,

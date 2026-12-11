@@ -222,8 +222,7 @@ class EncodingContext {
 
     std::vector<CommandAllocator> mAllocators;
     bool mWereCommandsAcquired = false;
-    // Contains pointers to strings allocated inside the command allocators.
-    std::vector<std::string_view> mDebugGroupLabels;
+    std::vector<std::string> mDebugGroupLabels;
 
     Status mStatus = Status::Open;
     std::unique_ptr<ValidationError> mError;

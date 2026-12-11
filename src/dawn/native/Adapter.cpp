@@ -258,8 +258,9 @@ TogglesState AdapterBase::CreateDeviceToggles(
     // Default toggles for all backend
     deviceToggles.Default(Toggle::LazyClearResourceOnFirstUse, true);
     deviceToggles.Default(Toggle::TimestampQuantization, true);
-    if (mInstance->IsBackendValidationEnabled()) {
+    if (mInstance->IsBackendValidationEnabled() || mInstance->IsBeginCaptureOnStartupEnabled()) {
         deviceToggles.Default(Toggle::UseUserDefinedLabelsInBackend, true);
+        deviceToggles.Default(Toggle::UseUserDefinedDebugMarkersInBackend, true);
     }
     // Currently enable the blob cache hash validation by default to catch possible collapse.
     // TODO(crbug.com/429938352): Disable default hash validation to prevent performance cost when

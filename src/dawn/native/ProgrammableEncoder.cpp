@@ -84,9 +84,11 @@ void ProgrammableEncoder::APIInsertDebugMarker(StringView markerIn) {
     mEncodingContext->TryEncode(
         this,
         [&](CommandAllocator* allocator) -> MaybeError {
-            InsertDebugMarkerCmd* cmd =
-                allocator->Allocate<InsertDebugMarkerCmd>(Command::InsertDebugMarker);
-            AddNullTerminatedString(allocator, marker, &cmd->length);
+            if (GetDevice()->IsToggleEnabled(Toggle::UseUserDefinedDebugMarkersInBackend)) {
+                InsertDebugMarkerCmd* cmd =
+                    allocator->Allocate<InsertDebugMarkerCmd>(Command::InsertDebugMarker);
+                AddNullTerminatedString(allocator, marker, &cmd->length);
+            }
 
             return {};
         },
@@ -101,7 +103,9 @@ void ProgrammableEncoder::APIPopDebugGroup() {
                 DAWN_INVALID_IF(mDebugGroupStackSize == 0,
                                 "PopDebugGroup called when no debug groups are currently pushed.");
             }
-            allocator->Allocate<PopDebugGroupCmd>(Command::PopDebugGroup);
+            if (GetDevice()->IsToggleEnabled(Toggle::UseUserDefinedDebugMarkersInBackend)) {
+                allocator->Allocate<PopDebugGroupCmd>(Command::PopDebugGroup);
+            }
             mDebugGroupStackSize--;
             mEncodingContext->PopDebugGroupLabel();
 
@@ -115,13 +119,14 @@ void ProgrammableEncoder::APIPushDebugGroup(StringView groupLabelIn) {
     mEncodingContext->TryEncode(
         this,
         [&](CommandAllocator* allocator) -> MaybeError {
-            PushDebugGroupCmd* cmd =
-                allocator->Allocate<PushDebugGroupCmd>(Command::PushDebugGroup);
-            std::string_view copiedLabel =
+            if (GetDevice()->IsToggleEnabled(Toggle::UseUserDefinedDebugMarkersInBackend)) {
+                PushDebugGroupCmd* cmd =
+                    allocator->Allocate<PushDebugGroupCmd>(Command::PushDebugGroup);
                 AddNullTerminatedString(allocator, groupLabel, &cmd->length);
+            }
 
             mDebugGroupStackSize++;
-            mEncodingContext->PushDebugGroupLabel(copiedLabel);
+            mEncodingContext->PushDebugGroupLabel(groupLabel);
 
             return {};
         },

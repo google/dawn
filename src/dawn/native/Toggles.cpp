@@ -248,7 +248,8 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
      {"use_user_defined_labels_in_backend",
       "Enables setting labels on backend-specific APIs that label objects. The labels used will be "
       "those of the corresponding frontend objects if non-empty and default labels otherwise. "
-      "Defaults to false unless backend validation is enabled in which case it defaults to true. "
+      "Defaults to false unless backend validation or begin-capture-on-startup is enabled in which "
+      "case it defaults to true. "
       "NOTE: On Vulkan, backend labels are required to map errors back to the device with which "
       "the backend objects included in the error are associated.",
       "https://crbug.com/dawn/840", ToggleStage::Device}},
@@ -1135,6 +1136,13 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
       "Insert a never-taken early return at the start of entry points when a shader declares a "
       "large local array, to work around a Qualcomm shader compiler crash and miscompile.",
       "https://crbug.com/593271721", ToggleStage::Device}},
+    {Toggle::UseUserDefinedDebugMarkersInBackend,
+     {"use_user_defined_debug_markers_in_backend",
+      "Enables forwarding user-defined command buffer debug markers and debug groups "
+      "(insertDebugMarker, pushDebugGroup, popDebugGroup) to backend-specific APIs. Defaults to "
+      "false unless backend validation or begin-capture-on-startup is enabled in which case it "
+      "defaults to true.",
+      "https://crbug.com/591193238", ToggleStage::Device}},
 
     // Comment to separate the }} so it is clearer what to copy-paste to add a toggle.
 }};

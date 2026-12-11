@@ -9,6 +9,11 @@ markerLabel); }; ```
 These APIs will result in silent no-ops if they are used without setting up the execution
 environment properly. Each backend has a specific process for setting up this environment.
 
+Forwarding debug markers and debug groups to native backends is disabled by default. To forward
+them, enable the `use_user_defined_debug_markers_in_backend` toggle (see
+[debugging.md](debugging.md)), backend validation, or `beginCaptureOnStartup` (the latter two
+default the toggle to true).
+
 ## D3D12
 
 Debug markers on D3D12 are implemented with the [PIX Event

@@ -11,6 +11,10 @@
    flags when compiling HLSL code.
  - `use_user_defined_labels_in_backend`: Forward object labels to the backend so that they can be
    seen in native debugging tools like RenderDoc, PIX, or Mac Instruments.
+ - `use_user_defined_debug_markers_in_backend`: Forward command buffer debug markers and debug
+   groups (`insertDebugMarker`, `pushDebugGroup`, `popDebugGroup`) to the backend so that they can
+   be seen in native debugging tools like RenderDoc, PIX, or Xcode. Enabled by default when backend
+   validation or `beginCaptureOnStartup` is enabled.
 
 Toggles may be enabled/disabled in different ways.
 
