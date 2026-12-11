@@ -907,7 +907,7 @@ TEST_P(OOBDynamicBufferOffsetTests, NonVisibleBindingDoesNotDisableRobustness) {
 TEST_P(OOBDynamicBufferOffsetTests, NonVisibleDynamicStorageBufferDoesNotShiftOffsets) {
     // NVIDIA Vulkan drivers appear to misalign dynamic storage buffer offsets when a preceding
     // dynamic binding has VkDescriptorSetLayoutBinding::stageFlags == 0 (ShaderStage::None).
-    DAWN_SUPPRESS_TEST_IF((IsVulkan() || IsWebGPUOn(wgpu::BackendType::Vulkan)) && IsNvidia());
+    DAWN_SUPPRESS_TEST_IF(IsVulkan() && IsNvidia());
 
     constexpr uint32_t kSentinelSlice = 0x11111111u;
     constexpr uint32_t kSentinelOutside = 0x22222222u;
