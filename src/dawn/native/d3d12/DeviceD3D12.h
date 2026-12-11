@@ -183,6 +183,7 @@ class Device final : public d3d::Device {
 
     // Dawn APIs
     void SetLabelImpl() override;
+    ResultOrError<bool> ReduceMemoryUsageImpl() override;
 
     // Those DXC methods are needed by d3d12::ShaderModule
     ComPtr<IDxcLibrary> GetDxcLibrary() const;

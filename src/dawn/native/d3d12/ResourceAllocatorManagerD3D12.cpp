@@ -644,6 +644,19 @@ void ResourceAllocatorManager::FreeRecycledAllocations() {
     }
 }
 
+ExecutionSerial ResourceAllocatorManager::GetLastPendingDeletionSerial() const {
+    ExecutionSerial lastSerial = kBeginningOfGPUTime;
+    auto GetLastSubmitted = [&lastSerial](const auto& queue) {
+        if (!queue.Empty()) {
+            lastSerial = std::max(lastSerial, queue.LastSerial());
+        }
+    };
+    GetLastSubmitted(mPersistentMappingsToDelete);
+    GetLastSubmitted(mAllocationsToDelete);
+    GetLastSubmitted(mHeapsToDelete);
+    return lastSerial;
+}
+
 uint64_t ResourceAllocatorManager::GetTotalAllocatedMemory() const {
     return mAllocatedMemoryTracker->GetSize();
 }
