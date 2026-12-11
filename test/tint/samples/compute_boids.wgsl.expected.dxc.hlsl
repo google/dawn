@@ -75,9 +75,7 @@ void comp_main_inner(uint3 gl_GlobalInvocationID) {
         break;
       }
       if ((i == index)) {
-        {
-          i = (i + 1u);
-        }
+        i = (i + 1u);
         continue;
       }
       pos = asfloat(particlesA.Load2((0u + (i * 16u)))).xy;
@@ -93,9 +91,7 @@ void comp_main_inner(uint3 gl_GlobalInvocationID) {
         cVel = (cVel + vel);
         cVelCount = asint((asuint(cVelCount) + 1u));
       }
-      {
-        i = (i + 1u);
-      }
+      i = (i + 1u);
     }
   }
   if ((cMassCount > int(0))) {

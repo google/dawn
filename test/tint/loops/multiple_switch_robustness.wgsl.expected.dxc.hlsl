@@ -22,9 +22,7 @@ void main() {
         }
       }
       if (tint_continue) {
-        {
-          i_1 = asint((asuint(i_1) + 1u));
-        }
+        i_1 = asint((asuint(i_1) + 1u));
         continue;
       }
       bool tint_continue_1 = false;
@@ -40,14 +38,10 @@ void main() {
         }
       }
       if (tint_continue_1) {
-        {
-          i_1 = asint((asuint(i_1) + 1u));
-        }
+        i_1 = asint((asuint(i_1) + 1u));
         continue;
       }
-      {
-        i_1 = asint((asuint(i_1) + 1u));
-      }
+      i_1 = asint((asuint(i_1) + 1u));
     }
   }
 }

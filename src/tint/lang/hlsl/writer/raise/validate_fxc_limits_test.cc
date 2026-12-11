@@ -353,5 +353,60 @@ TEST_F(HlslWriterValidateFxcLimitsTest, CountsScalarsNotBytes16Bit) {
     EXPECT_THAT(result.Failure().reason, testing::HasSubstr("FXC shader-wide scalar limit"));
 }
 
+TEST_F(HlslWriterValidateFxcLimitsTest, NestedContinuingLoopsExceedLimitInRaise) {
+    // Regression test for b/595599823: nested loops with multiple continues replicate the
+    // innermost continuing block exponentially. Before replication, the module has only 256 local
+    // vars (~2.1M scalars, well under FXC's limit). With 4 nested continuing loops each having 3
+    // conditional continues + 1 fallthrough continue (4^4 = 256x replication), the replicated IR
+    // contains 256 * 256 = 65,536 local vars of array<i32, 8192> (537,001,984 > 536,869,888
+    // scalars), which ValidateFxcLimits must reject after ReplicateContinueTarget runs.
+    auto* array_type = ty.array<i32, 8192>();
+    auto* main_fn = b.ComputeFunction("main");
+    auto* flag = b.Var<private_, bool>("flag");
+    mod.root_block->Append(flag);
+
+    b.Append(main_fn->Block(), [&] {
+        core::ir::Block* current_block = main_fn->Block();
+        for (uint32_t depth = 0; depth < 4; ++depth) {
+            core::ir::Loop* loop = nullptr;
+            b.Append(current_block, [&] {
+                loop = b.Loop();
+                b.Append(loop->Body(), [&] {
+                    for (uint32_t c = 0; c < 3; ++c) {
+                        auto* if_ = b.If(b.Load(flag));
+                        b.Append(if_->True(), [&] { b.Continue(loop); });
+                    }
+                    b.Continue(loop);
+                });
+            });
+            if (depth == 0) {
+                b.Append(current_block, [&] { b.Return(main_fn); });
+            } else {
+                // Close the outer continuing block after the nested loop.
+                auto* outer_loop = current_block->Parent()->As<core::ir::Loop>();
+                b.Append(current_block, [&] { b.NextIteration(outer_loop); });
+            }
+            current_block = loop->Continuing();
+        }
+
+        // Innermost continuing block: 256 local array vars + next_iteration.
+        auto* innermost_loop = current_block->Parent()->As<core::ir::Loop>();
+        b.Append(current_block, [&] {
+            for (uint32_t i = 0; i < 256; ++i) {
+                b.Var("local_var", ty.ptr<function>(array_type));
+            }
+            b.NextIteration(innermost_loop);
+        });
+    });
+
+    Options fxc_options;
+    fxc_options.entry_point_name = "main";
+    fxc_options.compiler = Options::Compiler::kFXC;
+    fxc_options.disable_robustness = true;
+    auto result = Raise(mod, fxc_options);
+    ASSERT_NE(result, Success);
+    EXPECT_THAT(result.Failure().reason, testing::HasSubstr("FXC shader-wide scalar limit"));
+}
+
 }  // namespace
 }  // namespace tint::hlsl::writer::raise

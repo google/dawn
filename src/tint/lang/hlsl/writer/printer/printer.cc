@@ -601,7 +601,7 @@ class Printer : public tint::TextGenerator {
 
             {
                 emit_continuing_.push_back(std::make_unique<std::function<void()>>([&] {
-                    if (uses_for_loop_update) {
+                    if (uses_for_loop_update || l->Continuing()->IsEmpty()) {
                         return;
                     }
                     Line() << "{";

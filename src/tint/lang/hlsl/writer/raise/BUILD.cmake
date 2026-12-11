@@ -69,6 +69,8 @@ tint_add_target(tint_lang_hlsl_writer_raise lib
   lang/hlsl/writer/raise/replace_non_indexable_mat_vec_stores.h
   lang/hlsl/writer/raise/replace_subgroup_matrix_init.cc
   lang/hlsl/writer/raise/replace_subgroup_matrix_init.h
+  lang/hlsl/writer/raise/replicate_continue_target.cc
+  lang/hlsl/writer/raise/replicate_continue_target.h
   lang/hlsl/writer/raise/resource_table_helper.cc
   lang/hlsl/writer/raise/resource_table_helper.h
   lang/hlsl/writer/raise/shader_io.cc
@@ -85,6 +87,7 @@ tint_target_add_dependencies(tint_lang_hlsl_writer_raise lib
   tint_lang_core_constant
   tint_lang_core_intrinsic
   tint_lang_core_ir
+  tint_lang_core_ir_analysis
   tint_lang_core_ir_transform
   tint_lang_core_ir_validator
   tint_lang_core_type
@@ -131,6 +134,7 @@ tint_add_target(tint_lang_hlsl_writer_raise_test test
   lang/hlsl/writer/raise/replace_default_only_switch_test.cc
   lang/hlsl/writer/raise/replace_non_indexable_mat_vec_stores_test.cc
   lang/hlsl/writer/raise/replace_subgroup_matrix_init_test.cc
+  lang/hlsl/writer/raise/replicate_continue_target_test.cc
   lang/hlsl/writer/raise/shader_io_test.cc
   lang/hlsl/writer/raise/split_workgroup_atomics_test.cc
   lang/hlsl/writer/raise/validate_fxc_limits_test.cc

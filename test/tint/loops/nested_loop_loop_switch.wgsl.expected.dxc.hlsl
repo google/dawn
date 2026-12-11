@@ -36,22 +36,18 @@ void main() {
             }
           }
           if (tint_continue) {
-            {
-              uint tint_low_inc_1 = (tint_loop_idx_1.x - 1u);
-              tint_loop_idx_1.x = tint_low_inc_1;
-              uint tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
-              tint_loop_idx_1.y = (tint_loop_idx_1.y - tint_carry_1);
-              j = asint((asuint(j) + 2u));
-            }
-            continue;
-          }
-          {
             uint tint_low_inc_1 = (tint_loop_idx_1.x - 1u);
             tint_loop_idx_1.x = tint_low_inc_1;
             uint tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
             tint_loop_idx_1.y = (tint_loop_idx_1.y - tint_carry_1);
             j = asint((asuint(j) + 2u));
+            continue;
           }
+          uint tint_low_inc_1 = (tint_loop_idx_1.x - 1u);
+          tint_loop_idx_1.x = tint_low_inc_1;
+          uint tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
+          tint_loop_idx_1.y = (tint_loop_idx_1.y - tint_carry_1);
+          j = asint((asuint(j) + 2u));
         }
       }
       {
