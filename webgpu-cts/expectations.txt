@@ -618,9 +618,13 @@ crbug.com/407088846 [ amd angle-metal arch-x86_64 desktop memory_ge_16gb no-asan
 # external_texture failures
 crbug.com/407109053 [ intel-0x9bc5 linux no-clang-coverage webgpu-adapter-default ] webgpu:web_platform,external_texture,* [ Failure ]
 
-# `render_pipeline,overrides:*:isAsync=true` and `fma:values:stage="override"` flaky or failing on Android Qualcomm
+# `render_pipeline,overrides:*:isAsync=true` and `*:values:stage="override"` flaky or failing on Android Qualcomm
 crbug.com/407109054 [ android-r qualcomm ] webgpu:api,operation,render_pipeline,overrides:precision:isAsync=true [ Failure ]
 crbug.com/407109054 [ android-pixel-4 ] webgpu:api,operation,render_pipeline,overrides:multi_entry_points:isAsync=true [ Failure ]
+crbug.com/407109054 [ android-pixel-4 ] webgpu:shader,validation,expression,call,builtin,faceForward:values:stage="override";type="vec3%3Cf32%3E" [ Failure ]
+crbug.com/407109054 [ android-pixel-4 ] webgpu:shader,validation,expression,call,builtin,fma:values:stage="override";type="vec3%3Cf32%3E" [ Failure ]
+crbug.com/407109054 [ android-pixel-4 ] webgpu:shader,validation,expression,call,builtin,fma:values:stage="override";type="vec4%3Cf32%3E" [ Failure ]
+crbug.com/407109054 [ android-pixel-4 ] webgpu:shader,validation,expression,call,builtin,reflect:values:stage="override";* [ RetryOnFailure ]
 
 crbug.com/407109057 [ android-pixel-6 arm ] webgpu:shader,execution,shader_io,fragment_builtins:inputs,interStage:nearFar=[0,1];sampleCount=4;interpolation={"type":"linear","sampling":"sample"} [ Failure ] # CAT:Accuracy
 crbug.com/407109057 [ android-pixel-6 android-t arm ] webgpu:shader,execution,shader_io,fragment_builtins:inputs,interStage:nearFar=[0,1];sampleCount=4;interpolation={"type":"perspective","sampling":"sample"} [ Failure ] # CAT:Accuracy
