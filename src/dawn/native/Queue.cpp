@@ -371,22 +371,10 @@ MaybeUnknownError QueueBase::WriteTextureInternal(const TexelCopyTextureInfo* de
     }
 
     const TypedTexelBlockInfo& blockInfo = GetBlockInfo(destination);
+    const BlockExtent3D blockWriteSize = blockInfo.ToBlock(*writeSize);
     TexelCopyBufferLayout layout = dataLayout;
     ApplyDefaultTexelCopyBufferLayoutOptions(&layout, blockInfo.ToTexelBlockInfo(), *writeSize);
-
-    const BlockExtent3D blockWriteSize = blockInfo.ToBlock(*writeSize);
-    const uint32_t compactBytesPerRow =
-        checked_cast<uint32_t>(blockInfo.ToBytes(blockWriteSize.width));
-    const uint32_t compactRowsPerImage = dchecked_cast<uint32_t>(blockWriteSize.height);
-
-    // Clamp unused strides on single-layer or single-row writes so arbitrary large values (valid
-    // per WebGPU when unused) do not cause integer overflows during upload.
-    if (blockWriteSize.depthOrArrayLayers == BlockCount{1u}) {
-        layout.rowsPerImage = compactRowsPerImage;
-        if (blockWriteSize.height == BlockCount{1u}) {
-            layout.bytesPerRow = compactBytesPerRow;
-        }
-    }
+    ClampUnusedCopyStrides(&layout, blockInfo, blockWriteSize);
 
     // Backends with persistently mapped staging buffers (D3D12, Vulkan, Metal) always upload via a
     // staging buffer. Other backends (D3D11, OpenGL, WGPU) normally upload directly from caller

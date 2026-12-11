@@ -1865,6 +1865,7 @@ void CommandEncoder::APICopyBufferToTexture(const TexelCopyBufferInfo* source,
             TexelCopyBufferLayout srcLayout = source->layout;
             ApplyDefaultTexelCopyBufferLayoutOptions(&srcLayout, blockInfo.ToTexelBlockInfo(),
                                                      *copySize);
+            ClampUnusedCopyStrides(&srcLayout, blockInfo, blockCopySize);
 
             TextureCopyCmd dst;
             dst.texture = destinationTexture;
@@ -1989,6 +1990,7 @@ void CommandEncoder::APICopyTextureToBuffer(const TexelCopyTextureInfo* sourceOr
             TexelCopyBufferLayout dstLayout = destination->layout;
             ApplyDefaultTexelCopyBufferLayoutOptions(&dstLayout, blockInfo.ToTexelBlockInfo(),
                                                      *copySize);
+            ClampUnusedCopyStrides(&dstLayout, blockInfo, blockCopySize);
 
             auto format = source.texture->GetFormat();
             auto aspect = ConvertAspect(format, source.aspect);

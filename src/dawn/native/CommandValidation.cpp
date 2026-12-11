@@ -363,6 +363,21 @@ void ApplyDefaultTexelCopyBufferLayoutOptions(TexelCopyBufferLayout* layout,
     }
 }
 
+void ClampUnusedCopyStrides(TexelCopyBufferLayout* layout,
+                            const TypedTexelBlockInfo& blockInfo,
+                            const BlockExtent3D& blockCopySize) {
+    DAWN_CHECK(layout != nullptr);
+    if (blockCopySize.depthOrArrayLayers <= BlockCount{1u}) {
+        layout->rowsPerImage = dchecked_cast<uint32_t>(blockCopySize.height);
+        if (blockCopySize.height <= BlockCount{1u}) {
+            uint64_t alignedBytesPerRow =
+                Align(blockInfo.ToBytes(blockCopySize.width), kTextureBytesPerRowAlignment);
+            layout->bytesPerRow =
+                static_cast<uint32_t>(std::min<uint64_t>(layout->bytesPerRow, alignedBytesPerRow));
+        }
+    }
+}
+
 MaybeValError ValidateLinearTextureData(const TexelCopyBufferLayout& layout,
                                         uint64_t byteSize,
                                         const TexelBlockInfo& blockInfo,
