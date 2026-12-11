@@ -6,7 +6,7 @@ RWByteAddressBuffer prevent_dce : register(u0);
 vector<float16_t, 3> ldexp_7485ce() {
   vector<float16_t, 3> arg_0 = (float16_t(1.0h)).xxx;
   int3 arg_1 = (int(1)).xxx;
-  vector<float16_t, 3> res = ldexp(arg_0, arg_1);
+  vector<float16_t, 3> res = ldexp(arg_0, clamp(arg_1, (int(-65504)).xxx, (int(65504)).xxx));
   return res;
 }
 
@@ -22,7 +22,7 @@ RWByteAddressBuffer prevent_dce : register(u0);
 vector<float16_t, 3> ldexp_7485ce() {
   vector<float16_t, 3> arg_0 = (float16_t(1.0h)).xxx;
   int3 arg_1 = (int(1)).xxx;
-  vector<float16_t, 3> res = ldexp(arg_0, arg_1);
+  vector<float16_t, 3> res = ldexp(arg_0, clamp(arg_1, (int(-65504)).xxx, (int(65504)).xxx));
   return res;
 }
 
@@ -48,7 +48,7 @@ struct vertex_main_outputs {
 vector<float16_t, 3> ldexp_7485ce() {
   vector<float16_t, 3> arg_0 = (float16_t(1.0h)).xxx;
   int3 arg_1 = (int(1)).xxx;
-  vector<float16_t, 3> res = ldexp(arg_0, arg_1);
+  vector<float16_t, 3> res = ldexp(arg_0, clamp(arg_1, (int(-65504)).xxx, (int(65504)).xxx));
   return res;
 }
 

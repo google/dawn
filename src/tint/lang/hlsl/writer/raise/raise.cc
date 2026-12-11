@@ -257,6 +257,7 @@ Result<RaiseResult> Raise(core::ir::Module& module, const Options& options) {
     {
         core::ir::transform::ConversionPolyfillConfig conversion_polyfills{};
         conversion_polyfills.ftoi = true;
+        conversion_polyfills.itof16 = true;
         TINT_CHECK_RESULT(core::ir::transform::ConversionPolyfill(module, conversion_polyfills));
     }
 

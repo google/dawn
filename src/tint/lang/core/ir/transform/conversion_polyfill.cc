@@ -34,6 +34,8 @@
 #include "src/tint/lang/core/ir/validator/validate.h"
 #include "src/tint/lang/core/type/f16.h"
 #include "src/tint/lang/core/type/f32.h"
+#include "src/tint/lang/core/type/i32.h"
+#include "src/tint/lang/core/type/u32.h"
 #include "src/tint/lang/core/type/vector.h"
 
 using namespace tint::core::fluent_types;     // NOLINT
@@ -70,6 +72,7 @@ struct State {
     void Process() {
         // Find the conversion instructions that need to be polyfilled.
         Vector<ir::Convert*, 64> ftoi_worklist;
+        Vector<ir::Convert*, 64> itof16_worklist;
         for (auto* inst : ir.Instructions()) {
             if (auto* convert = inst->As<ir::Convert>()) {
                 auto* src_ty = convert->Args()[0]->Type();
@@ -78,6 +81,11 @@ struct State {
                     src_ty->IsFloatScalarOrVector() &&  //
                     res_ty->IsIntegerScalarOrVector()) {
                     ftoi_worklist.Push(convert);
+                } else if (config.itof16 &&                      //
+                           src_ty->IsIntegerScalarOrVector() &&  //
+                           src_ty->DeepestElement()->IsAnyOf<core::type::I32, core::type::U32>() &&
+                           res_ty->DeepestElement()->Is<core::type::F16>()) {
+                    itof16_worklist.Push(convert);
                 }
             }
         }
@@ -86,6 +94,9 @@ struct State {
         for (auto* convert : ftoi_worklist) {
             ftoi(convert);
             convert->Destroy();
+        }
+        for (auto* convert : itof16_worklist) {
+            itof16(convert);
         }
     }
 
@@ -162,6 +173,23 @@ struct State {
         // Call the helper function, splatting the arguments to match the target vector width.
         auto* call = b.CallWithResult(convert->DetachResult(), helper, convert->Args()[0]);
         call->InsertBefore(convert);
+    }
+
+    /// Clamp 32-bit integer inputs to f16 range before converting to f16.
+    /// @param convert the conversion instruction
+    void itof16(ir::Convert* convert) {
+        auto* src = convert->Operand(ir::Convert::kValueOperandOffset);
+        auto* src_ty = src->Type();
+        b.InsertBefore(convert, [&] {
+            ir::Value* clamped = nullptr;
+            if (src_ty->IsSignedIntegerScalarOrVector()) {
+                clamped = b.Clamp(src, b.MatchWidth(i32(-65504), src_ty),
+                                  b.MatchWidth(i32(65504), src_ty));
+            } else {
+                clamped = b.Min(src, b.MatchWidth(u32(65504), src_ty));
+            }
+            convert->SetOperand(ir::Convert::kValueOperandOffset, clamped);
+        });
     }
 };
 
