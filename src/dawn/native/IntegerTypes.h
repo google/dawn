@@ -163,6 +163,11 @@ using PassIndex = TypedInteger<struct PassIndexT, uint32_t>;
 using PassTrackerID = TypedInteger<struct PassTrackerIDT, uint64_t>;
 constexpr PassTrackerID kInvalidPassTrackerID = PassTrackerID(0u);
 
+// A unique per-device identifier for a CmdRefs (owned by an EncodingContext, CommandBufferBase,
+// or RenderBundleBase) used to intrusively deduplicate kept-alive Refs within a single encoder.
+using CmdRefsID = TypedInteger<struct CmdRefsIDT, uint64_t>;
+constexpr CmdRefsID kInvalidCmdRefsID = CmdRefsID(0u);
+
 }  // namespace dawn::native
 
 #endif  // SRC_DAWN_NATIVE_INTEGERTYPES_H_

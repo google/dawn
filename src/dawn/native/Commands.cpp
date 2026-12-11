@@ -30,11 +30,8 @@
 #include "src/dawn/native/BindGroup.h"
 #include "src/dawn/native/Buffer.h"
 #include "src/dawn/native/CommandAllocator.h"
-#include "src/dawn/native/ComputePipeline.h"
 #include "src/dawn/native/IntegerTypes.h"
-#include "src/dawn/native/QuerySet.h"
 #include "src/dawn/native/RenderBundle.h"
-#include "src/dawn/native/RenderPipeline.h"
 #include "src/dawn/native/ResourceTable.h"
 #include "src/dawn/native/Texture.h"
 #include "src/utils/compiler.h"
@@ -141,10 +138,7 @@ void FreeCommands(CommandIterator* commands) {
             }
             case Command::ExecuteBundles: {
                 ExecuteBundlesCmd* cmd = commands->NextCommand<ExecuteBundlesCmd>();
-                auto bundles = commands->NextData<RenderBundleBase*>(cmd->count);
-                for (auto bundle : bundles) {
-                    Ref<RenderBundleBase> ref = AcquireRef(bundle);
-                }
+                commands->NextData<RefedByCmd<RenderBundleBase>>(cmd->count);
                 cmd->~ExecuteBundlesCmd();
                 break;
             }
@@ -338,7 +332,7 @@ void SkipCommand(CommandIterator* commands, Command type) {
 
         case Command::ExecuteBundles: {
             auto* cmd = commands->NextCommand<ExecuteBundlesCmd>();
-            commands->NextData<Ref<RenderBundleBase>>(cmd->count);
+            commands->NextData<RefedByCmd<RenderBundleBase>>(cmd->count);
             break;
         }
 
@@ -464,14 +458,8 @@ std::string_view NextNullTerminatedString(CommandIterator* iterator, size_t leng
     return {data.begin(), data.end()};
 }
 
-TimestampWrites::TimestampWrites() = default;
-TimestampWrites::~TimestampWrites() = default;
-
 BeginComputePassCmd::BeginComputePassCmd() = default;
 BeginComputePassCmd::~BeginComputePassCmd() = default;
-
-BeginOcclusionQueryCmd::BeginOcclusionQueryCmd() = default;
-BeginOcclusionQueryCmd::~BeginOcclusionQueryCmd() = default;
 
 RenderPassColorAttachmentInfo::RenderPassColorAttachmentInfo() = default;
 RenderPassColorAttachmentInfo::~RenderPassColorAttachmentInfo() = default;
@@ -489,13 +477,6 @@ bool ResolveRect::HasValue() const {
 BeginRenderPassCmd::BeginRenderPassCmd() = default;
 BeginRenderPassCmd::~BeginRenderPassCmd() = default;
 
-BufferCopyCmd::BufferCopyCmd() = default;
-BufferCopyCmd::BufferCopyCmd(const BufferCopyCmd&) = default;
-BufferCopyCmd& BufferCopyCmd::operator=(const BufferCopyCmd&) = default;
-BufferCopyCmd::BufferCopyCmd(BufferCopyCmd&&) = default;
-BufferCopyCmd& BufferCopyCmd::operator=(BufferCopyCmd&&) = default;
-BufferCopyCmd::~BufferCopyCmd() = default;
-
 BufferCopy BufferCopyCmd::ToSpec() const {
     BufferCopy copy;
     copy.buffer = buffer.Get();
@@ -505,13 +486,6 @@ BufferCopy BufferCopyCmd::ToSpec() const {
     return copy;
 }
 
-TextureCopyCmd::TextureCopyCmd() = default;
-TextureCopyCmd::TextureCopyCmd(const TextureCopyCmd&) = default;
-TextureCopyCmd& TextureCopyCmd::operator=(const TextureCopyCmd&) = default;
-TextureCopyCmd::TextureCopyCmd(TextureCopyCmd&&) = default;
-TextureCopyCmd& TextureCopyCmd::operator=(TextureCopyCmd&&) = default;
-TextureCopyCmd::~TextureCopyCmd() = default;
-
 TextureCopy TextureCopyCmd::ToSpec() const {
     TextureCopy copy;
     copy.texture = texture.Get();
@@ -520,9 +494,6 @@ TextureCopy TextureCopyCmd::ToSpec() const {
     copy.aspect = aspect;
     return copy;
 }
-
-CopyBufferToBufferCmd::CopyBufferToBufferCmd() = default;
-CopyBufferToBufferCmd::~CopyBufferToBufferCmd() = default;
 
 DispatchIndirectCmd::DispatchIndirectCmd() = default;
 DispatchIndirectCmd::~DispatchIndirectCmd() = default;
@@ -536,23 +507,8 @@ MultiDrawIndirectCmd::~MultiDrawIndirectCmd() = default;
 EndComputePassCmd::EndComputePassCmd() = default;
 EndComputePassCmd::~EndComputePassCmd() = default;
 
-EndOcclusionQueryCmd::EndOcclusionQueryCmd() = default;
-EndOcclusionQueryCmd::~EndOcclusionQueryCmd() = default;
-
 EndRenderPassCmd::EndRenderPassCmd() = default;
 EndRenderPassCmd::~EndRenderPassCmd() = default;
-
-ClearBufferCmd::ClearBufferCmd() = default;
-ClearBufferCmd::~ClearBufferCmd() = default;
-
-ResolveQuerySetCmd::ResolveQuerySetCmd() = default;
-ResolveQuerySetCmd::~ResolveQuerySetCmd() = default;
-
-SetComputePipelineCmd::SetComputePipelineCmd() = default;
-SetComputePipelineCmd::~SetComputePipelineCmd() = default;
-
-SetRenderPipelineCmd::SetRenderPipelineCmd() = default;
-SetRenderPipelineCmd::~SetRenderPipelineCmd() = default;
 
 SetBindGroupCmd::SetBindGroupCmd() = default;
 SetBindGroupCmd::~SetBindGroupCmd() = default;
@@ -568,14 +524,5 @@ SetVertexBufferCmd::~SetVertexBufferCmd() = default;
 
 SetResourceTableCmd::SetResourceTableCmd() = default;
 SetResourceTableCmd::~SetResourceTableCmd() = default;
-
-SetResourceUsageCmd::SetResourceUsageCmd() = default;
-SetResourceUsageCmd::~SetResourceUsageCmd() = default;
-
-WriteBufferCmd::WriteBufferCmd() = default;
-WriteBufferCmd::~WriteBufferCmd() = default;
-
-WriteTimestampCmd::WriteTimestampCmd() = default;
-WriteTimestampCmd::~WriteTimestampCmd() = default;
 
 }  // namespace dawn::native

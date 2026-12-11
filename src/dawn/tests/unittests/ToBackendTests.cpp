@@ -30,13 +30,15 @@
 #include "gtest/gtest.h"
 #include "src/dawn/common/Ref.h"
 #include "src/dawn/common/RefCounted.h"
+#include "src/dawn/native/CmdRefed.h"
+#include "src/dawn/native/RefedByCmd.h"
 #include "src/dawn/native/ToBackend.h"
 
 // Make our own Base - Backend object pair, reusing the MyObjectBase name
 namespace dawn::native {
 namespace {
 
-class MyObjectBase : public RefCounted {};
+class MyObjectBase : public RefCounted, public CmdRefed {};
 
 class MyObject : public MyObjectBase {};
 
@@ -102,6 +104,30 @@ TEST(ToBackend, Ref) {
         auto backendAdapter = ToBackend(base);
         static_assert(std::is_same<decltype(ToBackend(base)), Ref<MyObject>&>::value);
         ASSERT_EQ(myObject, backendAdapter.Get());
+
+        myObject->Release();
+    }
+}
+
+// Test that ToBackend correctly converts RefedByCmd to pointers to backend classes.
+TEST(ToBackend, RefedByCmd) {
+    {
+        RefedByCmd<MyObjectBase> base;
+        static_assert(std::is_same_v<decltype(ToBackend(base)), MyObject*>);
+        ASSERT_EQ(ToBackend(base), nullptr);
+    }
+    {
+        MyObject* myObject = new MyObject;
+        RefedByCmd<MyObjectBase> base = RefedByCmd<MyObjectBase>::CreateForTesting(myObject);
+
+        auto* backendAdapter = ToBackend(base);
+        static_assert(std::is_same_v<decltype(backendAdapter), MyObject*>);
+        ASSERT_EQ(myObject, backendAdapter);
+
+        const RefedByCmd<MyObjectBase>& constBase = base;
+        auto* constBackendAdapter = ToBackend(constBase);
+        static_assert(std::is_same_v<decltype(constBackendAdapter), MyObject*>);
+        ASSERT_EQ(myObject, constBackendAdapter);
 
         myObject->Release();
     }

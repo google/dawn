@@ -2555,6 +2555,10 @@ PassTrackerID DeviceBase::GetNextPassTrackerID() {
     return PassTrackerID(mNextPassTrackerID++);
 }
 
+CmdRefsID DeviceBase::GetNextCmdRefsID() {
+    return CmdRefsID(mNextCmdRefsID++);
+}
+
 const CacheKey& DeviceBase::GetCacheKey() const {
     return mDeviceCacheKey;
 }

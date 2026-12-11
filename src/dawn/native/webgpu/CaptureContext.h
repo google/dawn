@@ -40,6 +40,7 @@
 #include "partition_alloc/pointers/raw_ref.h"
 #include "src/dawn/native/Error.h"
 #include "src/dawn/native/ObjectBase.h"
+#include "src/dawn/native/RefedByCmd.h"
 #include "src/dawn/native/webgpu/Forward.h"
 #include "src/dawn/native/webgpu/Serialization.h"
 
@@ -130,6 +131,11 @@ class CaptureContext {
         auto it = mObjectIds.find(ref);
         DAWN_ASSERT(it != mObjectIds.end());
         return it->second;
+    }
+
+    template <CmdRefable T>
+    schema::ObjectId GetId(const RefedByCmd<T>& object) {
+        return GetId(object.Get());
     }
 
     template <typename T>

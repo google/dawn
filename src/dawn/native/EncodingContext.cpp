@@ -41,6 +41,7 @@ EncodingContext::EncodingContext(DeviceBase* device, const ApiObjectBase* initia
     : mDevice(device),
       mTopLevelEncoder(initialEncoder),
       mCurrentEncoder(initialEncoder),
+      mReferences(device->GetNextCmdRefsID()),
       mPendingCommands(device->GetMemoryBlockAllocator()),
       mStatus(Status::Open) {
     DAWN_CHECK(!initialEncoder->IsError());
@@ -70,12 +71,16 @@ void EncodingContext::Destroy() {
     }
     if (!mWereCommandsAcquired) {
         CommandIterator commands = AcquireCommands();
+        // TODO(crbug.com/491867541): Remove FreeCommands once all commands are trivially
+        // destructible.
         FreeCommands(&commands);
     }
     mPendingCommands.Destroy();
     for (CommandAllocator& allocator : mAllocators) {
         allocator.Destroy();
     }
+    // Release references last, after usages, indirect draw metadata, and commands.
+    mReferences = {};
 
     CloseWithStatus(Status::Destroyed);
 }
@@ -89,6 +94,11 @@ CommandIterator EncodingContext::AcquireCommands() {
     CommandIterator commands;
     commands.AcquireCommandBlocks(std::move(mAllocators));
     return commands;
+}
+
+CmdRefs EncodingContext::AcquireReferences() {
+    DAWN_CHECK(mReferences.IsValid());
+    return std::move(mReferences);
 }
 
 void EncodingContext::HandleError(std::unique_ptr<UnknownError> error) {

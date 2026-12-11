@@ -2209,7 +2209,7 @@ MaybeError CommandBuffer::RecordRenderPass(CommandRecordingContext* commandConte
 
             case Command::ExecuteBundles: {
                 ExecuteBundlesCmd* cmd = mCommands.NextCommand<ExecuteBundlesCmd>();
-                auto bundles = mCommands.NextData<Ref<RenderBundleBase>>(cmd->count);
+                auto bundles = mCommands.NextData<RefedByCmd<RenderBundleBase>>(cmd->count);
 
                 for (const auto& bundle : bundles) {
                     CommandIterator* iter = bundle->GetCommands();

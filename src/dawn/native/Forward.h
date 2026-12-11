@@ -44,6 +44,8 @@ class BindGroupBase;
 class BindGroupLayoutBase;
 class BindGroupLayoutInternalBase;
 class BufferBase;
+class CmdRefed;
+class CmdRefs;
 class SharedBufferMemoryBase;
 class ComputePipelineBase;
 class CommandBufferBase;

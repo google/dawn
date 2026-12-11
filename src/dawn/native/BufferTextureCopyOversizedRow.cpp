@@ -35,6 +35,7 @@
 #include "src/dawn/native/CommandAllocator.h"
 #include "src/dawn/native/CommandEncoder.h"
 #include "src/dawn/native/Device.h"
+#include "src/dawn/native/EncodingContext.h"
 #include "src/dawn/native/Texture.h"
 #include "src/dawn/native/Toggles.h"
 
@@ -84,9 +85,9 @@ ResultOrError<Ref<TextureBase>> CreateUnalignedTailScratchTexture(DeviceBase* de
 // across rows).
 MaybeError CopyBufferToBuffer(CommandEncoder* commandEncoder,
                               CommandAllocator* allocator,
-                              BufferBase* srcBuffer,
+                              RefedByCmd<BufferBase> srcBuffer,
                               uint64_t srcOffset,
-                              BufferBase* dstBuffer,
+                              RefedByCmd<BufferBase> dstBuffer,
                               uint64_t dstOffset,
                               uint64_t size,
                               Ref<TextureBase>* scratchTexture) {
@@ -127,12 +128,12 @@ MaybeError CopyBufferToBuffer(CommandEncoder* commandEncoder,
     DAWN_ASSERT((*scratchTexture)->GetBaseSize().width >= remBytes);
 
     TexelCopyBufferInfo tailSrc = {};
-    tailSrc.buffer = srcBuffer;
+    tailSrc.buffer = srcBuffer.Get();
     tailSrc.layout.offset = srcOffset + b2bBytes;
     TexelCopyTextureInfo scratchInfo = {};
     scratchInfo.texture = scratchTexture->Get();
     TexelCopyBufferInfo tailDst = {};
-    tailDst.buffer = dstBuffer;
+    tailDst.buffer = dstBuffer.Get();
     tailDst.layout.offset = dstOffset + b2bBytes;
     const Extent3D tailExtent = {remBytes, 1, 1};
     commandEncoder->APICopyBufferToTexture(&tailSrc, &scratchInfo, &tailExtent);
@@ -317,6 +318,7 @@ void SplitCopyBufferToTextureForOversizedRow(CommandAllocator* allocator,
 }
 
 MaybeError CopyBufferToTextureViaTempBufferForOversizedRow(CommandEncoder* commandEncoder,
+                                                           EncodingContext* encodingContext,
                                                            CommandAllocator* allocator,
                                                            const BufferCopyCmd& bufferCopy,
                                                            const TextureCopyCmd& textureCopy,
@@ -339,7 +341,7 @@ MaybeError CopyBufferToTextureViaTempBufferForOversizedRow(CommandEncoder* comma
     tempBufferDesc.usage = wgpu::BufferUsage::CopyDst | wgpu::BufferUsage::CopySrc;
     Ref<BufferBase> tempBuffer;
     DAWN_TRY_ASSIGN(tempBuffer, device->CreateBuffer(&tempBufferDesc));
-    commandEncoder->TrackTopLevelBuffer(tempBuffer.Get());
+    RefedByCmd<BufferBase> tempBufferRef = encodingContext->KeepAlive(tempBuffer.Get());
     // Every row read by CopyBufferToTexture is written before each slice copy, and row padding
     // bytes are never read.
     tempBuffer->SetInitialized(true);
@@ -357,14 +359,13 @@ MaybeError CopyBufferToTextureViaTempBufferForOversizedRow(CommandEncoder* comma
         for (BlockCount y{0u}; y < copySize.height; y += BlockCount{1u}) {
             const uint64_t rowOffset = layerOffset + static_cast<uint64_t>(y) * srcBytesPerRow;
             const uint64_t dstRowOffset = static_cast<uint64_t>(y) * compactBytesPerRow;
-            DAWN_TRY(CopyBufferToBuffer(commandEncoder, allocator, bufferCopy.buffer.Get(),
-                                        rowOffset, tempBuffer.Get(), dstRowOffset, rowBytes,
-                                        &scratchTexture));
+            DAWN_TRY(CopyBufferToBuffer(commandEncoder, allocator, bufferCopy.buffer, rowOffset,
+                                        tempBufferRef, dstRowOffset, rowBytes, &scratchTexture));
         }
 
         CopyBufferToTextureCmd* b2t =
             allocator->Allocate<CopyBufferToTextureCmd>(Command::CopyBufferToTexture);
-        b2t->source.buffer = tempBuffer;
+        b2t->source.buffer = tempBufferRef;
         b2t->source.offset = 0;
         b2t->source.blocksPerRow = blockInfo.BytesToBlocks(compactBytesPerRow);
         b2t->source.rowsPerImage = copySize.height;
@@ -379,6 +380,7 @@ MaybeError CopyBufferToTextureViaTempBufferForOversizedRow(CommandEncoder* comma
 }
 
 MaybeError CopyTextureToBufferViaTempBufferForOversizedRow(CommandEncoder* commandEncoder,
+                                                           EncodingContext* encodingContext,
                                                            CommandAllocator* allocator,
                                                            const TextureCopyCmd& textureCopy,
                                                            const BufferCopyCmd& bufferCopy,
@@ -401,7 +403,7 @@ MaybeError CopyTextureToBufferViaTempBufferForOversizedRow(CommandEncoder* comma
     tempBufferDesc.usage = wgpu::BufferUsage::CopyDst | wgpu::BufferUsage::CopySrc;
     Ref<BufferBase> tempBuffer;
     DAWN_TRY_ASSIGN(tempBuffer, device->CreateBuffer(&tempBufferDesc));
-    commandEncoder->TrackTopLevelBuffer(tempBuffer.Get());
+    RefedByCmd<BufferBase> tempBufferRef = encodingContext->KeepAlive(tempBuffer.Get());
     // Every byte read from tempBuffer is written by the preceding CopyTextureToBuffer.
     tempBuffer->SetInitialized(true);
 
@@ -418,7 +420,7 @@ MaybeError CopyTextureToBufferViaTempBufferForOversizedRow(CommandEncoder* comma
         t2b->source = textureCopy;
         t2b->source.origin =
             blockInfo.ToTexel(BlockOrigin3D{srcOrigin.x, srcOrigin.y, srcOrigin.z + z});
-        t2b->destination.buffer = tempBuffer;
+        t2b->destination.buffer = tempBufferRef;
         t2b->destination.offset = 0;
         t2b->destination.blocksPerRow = blockInfo.BytesToBlocks(compactBytesPerRow);
         t2b->destination.rowsPerImage = copySize.height;
@@ -431,8 +433,8 @@ MaybeError CopyTextureToBufferViaTempBufferForOversizedRow(CommandEncoder* comma
         for (BlockCount y{0u}; y < copySize.height; y += BlockCount{1u}) {
             const uint64_t srcRowOffset = static_cast<uint64_t>(y) * compactBytesPerRow;
             const uint64_t dstRowOffset = layerOffset + static_cast<uint64_t>(y) * dstBytesPerRow;
-            DAWN_TRY(CopyBufferToBuffer(commandEncoder, allocator, tempBuffer.Get(), srcRowOffset,
-                                        bufferCopy.buffer.Get(), dstRowOffset, rowBytes,
+            DAWN_TRY(CopyBufferToBuffer(commandEncoder, allocator, tempBufferRef, srcRowOffset,
+                                        bufferCopy.buffer, dstRowOffset, rowBytes,
                                         &scratchTexture));
         }
     }

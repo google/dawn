@@ -37,6 +37,7 @@
 #include "src/dawn/common/WeakRefSupport.h"
 #include "src/dawn/common/ityp_vector.h"
 #include "src/dawn/native/Buffer.h"
+#include "src/dawn/native/CmdRefed.h"
 #include "src/dawn/native/Error.h"
 #include "src/dawn/native/Forward.h"
 #include "src/dawn/native/IntegerTypes.h"
@@ -71,7 +72,9 @@ MaybeValError ValidateSetResourceUsage(const DeviceBase* device,
 //  - Default resources are inserted at the end of the table, in a way invisible to the
 //    application, which means that there are two different sizes for the table (the API visible
 //    size and the real one).
-class ResourceTableBase : public ApiObjectBase, public WeakRefSupport<ResourceTableBase> {
+class ResourceTableBase : public ApiObjectBase,
+                          public WeakRefSupport<ResourceTableBase>,
+                          public CmdRefed {
   public:
     static Ref<ResourceTableBase> MakeError(DeviceBase* device,
                                             const ResourceTableDescriptor* descriptor);

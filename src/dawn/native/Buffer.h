@@ -35,6 +35,7 @@
 
 #include "partition_alloc/pointers/raw_ptr.h"
 #include "src/dawn/common/FutureUtils.h"
+#include "src/dawn/native/CmdRefed.h"
 #include "src/dawn/native/DeviceGuard.h"
 #include "src/dawn/native/Error.h"
 #include "src/dawn/native/Forward.h"
@@ -80,7 +81,7 @@ ResultOrValError<UnpackedPtr<TexelBufferViewDescriptor>> ValidateTexelBufferView
     const BufferBase* buffer,
     const TexelBufferViewDescriptor* descriptor);
 
-class BufferBase : public SharedResource, public WeakRefSupport<BufferBase> {
+class BufferBase : public SharedResource, public WeakRefSupport<BufferBase>, public CmdRefed {
   public:
     // Calls FinishUse() on buffer when it goes out of scope. Caller is responsible for ensuring
     // buffer lifetime is longer than ScopedUseBuffer.

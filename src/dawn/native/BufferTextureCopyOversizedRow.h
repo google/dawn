@@ -37,6 +37,7 @@ namespace dawn::native {
 
 class CommandAllocator;
 class CommandEncoder;
+class EncodingContext;
 
 // Determines whether a buffer<->texture copy needs to be split for oversized rows. This happens
 // when `bufferCopy`'s bytes per row, texels per row, or multi-slice bytes per image overflows the
@@ -98,6 +99,7 @@ void SplitCopyBufferToTextureForOversizedRow(CommandAllocator* allocator,
 // `allocator`. Requires the device guard to be held, `NeedsTempBufferForOversizedRowCopy` to be
 // true, and 4-byte-aligned `bufferCopy.offset` and row byte stride.
 MaybeError CopyBufferToTextureViaTempBufferForOversizedRow(CommandEncoder* commandEncoder,
+                                                           EncodingContext* encodingContext,
                                                            CommandAllocator* allocator,
                                                            const BufferCopyCmd& bufferCopy,
                                                            const TextureCopyCmd& textureCopy,
@@ -110,6 +112,7 @@ MaybeError CopyBufferToTextureViaTempBufferForOversizedRow(CommandEncoder* comma
 // `NeedsTempBufferForOversizedRowCopy` to be true, and 4-byte-aligned `bufferCopy.offset` and row
 // byte stride.
 MaybeError CopyTextureToBufferViaTempBufferForOversizedRow(CommandEncoder* commandEncoder,
+                                                           EncodingContext* encodingContext,
                                                            CommandAllocator* allocator,
                                                            const TextureCopyCmd& textureCopy,
                                                            const BufferCopyCmd& bufferCopy,

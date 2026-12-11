@@ -1356,12 +1356,6 @@ ObjectType CommandEncoder::GetType() const {
 }
 
 void CommandEncoder::DestroyImpl(DestroyReason reason) {
-    mTopLevelBuffers.clear();
-    mTopLevelTextures.clear();
-    mUsedQuerySets.clear();
-    mTopLevelResourceTables.clear();
-    mUsedRenderPipelines.clear();
-    mUsedComputePipelines.clear();
     mEncodingContext.Destroy();
 }
 
@@ -1369,12 +1363,6 @@ CommandBufferResourceUsage CommandEncoder::AcquireResourceUsages() {
     return CommandBufferResourceUsage{
         mEncodingContext.AcquireRenderPassUsages(),
         mEncodingContext.AcquireComputePassUsages(),
-        std::move(mTopLevelBuffers),
-        std::move(mTopLevelTextures),
-        std::move(mUsedQuerySets),
-        std::move(mTopLevelResourceTables),
-        std::move(mUsedRenderPipelines),
-        std::move(mUsedComputePipelines),
     };
 }
 
@@ -1382,20 +1370,8 @@ CommandIterator CommandEncoder::AcquireCommands() {
     return mEncodingContext.AcquireCommands();
 }
 
-void CommandEncoder::TrackUsedQuerySet(QuerySetBase* querySet) {
-    mUsedQuerySets.insert(querySet);
-}
-
-void CommandEncoder::TrackUsedRenderPipeline(RenderPipelineBase* pipeline) {
-    mUsedRenderPipelines.insert(pipeline);
-}
-
-void CommandEncoder::TrackUsedComputePipeline(ComputePipelineBase* pipeline) {
-    mUsedComputePipelines.insert(pipeline);
-}
-
-void CommandEncoder::TrackTopLevelBuffer(BufferBase* buffer) {
-    mTopLevelBuffers.insert(buffer);
+CmdRefs CommandEncoder::AcquireReferences() {
+    return mEncodingContext.AcquireReferences();
 }
 
 ityp::vector<PassIndex, IndirectDrawMetadata> CommandEncoder::AcquireIndirectDrawMetadata() {
@@ -1439,8 +1415,7 @@ Ref<ComputePassEncoder> CommandEncoder::BeginComputePass(const ComputePassDescri
                     descriptor->timestampWrites->beginningOfPassWriteIndex};
                 QueryIndex endOfPassWriteIndex{descriptor->timestampWrites->endOfPassWriteIndex};
 
-                TrackUsedQuerySet(querySet);
-                cmd->timestampWrites.querySet = querySet;
+                cmd->timestampWrites.querySet = mEncodingContext.KeepAlive(querySet);
                 cmd->timestampWrites.beginningOfPassWriteIndex = beginningOfPassWriteIndex;
                 cmd->timestampWrites.endOfPassWriteIndex = endOfPassWriteIndex;
             }
@@ -1674,8 +1649,7 @@ Ref<RenderPassEncoder> CommandEncoder::BeginRenderPass(const RenderPassDescripto
             cmd->renderArea = renderArea;
 
             if (descriptor->occlusionQuerySet) {
-                TrackUsedQuerySet(descriptor->occlusionQuerySet);
-                cmd->occlusionQuerySet = descriptor->occlusionQuerySet;
+                cmd->occlusionQuerySet = mEncodingContext.KeepAlive(descriptor->occlusionQuerySet);
             }
 
             if (descriptor->timestampWrites != nullptr) {
@@ -1684,8 +1658,7 @@ Ref<RenderPassEncoder> CommandEncoder::BeginRenderPass(const RenderPassDescripto
                     descriptor->timestampWrites->beginningOfPassWriteIndex};
                 QueryIndex endOfPassWriteIndex{descriptor->timestampWrites->endOfPassWriteIndex};
 
-                TrackUsedQuerySet(querySet);
-                cmd->timestampWrites.querySet = querySet;
+                cmd->timestampWrites.querySet = mEncodingContext.KeepAlive(querySet);
                 cmd->timestampWrites.beginningOfPassWriteIndex = beginningOfPassWriteIndex;
                 cmd->timestampWrites.endOfPassWriteIndex = endOfPassWriteIndex;
 
@@ -1782,14 +1755,11 @@ void CommandEncoder::APICopyBufferToBuffer(BufferBase* source,
                                  "validating destination %s usage.", destination);
             }
 
-            mTopLevelBuffers.insert(source);
-            mTopLevelBuffers.insert(destination);
-
             CopyBufferToBufferCmd* copy =
                 allocator->Allocate<CopyBufferToBufferCmd>(Command::CopyBufferToBuffer);
-            copy->source = source;
+            copy->source = mEncodingContext.KeepAlive(source);
             copy->sourceOffset = sourceOffset;
-            copy->destination = destination;
+            copy->destination = mEncodingContext.KeepAlive(destination);
             copy->destinationOffset = destinationOffset;
             copy->size = size;
 
@@ -1832,14 +1802,11 @@ void CommandEncoder::InternalCopyBufferToBufferWithAllocatedSize(BufferBase* sou
                                  "validating destination %s usage.", destination);
             }
 
-            mTopLevelBuffers.insert(source);
-            mTopLevelBuffers.insert(destination);
-
             CopyBufferToBufferCmd* copy =
                 allocator->Allocate<CopyBufferToBufferCmd>(Command::CopyBufferToBuffer);
-            copy->source = source;
+            copy->source = mEncodingContext.KeepAlive(source);
             copy->sourceOffset = sourceOffset;
-            copy->destination = destination;
+            copy->destination = mEncodingContext.KeepAlive(destination);
             copy->destinationOffset = destinationOffset;
             copy->size = size;
 
@@ -1884,38 +1851,32 @@ void CommandEncoder::APICopyBufferToTexture(const TexelCopyBufferInfo* source,
                                                    blockInfo.ToTexelBlockInfo(), *copySize));
             }
 
-            mTopLevelBuffers.insert(source->buffer);
-            mTopLevelTextures.insert(destination.texture);
+            // Track resources even for an empty copy so that QueueSubmit validation still checks
+            // they are alive.
+            RefedByCmd<BufferBase> sourceBuffer = mEncodingContext.KeepAlive(source->buffer);
+            RefedByCmd<TextureBase> destinationTexture =
+                mEncodingContext.KeepAlive(destination.texture);
+
+            const BlockExtent3D blockCopySize = blockInfo.ToBlock(*copySize);
+            if (blockCopySize.IsEmpty()) {
+                return {};
+            }
 
             TexelCopyBufferLayout srcLayout = source->layout;
             ApplyDefaultTexelCopyBufferLayoutOptions(&srcLayout, blockInfo.ToTexelBlockInfo(),
                                                      *copySize);
 
             TextureCopyCmd dst;
-            dst.texture = destination.texture;
+            dst.texture = destinationTexture;
             dst.origin = destination.origin;
             dst.mipLevel = destination.mipLevel;
             dst.aspect = ConvertAspect(destination.texture->GetFormat(), destination.aspect);
 
             BufferCopyCmd src;
-            src.buffer = source->buffer;
+            src.buffer = sourceBuffer;
             src.offset = srcLayout.offset;
             src.blocksPerRow = blockInfo.BytesToBlocks(srcLayout.bytesPerRow);
             src.rowsPerImage = BlockCount{srcLayout.rowsPerImage};
-
-            // Early out for an empty copy to ensure that references are kept alive, otherwise
-            // workarounds may fail to do so if they encode 0 commands.
-            // TODO(https://crbug.com/491867541): Revisit once references are moved out of the
-            // command stream.
-            const BlockExtent3D blockCopySize = blockInfo.ToBlock(*copySize);
-            if (blockCopySize.IsEmpty()) {
-                CopyBufferToTextureCmd* copy =
-                    allocator->Allocate<CopyBufferToTextureCmd>(Command::CopyBufferToTexture);
-                copy->source = std::move(src);
-                copy->destination = std::move(dst);
-                copy->copySize = *copySize;
-                return {};
-            }
 
             if (dst.aspect == Aspect::Depth &&
                 GetDevice()->IsToggleEnabled(Toggle::UseBlitForBufferToDepthTextureCopy)) {
@@ -1961,8 +1922,8 @@ void CommandEncoder::APICopyBufferToTexture(const TexelCopyBufferInfo* source,
                 // TODO(crbug.com/dawn/1618): Create temp resources at submit time so locking
                 // isn't needed here.
                 auto deviceGuard = GetDevice()->GetGuard();
-                DAWN_TRY(CopyBufferToTextureViaTempBufferForOversizedRow(this, allocator, src, dst,
-                                                                         blockCopySize, blockInfo));
+                DAWN_TRY(CopyBufferToTextureViaTempBufferForOversizedRow(
+                    this, &mEncodingContext, allocator, src, dst, blockCopySize, blockInfo));
                 return {};
             }
             // Emit the copy, splitting into per-slice or per-row sub-copies if oversized.
@@ -2014,8 +1975,16 @@ void CommandEncoder::APICopyTextureToBuffer(const TexelCopyTextureInfo* sourceOr
                                                    blockInfo.ToTexelBlockInfo(), *copySize));
             }
 
-            mTopLevelTextures.insert(source.texture);
-            mTopLevelBuffers.insert(destination->buffer);
+            // Track resources even for an empty copy so that QueueSubmit validation still checks
+            // they are alive.
+            RefedByCmd<TextureBase> sourceTexture = mEncodingContext.KeepAlive(source.texture);
+            RefedByCmd<BufferBase> destinationBuffer =
+                mEncodingContext.KeepAlive(destination->buffer);
+
+            const BlockExtent3D blockCopySize = blockInfo.ToBlock(*copySize);
+            if (blockCopySize.IsEmpty()) {
+                return {};
+            }
 
             TexelCopyBufferLayout dstLayout = destination->layout;
             ApplyDefaultTexelCopyBufferLayoutOptions(&dstLayout, blockInfo.ToTexelBlockInfo(),
@@ -2025,27 +1994,16 @@ void CommandEncoder::APICopyTextureToBuffer(const TexelCopyTextureInfo* sourceOr
             auto aspect = ConvertAspect(format, source.aspect);
 
             TextureCopyCmd src;
-            src.texture = source.texture;
+            src.texture = sourceTexture;
             src.origin = source.origin;
             src.mipLevel = source.mipLevel;
             src.aspect = aspect;
 
             BufferCopyCmd dst;
-            dst.buffer = destination->buffer;
+            dst.buffer = destinationBuffer;
             dst.offset = dstLayout.offset;
             dst.blocksPerRow = blockInfo.BytesToBlocks(dstLayout.bytesPerRow);
             dst.rowsPerImage = BlockCount{dstLayout.rowsPerImage};
-
-            // Same early out as for APICopyBufferToTexture above.
-            const BlockExtent3D blockCopySize = blockInfo.ToBlock(*copySize);
-            if (blockCopySize.IsEmpty()) {
-                CopyTextureToBufferCmd* t2b =
-                    allocator->Allocate<CopyTextureToBufferCmd>(Command::CopyTextureToBuffer);
-                t2b->source = std::move(src);
-                t2b->destination = std::move(dst);
-                t2b->copySize = *copySize;
-                return {};
-            }
 
             // Workaround to use a compute pass to emulate a texture-to-buffer copy.
             if (ShouldUseTextureToBufferBlit(source.texture, format, aspect)) {
@@ -2067,8 +2025,8 @@ void CommandEncoder::APICopyTextureToBuffer(const TexelCopyTextureInfo* sourceOr
                 // TODO(crbug.com/dawn/1618): Create temp resources at submit time so locking
                 // isn't needed here.
                 auto deviceGuard = GetDevice()->GetGuard();
-                DAWN_TRY(CopyTextureToBufferViaTempBufferForOversizedRow(this, allocator, src, dst,
-                                                                         blockCopySize, blockInfo));
+                DAWN_TRY(CopyTextureToBufferViaTempBufferForOversizedRow(
+                    this, &mEncodingContext, allocator, src, dst, blockCopySize, blockInfo));
                 return {};
             }
             // Emit the copy, splitting into per-slice or per-row sub-copies if oversized.
@@ -2116,8 +2074,16 @@ void CommandEncoder::APICopyTextureToTexture(const TexelCopyTextureInfo* sourceO
                 }
             }
 
-            mTopLevelTextures.insert(source.texture);
-            mTopLevelTextures.insert(destination.texture);
+            // Track resources even for an empty copy so that QueueSubmit validation still checks
+            // they are alive.
+            RefedByCmd<TextureBase> sourceTexture = mEncodingContext.KeepAlive(source.texture);
+            RefedByCmd<TextureBase> destinationTexture =
+                mEncodingContext.KeepAlive(destination.texture);
+
+            if (copySize->width == 0 || copySize->height == 0 ||
+                copySize->depthOrArrayLayers == 0) {
+                return {};
+            }
 
             const Aspect srcAspect = ConvertAspect(source.texture->GetFormat(), source.aspect);
             const Aspect dstAspect =
@@ -2128,27 +2094,16 @@ void CommandEncoder::APICopyTextureToTexture(const TexelCopyTextureInfo* sourceO
                        (source.texture->GetFormat().IsMultiPlanar() && dstAspect == Aspect::Color));
 
             TextureCopyCmd src;
-            src.texture = source.texture;
+            src.texture = sourceTexture;
             src.origin = source.origin;
             src.mipLevel = source.mipLevel;
             src.aspect = srcAspect;
 
             TextureCopyCmd dst;
-            dst.texture = destination.texture;
+            dst.texture = destinationTexture;
             dst.origin = destination.origin;
             dst.mipLevel = destination.mipLevel;
             dst.aspect = dstAspect;
-
-            // Same early out as for APICopyBufferToTexture above.
-            if (copySize->width == 0 || copySize->height == 0 ||
-                copySize->depthOrArrayLayers == 0) {
-                CopyTextureToTextureCmd* copy =
-                    allocator->Allocate<CopyTextureToTextureCmd>(Command::CopyTextureToTexture);
-                copy->source = std::move(src);
-                copy->destination = std::move(dst);
-                copy->copySize = *copySize;
-                return {};
-            }
 
             // Emulate a T2T copy with a T2B copy and a B2T copy.
             if (ShouldUseT2B2TForT2T(GetDevice(), src.texture->GetFormat(),
@@ -2258,10 +2213,8 @@ void CommandEncoder::APIClearBuffer(BufferBase* buffer, uint64_t offset, uint64_
                 }
             }
 
-            mTopLevelBuffers.insert(buffer);
-
             ClearBufferCmd* cmd = allocator->Allocate<ClearBufferCmd>(Command::ClearBuffer);
-            cmd->buffer = buffer;
+            cmd->buffer = mEncodingContext.KeepAlive(buffer);
             cmd->offset = offset;
             cmd->size = size;
 
@@ -2354,15 +2307,12 @@ void CommandEncoder::APIResolveQuerySet(QuerySetBase* querySet,
                 DAWN_TRY(ValidateCanUseAs(destination, wgpu::BufferUsage::QueryResolve));
             }
 
-            TrackUsedQuerySet(querySet);
-            mTopLevelBuffers.insert(destination);
-
             ResolveQuerySetCmd* cmd =
                 allocator->Allocate<ResolveQuerySetCmd>(Command::ResolveQuerySet);
-            cmd->querySet = querySet;
+            cmd->querySet = mEncodingContext.KeepAlive(querySet);
             cmd->firstQuery = firstQuery;
             cmd->queryCount = queryCount;
-            cmd->destination = destination;
+            cmd->destination = mEncodingContext.KeepAlive(destination);
             cmd->destinationOffset = destinationOffset;
 
             if (querySet->GetQueryType() != wgpu::QueryType::Timestamp) {
@@ -2399,14 +2349,12 @@ void CommandEncoder::APIWriteBuffer(BufferBase* buffer,
             }
 
             WriteBufferCmd* cmd = allocator->Allocate<WriteBufferCmd>(Command::WriteBuffer);
-            cmd->buffer = buffer;
+            cmd->buffer = mEncodingContext.KeepAlive(buffer);
             cmd->offset = bufferOffset;
             cmd->size = checked_cast<size_t>(data.size());
 
             Span<std::byte> inlinedData = allocator->AllocateData<std::byte>(cmd->size);
             inlinedData.CopyFrom(data);
-
-            mTopLevelBuffers.insert(buffer);
 
             return {};
         },
@@ -2426,11 +2374,9 @@ void CommandEncoder::APIWriteTimestamp(QuerySetBase* querySet, uint32_t queryInd
                 DAWN_TRY(ValidateTimestampQuery(GetDevice(), querySet, queryIndex));
             }
 
-            TrackUsedQuerySet(querySet);
-
             WriteTimestampCmd* cmd =
                 allocator->Allocate<WriteTimestampCmd>(Command::WriteTimestamp);
-            cmd->querySet = querySet;
+            cmd->querySet = mEncodingContext.KeepAlive(querySet);
             cmd->queryIndex = queryIndex;
 
             return {};
@@ -2450,18 +2396,14 @@ void CommandEncoder::APISetResourceUsage(ResourceTableBase* table,
 
             SetResourceUsageCmd* cmd =
                 allocator->Allocate<SetResourceUsageCmd>(Command::SetResourceUsage);
-            cmd->table = table;
-            cmd->buffer = resource->buffer;
-            cmd->texture = resource->texture;
-            cmd->usage = usage;
-
-            mTopLevelResourceTables.insert(table);
+            cmd->table = mEncodingContext.KeepAlive(table);
             if (resource->buffer != nullptr) {
-                mTopLevelBuffers.insert(resource->buffer);
+                cmd->buffer = mEncodingContext.KeepAlive(resource->buffer);
             }
             if (resource->texture != nullptr) {
-                mTopLevelTextures.insert(resource->texture);
+                cmd->texture = mEncodingContext.KeepAlive(resource->texture);
             }
+            cmd->usage = usage;
 
             return {};
         },

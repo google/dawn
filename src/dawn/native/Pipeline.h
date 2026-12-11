@@ -36,6 +36,7 @@
 
 #include "partition_alloc/pointers/raw_ptr.h"
 #include "src/dawn/native/CachedObject.h"
+#include "src/dawn/native/CmdRefed.h"
 #include "src/dawn/native/Forward.h"
 #include "src/dawn/native/ObjectBase.h"
 #include "src/dawn/native/PerStage.h"
@@ -68,7 +69,7 @@ struct ProgrammableStage {
 
 uint32_t GetRawBits(ImmediateMask bits);
 
-class PipelineBase : public ApiObjectBase, public CachedObject {
+class PipelineBase : public ApiObjectBase, public CachedObject, public CmdRefed {
   public:
     ~PipelineBase() override;
 

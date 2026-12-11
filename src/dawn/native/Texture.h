@@ -41,6 +41,7 @@
 #include "src/dawn/common/ityp_bitset.h"
 #include "src/dawn/native/BlockInfo.h"
 #include "src/dawn/native/ChainUtils.h"
+#include "src/dawn/native/CmdRefed.h"
 #include "src/dawn/native/DeviceGuard.h"
 #include "src/dawn/native/Error.h"
 #include "src/dawn/native/Format.h"
@@ -151,7 +152,7 @@ struct TextureViewCacheFuncs {
     bool operator()(const TextureViewQuery& a, const TextureViewQuery& b) const;
 };
 
-class TextureBase : public RefCountedWithExternalCount<SharedResource> {
+class TextureBase : public RefCountedWithExternalCount<SharedResource>, public CmdRefed {
   public:
     enum class ClearValue { Zero, NonZero };
 

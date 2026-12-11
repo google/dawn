@@ -495,13 +495,10 @@ void ComputePassEncoder::APISetPipeline(ComputePipelineBase* pipeline) {
             }
 
             mCommandBufferState.SetComputePipeline(pipeline);
-            if (GetDevice()->IsToggleEnabled(Toggle::BackendPipelineDeferredCreation)) {
-                mCommandEncoder->TrackUsedComputePipeline(pipeline);
-            }
 
             SetComputePipelineCmd* cmd =
                 allocator->Allocate<SetComputePipelineCmd>(Command::SetComputePipeline);
-            cmd->pipeline = pipeline;
+            cmd->pipeline = mEncodingContext->KeepAlive(pipeline);
 
             return {};
         },
@@ -557,9 +554,13 @@ void ComputePassEncoder::APISetResourceUsage(ResourceTableBase* table,
 
             SetResourceUsageCmd* cmd =
                 allocator->Allocate<SetResourceUsageCmd>(Command::SetResourceUsage);
-            cmd->table = table;
-            cmd->buffer = resource->buffer;
-            cmd->texture = resource->texture;
+            cmd->table = mEncodingContext->KeepAlive(table);
+            if (resource->buffer != nullptr) {
+                cmd->buffer = mEncodingContext->KeepAlive(resource->buffer);
+            }
+            if (resource->texture != nullptr) {
+                cmd->texture = mEncodingContext->KeepAlive(resource->texture);
+            }
             cmd->usage = usage;
             return {};
         },
@@ -621,11 +622,9 @@ void ComputePassEncoder::APIWriteTimestamp(QuerySetBase* querySet, uint32_t quer
                     Feature::ChromiumExperimentalTimestampQueryInsidePasses));
             }
 
-            mCommandEncoder->TrackUsedQuerySet(querySet);
-
             WriteTimestampCmd* cmd =
                 allocator->Allocate<WriteTimestampCmd>(Command::WriteTimestamp);
-            cmd->querySet = querySet;
+            cmd->querySet = mEncodingContext->KeepAlive(querySet);
             cmd->queryIndex = queryIndex;
 
             return {};

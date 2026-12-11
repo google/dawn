@@ -792,7 +792,7 @@ MaybeError CommandBuffer::RecordComputePass(CommandRecordingContext* commandCont
 
             case Command::SetComputePipeline: {
                 SetComputePipelineCmd* cmd = mCommands.NextCommand<SetComputePipelineCmd>();
-                lastPipeline = ToBackend(cmd->pipeline).Get();
+                lastPipeline = ToBackend(cmd->pipeline);
 
                 bindGroups.OnSetPipeline(lastPipeline);
                 immediates.OnSetPipeline(lastPipeline);
@@ -1161,7 +1161,7 @@ MaybeError CommandBuffer::RecordRenderPass(
 
             case Command::SetRenderPipeline: {
                 SetRenderPipelineCmd* cmd = iter->NextCommand<SetRenderPipelineCmd>();
-                RenderPipeline* newPipeline = ToBackend(cmd->pipeline).Get();
+                RenderPipeline* newPipeline = ToBackend(cmd->pipeline);
                 if (newPipeline == lastPipeline) {
                     break;
                 }
@@ -1333,7 +1333,7 @@ MaybeError CommandBuffer::RecordRenderPass(
 
             case Command::ExecuteBundles: {
                 ExecuteBundlesCmd* cmd = mCommands.NextCommand<ExecuteBundlesCmd>();
-                auto bundles = mCommands.NextData<Ref<RenderBundleBase>>(cmd->count);
+                auto bundles = mCommands.NextData<RefedByCmd<RenderBundleBase>>(cmd->count);
 
                 for (const auto& bundle : bundles) {
                     CommandIterator* iter = bundle->GetCommands();

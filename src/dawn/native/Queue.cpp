@@ -576,16 +576,17 @@ MaybeValError QueueBase::ValidateSubmit(Span<CommandBufferBase* const> commands,
             }
         }
 
-        for (BufferBase* buffer : usages.topLevelBuffers) {
-            DAWN_TRY(ValidateBuffer(buffer));
+        const CmdRefs& references = commandBuffer->GetReferences();
+        for (const Ref<BufferBase>& buffer : references.Get<BufferBase>()) {
+            DAWN_TRY(ValidateBuffer(buffer.Get()));
         }
-        for (const TextureBase* texture : usages.topLevelTextures) {
+        for (const Ref<TextureBase>& texture : references.Get<TextureBase>()) {
             DAWN_TRY(texture->ValidateCanUseInSubmitNow());
         }
-        for (const QuerySetBase* querySet : usages.usedQuerySets) {
+        for (const Ref<QuerySetBase>& querySet : references.Get<QuerySetBase>()) {
             DAWN_TRY(querySet->ValidateCanUseInSubmitNow());
         }
-        for (const ResourceTableBase* resourceTable : usages.topLevelResourceTables) {
+        for (const Ref<ResourceTableBase>& resourceTable : references.Get<ResourceTableBase>()) {
             DAWN_TRY(resourceTable->ValidateCanUseInSubmitNow());
         }
     }

@@ -30,6 +30,7 @@
 
 #include "partition_alloc/pointers/raw_ptr.h"
 #include "src/dawn/native/Forward.h"
+#include "src/dawn/native/RefedByCmd.h"
 
 namespace dawn::native {
 
@@ -179,6 +180,12 @@ const Ref<typename ToBackendTraits<T, BackendTraits>::BackendType>& ToBackendBas
     const Ref<T>& common) {
     return reinterpret_cast<const Ref<typename ToBackendTraits<T, BackendTraits>::BackendType>&>(
         common);
+}
+
+template <typename BackendTraits, CmdRefable T>
+typename ToBackendTraits<T, BackendTraits>::BackendType* ToBackendBase(
+    const RefedByCmd<T>& common) {
+    return reinterpret_cast<typename ToBackendTraits<T, BackendTraits>::BackendType*>(common.Get());
 }
 
 template <typename BackendTraits, typename T>

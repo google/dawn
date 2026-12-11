@@ -32,6 +32,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "src/dawn/native/CmdRefs.h"
 #include "src/dawn/native/CommandAllocator.h"
 #include "src/dawn/native/Error.h"
 #include "src/dawn/native/Forward.h"
@@ -66,6 +67,7 @@ class CommandBufferBase : public ApiObjectBase {
     MaybeValError ValidateCanUseInSubmitNow() const;
 
     const CommandBufferResourceUsage& GetResourceUsages() const;
+    const CmdRefs& GetReferences() const;
 
     const ityp::vector<PassIndex, IndirectDrawMetadata>& GetIndirectDrawMetadata();
 
@@ -74,6 +76,9 @@ class CommandBufferBase : public ApiObjectBase {
   protected:
     void DestroyImpl(DestroyReason reason) override;
 
+    // Declared before mCommands, mResourceUsages, and mIndirectDrawMetadata so that references are
+    // destroyed last.
+    CmdRefs mReferences;
     CommandIterator mCommands;
 
   private:

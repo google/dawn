@@ -31,6 +31,7 @@
 #include <array>
 #include <bitset>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "src/dawn/common/Constants.h"
@@ -38,7 +39,13 @@
 #include "src/dawn/native/AttachmentState.h"
 #include "src/dawn/native/BindingInfo.h"
 #include "src/dawn/native/BlockInfo.h"
+#include "src/dawn/native/Buffer.h"
 #include "src/dawn/native/BufferTextureCopy.h"
+#include "src/dawn/native/ComputePipeline.h"
+#include "src/dawn/native/QuerySet.h"
+#include "src/dawn/native/RefedByCmd.h"
+#include "src/dawn/native/RenderPipeline.h"
+#include "src/dawn/native/ResourceTable.h"
 #include "src/dawn/native/Texture.h"
 #include "src/dawn/native/dawn_platform.h"
 
@@ -94,10 +101,7 @@ enum class Command : uint32_t {
 };
 
 struct TimestampWrites {
-    TimestampWrites();
-    ~TimestampWrites();
-
-    Ref<QuerySetBase> querySet;
+    RefedByCmd<QuerySetBase> querySet;
     QueryIndex beginningOfPassWriteIndex = kQuerySetIndexUndefinedTyped;
     QueryIndex endOfPassWriteIndex = kQuerySetIndexUndefinedTyped;
 };
@@ -111,10 +115,7 @@ struct BeginComputePassCmd {
 };
 
 struct BeginOcclusionQueryCmd {
-    BeginOcclusionQueryCmd();
-    ~BeginOcclusionQueryCmd();
-
-    Ref<QuerySetBase> querySet;
+    RefedByCmd<QuerySetBase> querySet;
     QueryIndex queryIndex = kQuerySetIndexUndefinedTyped;
 };
 
@@ -200,50 +201,33 @@ struct BeginRenderPassCmd {
     ResolveRect resolveRect;
     bool msaaRenderToSingleSampled = false;
 
-    Ref<QuerySetBase> occlusionQuerySet;
+    RefedByCmd<QuerySetBase> occlusionQuerySet;
     TimestampWrites timestampWrites;
     std::string label;
 };
 
 struct BufferCopyCmd {
-    BufferCopyCmd();
-    BufferCopyCmd(const BufferCopyCmd&);
-    BufferCopyCmd& operator=(const BufferCopyCmd&);
-    BufferCopyCmd(BufferCopyCmd&&);
-    BufferCopyCmd& operator=(BufferCopyCmd&&);
-    ~BufferCopyCmd();
-
     BufferCopy ToSpec() const;
 
-    Ref<BufferBase> buffer;
+    RefedByCmd<BufferBase> buffer;
     uint64_t offset = 0;
     BlockCount blocksPerRow = BlockCount(0u);
     BlockCount rowsPerImage = BlockCount(0u);
 };
 
 struct TextureCopyCmd {
-    TextureCopyCmd();
-    TextureCopyCmd(const TextureCopyCmd&);
-    TextureCopyCmd& operator=(const TextureCopyCmd&);
-    TextureCopyCmd(TextureCopyCmd&&);
-    TextureCopyCmd& operator=(TextureCopyCmd&&);
-    ~TextureCopyCmd();
-
     TextureCopy ToSpec() const;
 
-    Ref<TextureBase> texture;
+    RefedByCmd<TextureBase> texture;
     uint32_t mipLevel = 0;
     TexelOrigin3D origin;  // Texels / array layer
     Aspect aspect = Aspect::None;
 };
 
 struct CopyBufferToBufferCmd {
-    CopyBufferToBufferCmd();
-    ~CopyBufferToBufferCmd();
-
-    Ref<BufferBase> source;
+    RefedByCmd<BufferBase> source;
     uint64_t sourceOffset = 0;
-    Ref<BufferBase> destination;
+    RefedByCmd<BufferBase> destination;
     uint64_t destinationOffset = 0;
     uint64_t size = 0;
 };
@@ -327,10 +311,7 @@ struct EndComputePassCmd {
 };
 
 struct EndOcclusionQueryCmd {
-    EndOcclusionQueryCmd();
-    ~EndOcclusionQueryCmd();
-
-    Ref<QuerySetBase> querySet;
+    RefedByCmd<QuerySetBase> querySet;
     QueryIndex queryIndex = kQuerySetIndexUndefinedTyped;
 };
 
@@ -344,10 +325,7 @@ struct ExecuteBundlesCmd {
 };
 
 struct ClearBufferCmd {
-    ClearBufferCmd();
-    ~ClearBufferCmd();
-
-    Ref<BufferBase> buffer;
+    RefedByCmd<BufferBase> buffer;
     uint64_t offset = 0;
     uint64_t size = 0;
 };
@@ -365,28 +343,19 @@ struct PushDebugGroupCmd {
 };
 
 struct ResolveQuerySetCmd {
-    ResolveQuerySetCmd();
-    ~ResolveQuerySetCmd();
-
-    Ref<QuerySetBase> querySet;
+    RefedByCmd<QuerySetBase> querySet;
     QueryIndex firstQuery = kQuerySetIndexUndefinedTyped;
     QueryIndex queryCount = QueryIndex(0u);
-    Ref<BufferBase> destination;
+    RefedByCmd<BufferBase> destination;
     uint64_t destinationOffset = 0;
 };
 
 struct SetComputePipelineCmd {
-    SetComputePipelineCmd();
-    ~SetComputePipelineCmd();
-
-    Ref<ComputePipelineBase> pipeline;
+    RefedByCmd<ComputePipelineBase> pipeline;
 };
 
 struct SetRenderPipelineCmd {
-    SetRenderPipelineCmd();
-    ~SetRenderPipelineCmd();
-
-    Ref<RenderPipelineBase> pipeline;
+    RefedByCmd<RenderPipelineBase> pipeline;
 };
 
 struct SetStencilReferenceCmd {
@@ -458,31 +427,42 @@ struct SetResourceTableCmd {
 };
 
 struct SetResourceUsageCmd {
-    SetResourceUsageCmd();
-    ~SetResourceUsageCmd();
-
-    Ref<ResourceTableBase> table;
-    Ref<BufferBase> buffer;
-    Ref<TextureBase> texture;
+    RefedByCmd<ResourceTableBase> table;
+    RefedByCmd<BufferBase> buffer;
+    RefedByCmd<TextureBase> texture;
     wgpu::ResourceTableUsage usage;
 };
 
 struct WriteBufferCmd {
-    WriteBufferCmd();
-    ~WriteBufferCmd();
-
-    Ref<BufferBase> buffer;
+    RefedByCmd<BufferBase> buffer;
     uint64_t offset = 0;
     size_t size = 0;
 };
 
 struct WriteTimestampCmd {
-    WriteTimestampCmd();
-    ~WriteTimestampCmd();
-
-    Ref<QuerySetBase> querySet;
+    RefedByCmd<QuerySetBase> querySet;
     QueryIndex queryIndex = kQuerySetIndexUndefinedTyped;
 };
+
+// TODO(crbug.com/491867541): Move this check into CommandAllocator::Allocate once all commands are
+// trivially destructible and FreeCommands is removed.
+static_assert(std::is_trivially_destructible_v<TimestampWrites>);
+static_assert(std::is_trivially_destructible_v<BeginOcclusionQueryCmd>);
+static_assert(std::is_trivially_destructible_v<BufferCopyCmd>);
+static_assert(std::is_trivially_destructible_v<TextureCopyCmd>);
+static_assert(std::is_trivially_destructible_v<CopyBufferToBufferCmd>);
+static_assert(std::is_trivially_destructible_v<CopyBufferToTextureCmd>);
+static_assert(std::is_trivially_destructible_v<CopyTextureToBufferCmd>);
+static_assert(std::is_trivially_destructible_v<CopyTextureToTextureCmd>);
+static_assert(std::is_trivially_destructible_v<EndOcclusionQueryCmd>);
+static_assert(std::is_trivially_destructible_v<ExecuteBundlesCmd>);
+static_assert(std::is_trivially_destructible_v<ClearBufferCmd>);
+static_assert(std::is_trivially_destructible_v<ResolveQuerySetCmd>);
+static_assert(std::is_trivially_destructible_v<SetComputePipelineCmd>);
+static_assert(std::is_trivially_destructible_v<SetRenderPipelineCmd>);
+static_assert(std::is_trivially_destructible_v<SetResourceUsageCmd>);
+static_assert(std::is_trivially_destructible_v<WriteBufferCmd>);
+static_assert(std::is_trivially_destructible_v<WriteTimestampCmd>);
 
 // This needs to be called before the CommandIterator is freed so that the Ref<> present in
 // the commands have a chance to run their destructor and remove internal references.

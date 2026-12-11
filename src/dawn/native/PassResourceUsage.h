@@ -46,9 +46,7 @@ namespace dawn::native {
 // "Finish". Internally the "Encoder" may use the "StateTracker" to create them.
 
 class BufferBase;
-class ComputePipelineBase;
 class QuerySetBase;
-class RenderPipelineBase;
 class TextureBase;
 class ResourceTableBase;
 
@@ -121,21 +119,6 @@ using ComputePassUsages = ityp::vector<PassIndex, ComputePassResourceUsage>;
 struct CommandBufferResourceUsage {
     RenderPassUsages renderPasses;
     ComputePassUsages computePasses;
-
-    // Resources used in commands that aren't in a pass.
-    // NOTE: these are hot (populated on every copy command) so they are intentionally left as
-    // raw pointers instead of raw_ptr<T>. See b/551978862.
-    RAW_PTR_EXCLUSION absl::flat_hash_set<BufferBase*> topLevelBuffers;
-    RAW_PTR_EXCLUSION absl::flat_hash_set<TextureBase*> topLevelTextures;
-    RAW_PTR_EXCLUSION absl::flat_hash_set<QuerySetBase*> usedQuerySets;
-    RAW_PTR_EXCLUSION absl::flat_hash_set<ResourceTableBase*> topLevelResourceTables;
-
-    // Pipelines used across all passes in the command buffer (tracked when
-    // BackendPipelineDeferredCreation is enabled). Intentionally left as raw pointers instead of
-    // raw_ptr<T> since they are kept alive by Ref<...> in the command buffer's commands and
-    // cleared before commands are freed in DestroyImpl().
-    RAW_PTR_EXCLUSION absl::flat_hash_set<RenderPipelineBase*> usedRenderPipelines;
-    RAW_PTR_EXCLUSION absl::flat_hash_set<ComputePipelineBase*> usedComputePipelines;
 };
 
 // Returns a set of writable textures from scope.textures

@@ -296,7 +296,7 @@ void RecordRenderPass(const Device* device,
 
             case Command::ExecuteBundles: {
                 auto* cmd = commands.NextCommand<ExecuteBundlesCmd>();
-                auto bundles = commands.NextData<Ref<RenderBundleBase>>(cmd->count);
+                auto bundles = commands.NextData<RefedByCmd<RenderBundleBase>>(cmd->count);
                 std::vector<WGPURenderBundle> wgpuBundles;
                 wgpuBundles.reserve(bundles.size());
 
@@ -503,7 +503,7 @@ MaybeError GatherReferencedResourcesFromRenderPass(CaptureContext& captureContex
             }
             case Command::ExecuteBundles: {
                 auto cmd = commands.NextCommand<ExecuteBundlesCmd>();
-                auto bundles = commands.NextData<Ref<RenderBundleBase>>(cmd->count);
+                auto bundles = commands.NextData<RefedByCmd<RenderBundleBase>>(cmd->count);
                 for (const auto& bundle : bundles) {
                     usedResources.renderBundles.push_back(bundle.Get());
                 }
@@ -604,7 +604,7 @@ MaybeError CaptureRenderPass(CaptureContext& captureContext, CommandIterator& co
             }
             case Command::ExecuteBundles: {
                 const auto& cmd = *commands.NextCommand<ExecuteBundlesCmd>();
-                auto bundles = commands.NextData<Ref<RenderBundleBase>>(cmd.count);
+                auto bundles = commands.NextData<RefedByCmd<RenderBundleBase>>(cmd.count);
                 std::vector<schema::ObjectId> bundleIds;
                 for (const auto& bundle : bundles) {
                     bundleIds.push_back(captureContext.GetId(bundle.Get()));
@@ -705,16 +705,17 @@ MaybeError AddReferencedPassResourceUsages(CaptureContext& captureContext,
 }  // anonymous namespace
 
 MaybeError CommandBuffer::AddReferenced(CaptureContext& captureContext) {
+    const auto& references = GetReferences();
+    for (const auto& buffer : references.Get<BufferBase>()) {
+        DAWN_TRY(captureContext.AddResource(ToBackend(buffer.Get())));
+    }
+    for (const auto& texture : references.Get<TextureBase>()) {
+        DAWN_TRY(captureContext.AddResource(ToBackend(texture.Get())));
+    }
+    for (const auto& querySet : references.Get<QuerySetBase>()) {
+        DAWN_TRY(captureContext.AddResource(ToBackend(querySet.Get())));
+    }
     const auto& resourceUsages = GetResourceUsages();
-    for (auto buffer : resourceUsages.topLevelBuffers) {
-        DAWN_TRY(captureContext.AddResource(ToBackend(buffer)));
-    }
-    for (auto texture : resourceUsages.topLevelTextures) {
-        DAWN_TRY(captureContext.AddResource(ToBackend(texture)));
-    }
-    for (auto querySet : resourceUsages.usedQuerySets) {
-        DAWN_TRY(captureContext.AddResource(ToBackend(querySet)));
-    }
     for (const auto& usages : resourceUsages.renderPasses) {
         DAWN_TRY(AddReferencedPassResourceUsages(captureContext, usages));
     }

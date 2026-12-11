@@ -195,13 +195,6 @@ void RenderPassEncoder::End() {
         "encoding %s.End().", this);
 }
 
-void RenderPassEncoder::APISetPipeline(RenderPipelineBase* pipeline) {
-    if (SetPipelineCommon(pipeline) &&
-        GetDevice()->IsToggleEnabled(Toggle::BackendPipelineDeferredCreation)) {
-        mCommandEncoder->TrackUsedRenderPipeline(pipeline);
-    }
-}
-
 void RenderPassEncoder::APISetStencilReference(uint32_t reference) {
     mEncodingContext->TryEncode(
         this,
@@ -419,18 +412,12 @@ void RenderPassEncoder::APIExecuteBundles(Span<RenderBundleBase* const> renderBu
                 allocator->Allocate<ExecuteBundlesCmd>(Command::ExecuteBundles);
             cmd->count = renderBundles.size();
 
-            Span<Ref<RenderBundleBase>> bundles =
-                allocator->AllocateData<Ref<RenderBundleBase>>(renderBundles.size());
+            Span<RefedByCmd<RenderBundleBase>> bundles =
+                allocator->AllocateData<RefedByCmd<RenderBundleBase>>(renderBundles.size());
             for (auto [i, bundle] : Enumerate(bundles)) {
-                // TODO(https://crbug.com/524406299): Use Span::CopyFrom.
-                bundles[i] = renderBundles[i];
+                bundle = mEncodingContext->KeepAlive(renderBundles[i]);
 
                 mUsageTracker.MergeResourceUsages(bundle->GetResourceUsage());
-                if (GetDevice()->IsToggleEnabled(Toggle::BackendPipelineDeferredCreation)) {
-                    for (RenderPipelineBase* pipeline : bundle->GetUsedRenderPipelines()) {
-                        mCommandEncoder->TrackUsedRenderPipeline(pipeline);
-                    }
-                }
                 if (bundle->GetResourceUsage().usesFramebufferFetch) {
                     mUsageTracker.MarkFramebufferFetchUsed();
                 }
@@ -481,7 +468,7 @@ void RenderPassEncoder::APIBeginOcclusionQuery(uint32_t queryIndexUntyped) {
 
             BeginOcclusionQueryCmd* cmd =
                 allocator->Allocate<BeginOcclusionQueryCmd>(Command::BeginOcclusionQuery);
-            cmd->querySet = mOcclusionQuerySet.Get();
+            cmd->querySet = mEncodingContext->KeepAlive(mOcclusionQuerySet.Get());
             cmd->queryIndex = queryIndex;
 
             return {};
@@ -507,7 +494,7 @@ void RenderPassEncoder::APIEndOcclusionQuery() {
 
             EndOcclusionQueryCmd* cmd =
                 allocator->Allocate<EndOcclusionQueryCmd>(Command::EndOcclusionQuery);
-            cmd->querySet = mOcclusionQuerySet.Get();
+            cmd->querySet = mEncodingContext->KeepAlive(mOcclusionQuerySet.Get());
             cmd->queryIndex = mCurrentOcclusionQueryIndex;
 
             return {};
@@ -531,8 +518,6 @@ void RenderPassEncoder::APIWriteTimestamp(QuerySetBase* querySet, uint32_t query
                                  querySet);
             }
 
-            mCommandEncoder->TrackUsedQuerySet(querySet);
-
             // The render pass usage tracker contains data about written queries. This is
             // necessary on Vulkan to be able to reset queries before the start of render passes
             // (it can only be done outside of a render pass).
@@ -540,7 +525,7 @@ void RenderPassEncoder::APIWriteTimestamp(QuerySetBase* querySet, uint32_t query
 
             WriteTimestampCmd* cmd =
                 allocator->Allocate<WriteTimestampCmd>(Command::WriteTimestamp);
-            cmd->querySet = querySet;
+            cmd->querySet = mEncodingContext->KeepAlive(querySet);
             cmd->queryIndex = queryIndex;
 
             return {};
