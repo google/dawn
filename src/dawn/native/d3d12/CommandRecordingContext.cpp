@@ -39,10 +39,15 @@
 #include "src/dawn/native/d3d12/DeviceD3D12.h"
 #include "src/dawn/native/d3d12/HeapD3D12.h"
 #include "src/dawn/native/d3d12/ResidencyManagerD3D12.h"
+#include "src/dawn/native/d3d12/TextureD3D12.h"
 #include "src/dawn/platform/tracing/TraceEvent.h"
 #include "src/utils/numeric.h"
 
 namespace dawn::native::d3d12 {
+
+CommandRecordingContext::CommandRecordingContext() = default;
+
+CommandRecordingContext::~CommandRecordingContext() = default;
 
 void CommandRecordingContext::AddToSharedBufferList(Buffer* buffer) {
     mSharedBuffers.insert(buffer);
@@ -69,11 +74,11 @@ MaybeError CommandRecordingContext::ExecuteCommandList(Device* device,
     Defer defer;
     defer.Append([this] { Release(); });
 
-    for (Buffer* buffer : mSharedBuffers) {
+    for (const Ref<Buffer>& buffer : mSharedBuffers) {
         DAWN_TRY(buffer->SynchronizeBufferBeforeUseOnGPU());
     }
 
-    for (Texture* texture : mSharedTextures) {
+    for (const Ref<Texture>& texture : mSharedTextures) {
         DAWN_TRY(texture->SynchronizeTextureBeforeUse(this));
     }
 
