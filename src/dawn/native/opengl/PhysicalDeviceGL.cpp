@@ -575,11 +575,13 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
     // is the default WebGPU compat adapter on Android 10/11 Mali devices.
     deviceToggles->Default(Toggle::PolyfillPackUnpack4x8Norm, gpu_info::IsARM(mVendorId));
 
-    // crbug.com/594316115: Guard dynamic control-flow conditions with a non-constant zero immediate
-    // to work around a PowerVR shader compiler bug.
-    // TODO(https://crbug.com/594316115): Limit this to old drivers once there's a driver fix.
-    deviceToggles->Default(Toggle::GuardControlFlowConditions,
-                           mVendorId == gpu_info::kVendorID_ImgTec);
+    // crbug.com/594316115, crbug.com/595106524: Guard dynamic control-flow conditions with a
+    // non-constant zero immediate to work around shader compiler bugs on PowerVR and Qualcomm.
+    // TODO(https://crbug.com/594316115): Limit this to old PowerVR drivers once there's a fix.
+    // TODO(https://crbug.com/595758504): Limit this to old Qualcomm drivers once there's a fix.
+    deviceToggles->Default(
+        Toggle::GuardControlFlowConditions,
+        mVendorId == gpu_info::kVendorID_ImgTec || gpu_info::IsQualcommPCI(mVendorId));
 
     // crbug.com/587337006: Qualcomm's shader compiler fails on some dynamically indexed reads of
     // boolean vectors.

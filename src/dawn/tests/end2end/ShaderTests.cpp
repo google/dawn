@@ -4900,6 +4900,89 @@ fn main() {
     }
 }
 
+// Regression test for crbug.com/595106524: dead loop with nested switches in a large shader.
+TEST_P(ShaderTests, DeadLoopNestedSwitchLargeShader) {
+    std::ostringstream wgsl;
+    wgsl << R"(
+@group(0) @binding(0) var<storage, read_write> o : array<i32, 16>;
+var<private> pa : array<i32, 16>;
+
+fn pad(v: i32) -> i32 {
+    var p = v;
+)";
+    for (int k = 0; k < 1100; ++k) {
+        wgsl << "    if (p > " << (k + 7) << ") { p = p + " << (k + 3) << "; }\n";
+    }
+    wgsl << R"(    return p;
+}
+
+@compute @workgroup_size(1)
+fn main(@builtin(global_invocation_id) g: vec3u) {
+    o[5] = pad(o[6]);
+    let a = o[2];
+    let b = o[3];
+    let c = o[4];
+    var acc: i32 = 0;
+    var t: i32 = 0;
+    var s: i32 = a;
+    for (var i: i32 = 0; i < 2; i++) {
+        switch (b) {
+            case 10: {
+                let p = (a + i) > 15;
+                if (p) {
+                    t += 3;
+                }
+                switch (b) {
+                    case 10: { acc += 2; }
+                    case 12: { t = 16; }
+                    case 5: { t = 9; }
+                    default: {
+                        if (p) {
+                            acc += t;
+                        }
+                    }
+                }
+            }
+            case 3: { t = 2; }
+            case 7: { t = 5; }
+            default: { t = 1; }
+        }
+    }
+    pa[c & 15] = a;
+    var u: i32 = 0;
+    if (c > 5) {
+        u = pa[b & 15];
+    }
+    s += pa[b & 15] ^ u;
+    for (var j: i32 = 0; j < 4; j++) {
+        s = s * 3 + o[j + 8];
+    }
+    o[1] = s;
+}
+)";
+
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(wgsl.str(), "main");
+
+    std::vector<uint32_t> initialData(16, 0u);
+    initialData[2] = 1u;  // a = 1
+    initialData[8] = 2u;
+    wgpu::Buffer buffer = CreateBuffer(initialData);
+
+    wgpu::BindGroup bindGroup =
+        utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0), {{0, buffer}});
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+    pass.SetPipeline(pipeline);
+    pass.SetBindGroup(0, bindGroup);
+    pass.DispatchWorkgroups(1);
+    pass.End();
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    EXPECT_BUFFER_U32_EQ(216u, buffer, sizeof(uint32_t));
+}
+
 DAWN_INSTANTIATE_TEST(ShaderTests,
                       D3D11Backend(),
                       D3D12Backend(),

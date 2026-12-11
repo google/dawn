@@ -167,8 +167,8 @@ struct Options {
         bool polyfill_pow = false;
 
         /// Set to `true` to guard dynamic control-flow conditions (`If`, `BreakIf`, `Switch`)
-        /// with a non-constant zero immediate. Works around shader compiler bugs in Mali and
-        /// PowerVR drivers.
+        /// with a non-constant zero immediate. Works around shader compiler bugs in Mali, PowerVR,
+        /// and Qualcomm drivers.
         bool guard_control_flow_conditions = false;
 
         /// Set to `true` to insert a never-taken early return at the start of entry points when

@@ -1145,6 +1145,12 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         // shaders with large constant arrays.
         // TODO(crbug.com/594820149): Gate this on driver version once a fixed driver is available.
         deviceToggles->Default(Toggle::SplitEntryBlockForLargeArrays, true);
+
+        // crbug.com/595106524: Qualcomm's shader compiler crashes when optimizing some loops
+        // containing nested control flow in large shaders.
+        // TODO(https://crbug.com/595758504): Gate this on driver version once a fixed driver is
+        // available.
+        deviceToggles->Default(Toggle::GuardControlFlowConditions, true);
     }
 
     if (MayBeImaginationProprietary()) {
