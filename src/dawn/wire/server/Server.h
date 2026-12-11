@@ -137,7 +137,6 @@ struct MapUserdata : CallbackUserdata {
 struct ErrorScopeUserdata : CallbackUserdata {
     using CallbackUserdata::CallbackUserdata;
 
-    ObjectHandle device;
     ObjectId instanceId = 0;
     Future future{};
 };
@@ -152,7 +151,6 @@ struct ShaderModuleGetCompilationInfoUserdata : CallbackUserdata {
 struct QueueWorkDoneUserdata : CallbackUserdata {
     using CallbackUserdata::CallbackUserdata;
 
-    ObjectHandle queue;
     ObjectId instanceId = 0;
     Future future{};
 };
@@ -160,7 +158,6 @@ struct QueueWorkDoneUserdata : CallbackUserdata {
 struct CreatePipelineAsyncUserData : CallbackUserdata {
     using CallbackUserdata::CallbackUserdata;
 
-    ObjectHandle device;
     ObjectId instanceId = 0;
     Future future{};
     ObjectHandle pipeline;
