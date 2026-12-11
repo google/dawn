@@ -58,6 +58,7 @@ struct FuzzedOptions {
     bool limit_storage_buffer_key_length;
     bool polyfill_pow;
     bool guard_control_flow_conditions;
+    bool split_entry_block_for_large_arrays;
 
     /// Reflect the fields of this class so that it can be used by tint::ForeachField()
     TINT_REFLECT(FuzzedOptions,
@@ -75,7 +76,8 @@ struct FuzzedOptions {
                  polyfill_bool_vec_dynamic_load,
                  limit_storage_buffer_key_length,
                  polyfill_pow,
-                 guard_control_flow_conditions);
+                 guard_control_flow_conditions,
+                 split_entry_block_for_large_arrays);
     TINT_REFLECT_HASH_CODE(FuzzedOptions);
 };
 
@@ -130,6 +132,8 @@ Result<SuccessType> IRFuzzer(core::ir::Module& module,
     options.workarounds.polyfill_pow = fuzzed_options.polyfill_pow;
     options.workarounds.guard_control_flow_conditions =
         fuzzed_options.guard_control_flow_conditions;
+    options.workarounds.split_entry_block_for_large_arrays =
+        fuzzed_options.split_entry_block_for_large_arrays;
 
     options.version = Version(Version::Standard::kES, 3, 1);
 
@@ -145,7 +149,8 @@ Result<SuccessType> IRFuzzer(core::ir::Module& module,
         return offset;
     };
 
-    if (fuzzed_options.guard_control_flow_conditions) {
+    if (fuzzed_options.guard_control_flow_conditions ||
+        fuzzed_options.split_entry_block_for_large_arrays) {
         options.non_constant_zero_offset = builtin_immediate();
     }
 

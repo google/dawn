@@ -239,7 +239,8 @@ MaybeUnknownError RenderPipeline::InitializeImpl() {
         mImmediateMask |= GetImmediateBlockBits(offsetof(RenderImmediates, clampFragDepth),
                                                 sizeof(ClampFragDepthArgs));
     }
-    if (GetDevice()->IsToggleEnabled(Toggle::GuardControlFlowConditions)) {
+    if (GetDevice()->IsToggleEnabled(Toggle::GuardControlFlowConditions) ||
+        GetDevice()->IsToggleEnabled(Toggle::SplitEntryBlockForLargeArrays)) {
         mImmediateMask |= GetImmediateBlockBits(offsetof(RenderImmediates, nonConstantZero),
                                                 sizeof(NonConstantZero));
     }

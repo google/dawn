@@ -53,6 +53,7 @@
 #include "src/tint/lang/core/ir/transform/robustness.h"
 #include "src/tint/lang/core/ir/transform/signed_integer_polyfill.h"
 #include "src/tint/lang/core/ir/transform/single_entry_point.h"
+#include "src/tint/lang/core/ir/transform/split_entry_block_for_large_arrays.h"
 #include "src/tint/lang/core/ir/transform/substitute_overrides.h"
 #include "src/tint/lang/core/ir/transform/vectorize_scalar_matrix_constructors.h"
 #include "src/tint/lang/core/ir/transform/zero_init_workgroup_memory.h"
@@ -123,11 +124,16 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
             module.symbols.New("tint_frag_depth_max"), module.Types().f32()));
     }
     if (options.workarounds.guard_control_flow_conditions ||
-        options.workarounds.split_large_blocks) {
+        options.workarounds.split_large_blocks ||
+        options.workarounds.split_entry_block_for_large_arrays) {
         if (!options.non_constant_zero_offset.has_value()) {
-            return Failure(options.workarounds.guard_control_flow_conditions
-                               ? "guard_control_flow_conditions requires non_constant_zero_offset"
-                               : "split_large_blocks requires non_constant_zero_offset");
+            if (options.workarounds.guard_control_flow_conditions) {
+                return Failure("guard_control_flow_conditions requires non_constant_zero_offset");
+            }
+            if (options.workarounds.split_large_blocks) {
+                return Failure("split_large_blocks requires non_constant_zero_offset");
+            }
+            return Failure("split_entry_block_for_large_arrays requires non_constant_zero_offset");
         }
         TINT_CHECK_RESULT(immediate_data_config.AddInternalImmediateData(
             core::InternalImmediate::kNonConstantZero, options.non_constant_zero_offset.value(),
@@ -300,6 +306,12 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
                     .guard_sample_rate_fragment_shaders =
                         options.workarounds.guard_sample_rate_fragment_shaders,
                 }));
+
+    // Must come before DecomposeAccess, as it reads immediate data.
+    if (options.workarounds.split_entry_block_for_large_arrays) {
+        TINT_CHECK_RESULT(core::ir::transform::SplitEntryBlockForLargeArrays(
+            module, {.immediate_data_layout = immediate_data_layout}));
+    }
 
     // SplitLargeBlocks runs after polyfills and ShaderIO (so instruction counts reflect expanded
     // blocks) and before DecomposeAccess decomposes immediate data accesses.

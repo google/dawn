@@ -938,5 +938,17 @@ TEST_F(SpirvWriterTest, SplitLargeBlocks_MissingOffsetFails) {
     EXPECT_EQ(result.Failure().reason, "split_large_blocks requires non_constant_zero_offset");
 }
 
+TEST_F(SpirvWriterTest, SplitEntryBlockForLargeArrays_MissingOffsetFails) {
+    auto* ep = b.ComputeFunction("main", 1_u, 1_u, 1_u);
+    b.Append(ep->Block(), [&] { b.Return(ep); });
+
+    Options options;
+    options.workarounds.split_entry_block_for_large_arrays = true;
+    auto result = Generate(options);
+    ASSERT_NE(result, Success);
+    EXPECT_EQ(result.Failure().reason,
+              "split_entry_block_for_large_arrays requires non_constant_zero_offset");
+}
+
 }  // namespace
 }  // namespace tint::spirv::writer

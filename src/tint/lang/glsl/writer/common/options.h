@@ -171,6 +171,11 @@ struct Options {
         /// PowerVR drivers.
         bool guard_control_flow_conditions = false;
 
+        /// Set to `true` to insert a never-taken early return at the start of entry points when
+        /// the module declares a large function- or private-scope array. Works around a shader
+        /// compiler bug in Qualcomm's proprietary Adreno driver.
+        bool split_entry_block_for_large_arrays = false;
+
         /// Reflect the fields of this class so that it can be used by tint::ForeachField()
         TINT_REFLECT(Workarounds,
                      hoist_constant_array_initializers,
@@ -178,7 +183,8 @@ struct Options {
                      polyfill_bool_vec_dynamic_load,
                      limit_storage_buffer_key_length,
                      polyfill_pow,
-                     guard_control_flow_conditions);
+                     guard_control_flow_conditions,
+                     split_entry_block_for_large_arrays);
         TINT_REFLECT_HASH_CODE(Workarounds);
 
         bool operator==(const Workarounds&) const = default;

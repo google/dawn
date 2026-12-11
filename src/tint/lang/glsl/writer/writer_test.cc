@@ -842,5 +842,17 @@ TEST_F(GlslWriterTest, GuardControlFlowConditions_MissingOffsetFails) {
               "guard_control_flow_conditions requires non_constant_zero_offset");
 }
 
+TEST_F(GlslWriterTest, SplitEntryBlockForLargeArrays_MissingOffsetFails) {
+    auto* ep = b.ComputeFunction("main");
+    b.Append(ep->Block(), [&] { b.Return(ep); });
+
+    Options options;
+    options.workarounds.split_entry_block_for_large_arrays = true;
+    auto result = Generate(options);
+    ASSERT_NE(result, Success);
+    EXPECT_EQ(result.Failure().reason,
+              "split_entry_block_for_large_arrays requires non_constant_zero_offset");
+}
+
 }  // namespace
 }  // namespace tint::glsl::writer

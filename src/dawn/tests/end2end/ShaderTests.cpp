@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <array>
 #include <numeric>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -4805,6 +4806,67 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     queue.Submit(1, &commands);
 
     EXPECT_PIXEL_RGBA8_EQ(utils::RGBA8::kYellow, renderPass.color, 0, 0);
+}
+
+// Regression test for crbug.com/593271721.
+TEST_P(ShaderTests, ConstArrayLocalCopyModifyInLoop) {
+    // Metal shader compiler encounters an internal error on Mac AMD.
+    DAWN_SUPPRESS_TEST_IF(IsMetal() && IsAMD());
+
+    std::ostringstream ss;
+    ss << "@group(0) @binding(0) var<storage, read_write> out : array<f32>;\n";
+    ss << "const CS = array<vec4f, 64>(";
+    for (uint32_t i = 0; i < 64; ++i) {
+        if (i > 0) {
+            ss << ", ";
+        }
+        ss << "vec4f(" << i << ".0, 1.0, 2.0, " << i << ".0 * 0.5)";
+    }
+    ss << ");\n";
+    ss << R"(
+fn pick(a : array<vec4f, 64>, k : u32) -> f32 {
+  return a[(k + 1u) % 64u].w + a[k % 64u].w;
+}
+@compute @workgroup_size(64) fn main(@builtin(local_invocation_index) li : u32) {
+  var acc = 0.0;
+  var t = CS;
+  acc += pick(t, li);
+  for (var j = 0u; j < 4u; j++) { t[(j * 5u + li) % 64u] = t[(j + li) % 64u]; }
+  acc += t[63u].w;
+  out[li] = acc;
+}
+)";
+
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(ss.str(), "main");
+
+    constexpr uint32_t kWorkgroupSize = 64;
+    wgpu::Buffer outputBuffer = CreateBuffer(kWorkgroupSize);
+    wgpu::BindGroup bindGroup =
+        utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0), {{0, outputBuffer}});
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+    pass.SetPipeline(pipeline);
+    pass.SetBindGroup(0, bindGroup);
+    pass.DispatchWorkgroups(1);
+    pass.End();
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    std::vector<float> expected(kWorkgroupSize);
+    for (uint32_t li = 0; li < kWorkgroupSize; ++li) {
+        std::array<float, 64> t{};
+        for (uint32_t i = 0; i < 64; ++i) {
+            t[i] = static_cast<float>(i) * 0.5f;
+        }
+        float acc = t[(li + 1u) % 64u] + t[li % 64u];
+        for (uint32_t j = 0; j < 4; ++j) {
+            t[(j * 5u + li) % 64u] = t[(j + li) % 64u];
+        }
+        acc += t[63u];
+        expected[li] = acc;
+    }
+    EXPECT_BUFFER_FLOAT_RANGE_EQ(expected.data(), outputBuffer, 0, expected.size());
 }
 
 DAWN_INSTANTIATE_TEST(ShaderTests,

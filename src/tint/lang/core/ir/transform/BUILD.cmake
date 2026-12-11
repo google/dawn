@@ -108,6 +108,8 @@ tint_add_target(tint_lang_core_ir_transform lib
   lang/core/ir/transform/signed_integer_polyfill.h
   lang/core/ir/transform/single_entry_point.cc
   lang/core/ir/transform/single_entry_point.h
+  lang/core/ir/transform/split_entry_block_for_large_arrays.cc
+  lang/core/ir/transform/split_entry_block_for_large_arrays.h
   lang/core/ir/transform/substitute_overrides.cc
   lang/core/ir/transform/substitute_overrides.h
   lang/core/ir/transform/value_to_let.cc
@@ -184,6 +186,7 @@ tint_add_target(tint_lang_core_ir_transform_test test
   lang/core/ir/transform/robustness_test.cc
   lang/core/ir/transform/signed_integer_polyfill_test.cc
   lang/core/ir/transform/single_entry_point_test.cc
+  lang/core/ir/transform/split_entry_block_for_large_arrays_test.cc
   lang/core/ir/transform/substitute_overrides_test.cc
   lang/core/ir/transform/value_to_let_test.cc
   lang/core/ir/transform/vectorize_scalar_matrix_constructors_test.cc

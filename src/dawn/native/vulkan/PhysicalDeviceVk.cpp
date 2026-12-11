@@ -1140,6 +1140,11 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         // mixed components.
         // TODO(crbug.com/595167850): Gate this on driver version once a fixed driver is available.
         deviceToggles->Default(Toggle::VulkanPolyfillBoolVecConstruct, true);
+
+        // crbug.com/593271721: Qualcomm's shader compiler crashes or miscompiles some
+        // shaders with large constant arrays.
+        // TODO(crbug.com/594820149): Gate this on driver version once a fixed driver is available.
+        deviceToggles->Default(Toggle::SplitEntryBlockForLargeArrays, true);
     }
 
     if (MayBeImaginationProprietary()) {

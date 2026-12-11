@@ -185,6 +185,11 @@ struct Options {
         /// Works around a shader compiler bug in Qualcomm's proprietary Adreno driver.
         bool polyfill_bool_vec_construct = false;
 
+        /// Set to `true` to insert a never-taken early return at the start of entry points when
+        /// the module declares a large function- or private-scope array. Works around a shader
+        /// compiler bug in Qualcomm's proprietary Adreno driver.
+        bool split_entry_block_for_large_arrays = false;
+
         TINT_REFLECT(Workarounds,
                      polyfill_case_switch,
                      scalarize_max_min_clamp,
@@ -209,7 +214,8 @@ struct Options {
                      guard_control_flow_conditions,
                      disguise_transpose_matrix_multiply,
                      split_large_blocks,
-                     polyfill_bool_vec_construct);
+                     polyfill_bool_vec_construct,
+                     split_entry_block_for_large_arrays);
     };
 
     /// Any options which are controlled by the presence/absence of a vulkan extension.

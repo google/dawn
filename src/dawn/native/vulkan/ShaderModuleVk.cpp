@@ -393,9 +393,12 @@ ResultOrUnknownError<ShaderModule::ModuleAndSpirv> ShaderModule::GetHandleAndSpi
     const bool guardControlFlowConditions =
         GetDevice()->IsToggleEnabled(Toggle::GuardControlFlowConditions);
     const bool splitLargeBlocks = GetDevice()->IsToggleEnabled(Toggle::VulkanSplitLargeBlocks);
+    const bool splitEntryBlockForLargeArrays =
+        GetDevice()->IsToggleEnabled(Toggle::SplitEntryBlockForLargeArrays);
     req.tintOptions.workarounds.guard_control_flow_conditions = guardControlFlowConditions;
     req.tintOptions.workarounds.split_large_blocks = splitLargeBlocks;
-    if (guardControlFlowConditions || splitLargeBlocks) {
+    req.tintOptions.workarounds.split_entry_block_for_large_arrays = splitEntryBlockForLargeArrays;
+    if (guardControlFlowConditions || splitLargeBlocks || splitEntryBlockForLargeArrays) {
         if (req.stage == SingleShaderStage::Compute) {
             req.tintOptions.non_constant_zero_offset = GetImmediateByteOffsetInPipeline(
                 &ComputeImmediates::nonConstantZero, in.immediateMask);

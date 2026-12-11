@@ -1130,6 +1130,11 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
       "Build boolean vectors with mixed components from an integer vector. Works around a shader "
       "compiler bug in Qualcomm's proprietary Adreno Vulkan driver.",
       "https://crbug.com/594317280", ToggleStage::Device}},
+    {Toggle::SplitEntryBlockForLargeArrays,
+     {"split_entry_block_for_large_arrays",
+      "Insert a never-taken early return at the start of entry points when a shader declares a "
+      "large local array, to work around a Qualcomm shader compiler crash and miscompile.",
+      "https://crbug.com/593271721", ToggleStage::Device}},
 
     // Comment to separate the }} so it is clearer what to copy-paste to add a toggle.
 }};

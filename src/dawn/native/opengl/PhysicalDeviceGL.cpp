@@ -590,6 +590,12 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
     // TODO(crbug.com/593149887): Gate this on driver version once a fixed driver is available.
     deviceToggles->Default(Toggle::PolyfillPow, gpu_info::IsQualcommPCI(mVendorId));
 
+    // crbug.com/593271721: Qualcomm's shader compiler crashes or miscompiles some
+    // shaders with large constant arrays.
+    // TODO(crbug.com/594820149): Gate this on driver version once a fixed driver is available.
+    deviceToggles->Default(Toggle::SplitEntryBlockForLargeArrays,
+                           gpu_info::IsQualcommPCI(mVendorId));
+
     // Enable the integer range analysis for shader robustness by default if the corresponding
     // platform feature is enabled.
     deviceToggles->Default(

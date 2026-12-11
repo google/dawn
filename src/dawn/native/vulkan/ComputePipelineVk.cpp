@@ -54,7 +54,8 @@ Ref<ComputePipeline> ComputePipeline::CreateUninitialized(
 
 ResultOrUnknownError<Extent3D> ComputePipeline::InitializeImpl() {
     if (GetDevice()->IsToggleEnabled(Toggle::GuardControlFlowConditions) ||
-        GetDevice()->IsToggleEnabled(Toggle::VulkanSplitLargeBlocks)) {
+        GetDevice()->IsToggleEnabled(Toggle::VulkanSplitLargeBlocks) ||
+        GetDevice()->IsToggleEnabled(Toggle::SplitEntryBlockForLargeArrays)) {
         mImmediateMask |= GetImmediateBlockBits(offsetof(ComputeImmediates, nonConstantZero),
                                                 sizeof(NonConstantZero));
     }

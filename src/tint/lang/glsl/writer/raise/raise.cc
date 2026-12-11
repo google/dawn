@@ -55,6 +55,7 @@
 #include "src/tint/lang/core/ir/transform/robustness.h"
 #include "src/tint/lang/core/ir/transform/signed_integer_polyfill.h"
 #include "src/tint/lang/core/ir/transform/single_entry_point.h"
+#include "src/tint/lang/core/ir/transform/split_entry_block_for_large_arrays.h"
 #include "src/tint/lang/core/ir/transform/substitute_overrides.h"
 #include "src/tint/lang/core/ir/transform/value_to_let.h"
 #include "src/tint/lang/core/ir/transform/vectorize_scalar_matrix_constructors.h"
@@ -128,9 +129,13 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
             core::InternalImmediate::kFragDepthMax, options.depth_range_offsets.value().max,
             module.symbols.New("tint_frag_depth_max"), module.Types().f32()));
     }
-    if (options.workarounds.guard_control_flow_conditions) {
+    if (options.workarounds.guard_control_flow_conditions ||
+        options.workarounds.split_entry_block_for_large_arrays) {
         if (!options.non_constant_zero_offset.has_value()) {
-            return Failure("guard_control_flow_conditions requires non_constant_zero_offset");
+            return Failure(options.workarounds.guard_control_flow_conditions
+                               ? "guard_control_flow_conditions requires non_constant_zero_offset"
+                               : "split_entry_block_for_large_arrays requires "
+                                 "non_constant_zero_offset");
         }
         TINT_CHECK_RESULT(immediate_data_config.AddInternalImmediateData(
             core::InternalImmediate::kNonConstantZero, options.non_constant_zero_offset.value(),
@@ -286,6 +291,12 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
     TINT_CHECK_RESULT(raise::OffsetFirstIndex(module, raise::OffsetFirstIndexConfig{
                                                           .immediate_data = immediate_data_layout,
                                                       }));
+
+    // Must come before DecomposeAccess, as it reads immediate data.
+    if (options.workarounds.split_entry_block_for_large_arrays) {
+        TINT_CHECK_RESULT(core::ir::transform::SplitEntryBlockForLargeArrays(
+            module, {.immediate_data_layout = immediate_data_layout}));
+    }
 
     TINT_CHECK_RESULT(core::ir::transform::DecomposeAccess(
         module, {.immediate = true, .minimum_array_size = options.minimum_immediate_size}));

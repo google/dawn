@@ -89,7 +89,8 @@ TEST_P(ImmediateOffsetTest, ClampFragDepth) {
         1u << (offsetof(RenderImmediateTestConstants, clampFragDepth) / kImmediateElementByteSize +
                1u);
     if (HasToggleEnabled("guard_control_flow_conditions") ||
-        HasToggleEnabled("vulkan_split_large_blocks")) {
+        HasToggleEnabled("vulkan_split_large_blocks") ||
+        HasToggleEnabled("split_entry_block_for_large_arrays")) {
         expectedImmediateMask |= 1u << (offsetof(RenderImmediateTestConstants, nonConstantZero) /
                                         kImmediateElementByteSize);
     }

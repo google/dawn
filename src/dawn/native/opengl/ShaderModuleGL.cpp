@@ -443,6 +443,9 @@ ResultOrUnknownError<std::string> ShaderModule::CompileShader(
     bool guardControlFlowConditions =
         GetDevice()->IsToggleEnabled(Toggle::GuardControlFlowConditions);
     req.tintOptions.workarounds.guard_control_flow_conditions = guardControlFlowConditions;
+    bool splitEntryBlockForLargeArrays =
+        GetDevice()->IsToggleEnabled(Toggle::SplitEntryBlockForLargeArrays);
+    req.tintOptions.workarounds.split_entry_block_for_large_arrays = splitEntryBlockForLargeArrays;
 
     // If the size or alignment of the vertex and fragment stage immediate variables differ (e.g.,
     // the vertex shader immediates contain a vec4 and the fragment shader do not), the generated
@@ -473,7 +476,7 @@ ResultOrUnknownError<std::string> ShaderModule::CompileShader(
                                                offsetStartBytes + kImmediateElementByteSize};
     }
 
-    if (guardControlFlowConditions) {
+    if (guardControlFlowConditions || splitEntryBlockForLargeArrays) {
         req.tintOptions.non_constant_zero_offset =
             stage == SingleShaderStage::Compute
                 ? GetImmediateByteOffsetInPipeline(&ComputeImmediates::nonConstantZero,

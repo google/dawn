@@ -154,6 +154,7 @@ struct Options {
     bool enable_robustness = true;
     bool polyfill_bool_vec_dynamic_load = false;
     bool polyfill_pow = false;
+    bool split_entry_block_for_large_arrays = false;
 
     bool dump_ir = false;
     bool enable_ir_validation_asserts = true;
@@ -369,6 +370,13 @@ If not provided, will be inferred from input filename extension:
     auto& polyfill_pow = options.Add<BoolOption>(
         "polyfill-pow", "Polyfill pow(x, y) with exp2(y * log2(x))", Default{false});
     TINT_DEFER(opts->polyfill_pow = *polyfill_pow.value);
+
+    auto& split_entry_block_for_large_arrays = options.Add<BoolOption>(
+        "split-entry-block-for-large-arrays",
+        "Insert a never-taken early return at entry points when large local arrays are present",
+        Default{false});
+    TINT_DEFER(opts->split_entry_block_for_large_arrays =
+                   *split_entry_block_for_large_arrays.value);
 
 #if TINT_BUILD_WGSL_WRITER
     auto& minify = options.Add<BoolOption>("minify", "Minify the output WGSL", Default{false});
@@ -1189,6 +1197,8 @@ std::string Disassemble(const std::vector<uint32_t>& data) {
     gen_options.workarounds.disguise_transpose_matrix_multiply =
         options.disguise_transpose_matrix_multiply;
     gen_options.workarounds.split_large_blocks = options.split_large_blocks;
+    gen_options.workarounds.split_entry_block_for_large_arrays =
+        options.split_entry_block_for_large_arrays;
 
     auto entry_point = inspector.GetEntryPoint(options.ep_name);
 
@@ -1225,7 +1235,7 @@ std::string Disassemble(const std::vector<uint32_t>& data) {
         offset += 8;
     }
 
-    if (options.split_large_blocks) {
+    if (options.split_large_blocks || options.split_entry_block_for_large_arrays) {
         gen_options.non_constant_zero_offset = offset;
         offset += 4;
     }
@@ -1645,6 +1655,8 @@ tint::msl::writer::ArrayLengthOptions GenerateArrayLengthFromConstants(tint::cor
     gen_options.has_gl_ext_conservative_depth = options.glsl_has_conservative_depth;
     gen_options.workarounds.polyfill_bool_vec_dynamic_load = options.polyfill_bool_vec_dynamic_load;
     gen_options.workarounds.polyfill_pow = options.polyfill_pow;
+    gen_options.workarounds.split_entry_block_for_large_arrays =
+        options.split_entry_block_for_large_arrays;
 
     // Run SubstituteOverrides to replace override instructions with constants.
     // This needs to run after SingleEntryPoint which removes unused overrides.
@@ -1669,6 +1681,10 @@ tint::msl::writer::ArrayLengthOptions GenerateArrayLengthFromConstants(tint::cor
     if (entry_point.frag_depth_used) {
         gen_options.depth_range_offsets = {offset + 0, offset + 4};
         offset += 8;
+    }
+    if (options.split_entry_block_for_large_arrays) {
+        gen_options.non_constant_zero_offset = offset;
+        offset += 4;
     }
 
     for (auto idx : options.bgra_swizzle) {
