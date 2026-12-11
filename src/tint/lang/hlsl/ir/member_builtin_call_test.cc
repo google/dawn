@@ -90,6 +90,20 @@ TEST_F(IR_HlslMemberBuiltinCallTest, CloneWithExplicitParams) {
     EXPECT_THAT(new_b->ExplicitTemplateParams(), testing::ElementsAre(mod.Types().i32()));
 }
 
+TEST_F(IR_HlslMemberBuiltinCallTest, CloneRemapsExternalOperands) {
+    auto* buf = ty.Get<hlsl::type::ByteAddressBuffer>(core::Access::kReadWrite);
+
+    auto* t = b.FunctionParam("t", buf);
+    auto* offset = b.Let("offset", 2_u);
+    auto* builtin =
+        b.MemberCall<MemberBuiltinCall>(ty.u32(), BuiltinFn::kLoad, t, offset->Result());
+
+    auto* new_b = clone_ctx.Clone(builtin);
+    EXPECT_EQ(new_b->Object(), t);
+    ASSERT_EQ(1u, new_b->Args().size());
+    EXPECT_EQ(new_b->Args()[0], offset->Result());
+}
+
 TEST_F(IR_HlslMemberBuiltinCallTest, DoesNotMatchNonMemberFunction) {
     auto* buf_ty = ty.Get<hlsl::type::ByteAddressBuffer>(core::Access::kRead);
     auto* t = b.Var("t", buf_ty);

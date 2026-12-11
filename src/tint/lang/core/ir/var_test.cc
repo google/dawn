@@ -126,5 +126,20 @@ TEST_F(IR_VarTest, CloneWithName) {
     EXPECT_EQ(std::string("v"), mod.NameOf(new_v).Name());
 }
 
+TEST_F(IR_VarTest, CloneWithExternalInitializer) {
+    auto* param = b.FunctionParam("p", ty.f32());
+    auto* let = b.Let("l", 1_f);
+
+    auto* v1 = b.Var("v1", ty.ptr<function, f32>());
+    v1->SetInitializer(param);
+    auto* new_v1 = clone_ctx.Clone(v1);
+    EXPECT_EQ(new_v1->Initializer(), param);
+
+    auto* v2 = b.Var("v2", ty.ptr<function, f32>());
+    v2->SetInitializer(let->Result());
+    auto* new_v2 = clone_ctx.Clone(v2);
+    EXPECT_EQ(new_v2->Initializer(), let->Result());
+}
+
 }  // namespace
 }  // namespace tint::core::ir
