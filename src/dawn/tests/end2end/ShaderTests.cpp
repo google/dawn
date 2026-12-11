@@ -4869,6 +4869,37 @@ fn pick(a : array<vec4f, 64>, k : u32) -> f32 {
     EXPECT_BUFFER_FLOAT_RANGE_EQ(expected.data(), outputBuffer, 0, expected.size());
 }
 
+// Regression test for crbug.com/583537642 which is caused by a bug in DXC. See DXC issue:
+// https://github.com/microsoft/DirectXShaderCompiler/issues/9199
+TEST_P(ShaderTests, StorageBufferAccessInNestedLoops) {
+    std::string shader = R"(
+@group(0) @binding(0) var<storage, read_write> buf : array<f32>;
+@compute @workgroup_size(1)
+fn main() {
+  var acc = 0.0;
+  for (var i = 0u; i < 2u; i++) {
+    for (var j = 0u; j < 2u; j++) {
+      if (buf[j] < 0.0) {
+        break;
+      }
+      acc = buf[j];
+    }
+    if (buf[i] > 5.0) {
+      break;
+    }
+  }
+  buf[0] = acc;
+}
+)";
+    // TODO(583537642): expect success on DXC once the bug is fixed.
+    if (IsD3D12() && IsDXC()) {
+        ASSERT_DEVICE_ERROR_MSG(CreateComputePipeline(shader, "main"),
+                                testing::HasSubstr("DXC compile failed with error: E_FAIL"));
+    } else {
+        CreateComputePipeline(shader, "main");
+    }
+}
+
 DAWN_INSTANTIATE_TEST(ShaderTests,
                       D3D11Backend(),
                       D3D12Backend(),
