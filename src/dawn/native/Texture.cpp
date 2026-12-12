@@ -1164,9 +1164,8 @@ MaybeError ValidateTextureAllocationSizeForTesting(const DeviceBase* device,
         for (Aspect aspect : IterateEnumMask(format.aspects)) {
             const Extent3D size = GetAspectSize(format, descriptor->size, aspect);
             const TexelBlockInfo& block = format.GetAspectInfo(aspect).block;
-            const uint64_t widthInBlocks = (uint64_t{size.width} + block.width - 1) / block.width;
-            const uint64_t heightInBlocks =
-                (uint64_t{size.height} + block.height - 1) / block.height;
+            const uint64_t widthInBlocks = DivCeil(size.width, block.width);
+            const uint64_t heightInBlocks = DivCeil(size.height, block.height);
             bytes = std::max(bytes, widthInBlocks * heightInBlocks * block.byteSize);
         }
     }
@@ -1177,32 +1176,115 @@ MaybeError ValidateTextureAllocationSizeForTesting(const DeviceBase* device,
     return {};
 }
 
-// Used by the Vulkan and GL backends to check for a certain class of driver bug. Must be called
-// from the backend because OOM errors can't be raised via MaybeValError.
-MaybeError VerifyBaseLevelFootprint(const DeviceBase* device, const TextureDescriptor* descriptor) {
-    if (descriptor->dimension == wgpu::TextureDimension::e3D &&
-        device->IsToggleEnabled(Toggle::Limit3DTexturePotFootprintTo4GB)) {
-        const Extent3D& size = descriptor->size;
-        const TexelBlockInfo& blockInfo = device->GetValidInternalFormat(descriptor->format)
-                                              .GetAspectInfo(wgpu::TextureAspect::All)
-                                              .block;
-        uint64_t baseWidth = RoundUp(size.width, blockInfo.width);
-        uint64_t baseHeight = RoundUp(size.height, blockInfo.height);
-        uint64_t baseDepth = size.depthOrArrayLayers;
-        uint64_t potWidth = NextPowerOfTwo(baseWidth);
-        uint64_t potHeight = NextPowerOfTwo(baseHeight);
-        uint64_t potDepth = NextPowerOfTwo(baseDepth);
-        uint64_t potByteSize = (potWidth / blockInfo.width) * (potHeight / blockInfo.height) *
-                               potDepth * blockInfo.byteSize;
-        uint64_t limit = device->IsToggleEnabled(Toggle::LimitMaxTextureBytesTo1MB)
-                             ? kMaxTextureBytesForTesting
-                             : std::numeric_limits<uint32_t>::max();
-        if (potByteSize > limit) {
-            return DAWN_OUT_OF_MEMORY_ERROR(absl::StrFormat(
-                "3D texture level power-of-two footprint exceeds limit (%u bytes).", limit));
+// Used by the Vulkan and GL backends to work around PowerVR driver 32-bit overflow bugs when a
+// texture's internal allocation reaches 4 GiB. When LimitTexturePotFootprintTo4GB is enabled,
+// synthesizes an OutOfMemory error if the estimated footprint exceeds 3.5 GiB (or 1 MiB when
+// LimitMaxTextureBytesTo1MB is enabled). Must be called from the backend because OOM errors can't
+// be raised via MaybeValError. Requires a valid descriptor with frontend defaults applied.
+//
+// PowerVR's internal allocation can be much larger than the logical texture size because the driver
+// rounds non-power-of-two dimensions up to powers of two, lays out 2D/3D levels in tiled 4 KiB
+// pages, and reserves a full mip chain down to 1x1x1 whenever mipLevelCount > 1. For simplicity not
+// all of the details of the driver are implemented; there is a lot of conservative estimation here.
+MaybeError VerifyTextureFootprint(const DeviceBase* device, const TextureDescriptor* descriptor) {
+    if (!device->IsToggleEnabled(Toggle::LimitTexturePotFootprintTo4GB)) {
+        return {};
+    }
+
+    const Format& format = device->GetValidInternalFormat(descriptor->format);
+    const Extent3D& baseSize = descriptor->size;
+    DAWN_CHECK(baseSize.width > 0 && baseSize.height > 0 && baseSize.depthOrArrayLayers > 0);
+
+    // Cap the estimate at 3.5 GiB rather than 4 GiB to leave 512 MiB of headroom for driver
+    // compression metadata (~1/32 of data size) and per-mip 4 KiB page rounding.
+    constexpr uint64_t kMaxPotFootprintBytes = 3584ull * 1024 * 1024;  // 3.5 GiB
+    const uint64_t limit = device->IsToggleEnabled(Toggle::LimitMaxTextureBytesTo1MB)
+                               ? kMaxTextureBytesForTesting
+                               : kMaxPotFootprintBytes;
+
+    size_t tileAlignment = 1;
+    uint64_t basePotDepth = 1;
+    uint64_t arrayLayers = 1;
+    switch (descriptor->dimension) {
+        case wgpu::TextureDimension::e1D:
+            // 1D textures always have height == 1, depth == 1, and uncompressed (1x1) blocks, so
+            // the 2D/3D calculation below reduces to just width without special-casing 1D.
+            DAWN_CHECK(baseSize.height == 1 && baseSize.depthOrArrayLayers == 1 &&
+                       !format.isCompressed);
+            break;
+        case wgpu::TextureDimension::e2D:
+            // PowerVR lays out 2D textures in 2D tiles sized to at least one 4 KiB memory page
+            // (at most 64x64 blocks for 1-2 B formats; 32x32 for 4-8 B / depth-stencil; 16x16 for
+            // 16 B). Conservatively align each 2D POT mip dimension to 64 blocks so narrow slices
+            // (e.g. 8192x1) multiplied by array layers cannot bypass the limit.
+            tileAlignment = 64;
+            arrayLayers = baseSize.depthOrArrayLayers;
+            break;
+        case wgpu::TextureDimension::e3D:
+            // Unlike 2D (which can have 2048 array layers), 3D textures don't need tile alignment:
+            // a 3D 4 KiB page tile is at most 16x16x16 blocks (1 B/block) or 8x8x8 blocks
+            // (8-16 B/block), so with dims <= 4096 even a 1-slice-thick 3D texture padded to one
+            // tile deep stays well under 3.5 GiB (4096 * 4096 * 8 * 16 B = 2 GiB).
+            DAWN_CHECK(baseSize.width <= 4096 && baseSize.height <= 4096 &&
+                       baseSize.depthOrArrayLayers <= 4096);
+            basePotDepth = NextPowerOfTwo(baseSize.depthOrArrayLayers);
+            break;
+        default:
+            DAWN_UNREACHABLE();
+    }
+
+    auto planePotBytes = [&](const Extent3D& size, const TexelBlockInfo& block) -> uint64_t {
+        DAWN_CHECK(block.byteSize <= 16);
+        // Convert extents to block counts first, then round up to powers of two in block units.
+        uint64_t mipBlocksX = NextPowerOfTwo(DivCeil(size.width, block.width));
+        uint64_t mipBlocksY = NextPowerOfTwo(DivCeil(size.height, block.height));
+        uint64_t mipDepth = basePotDepth;
+        // Ensure mip-chain multiplication and summation cannot overflow uint64_t.
+        DAWN_CHECK(mipBlocksX <= (1ull << 18) && mipBlocksY <= (1ull << 18));
+
+        // Whenever mipLevelCount > 1, PowerVR reserves storage for a full mip chain down to 1x1x1
+        // starting from the POT-rounded base dimensions (even if fewer mip levels were requested).
+        uint64_t totalBytes = 0;
+        while (mipBlocksX > 0 || mipBlocksY > 0 || mipDepth > 0) {
+            uint64_t alignedX = Align(std::max(mipBlocksX, uint64_t{1}), tileAlignment);
+            uint64_t alignedY = Align(std::max(mipBlocksY, uint64_t{1}), tileAlignment);
+            uint64_t depth = std::max(mipDepth, uint64_t{1});
+            totalBytes += alignedX * alignedY * depth * block.byteSize;
+            if (descriptor->mipLevelCount <= 1) {
+                break;
+            }
+            // Note these always start out as powers of 2 so we don't have to round up each time.
+            mipBlocksX >>= 1;
+            mipBlocksY >>= 1;
+            mipDepth >>= 1;
+        }
+        return totalBytes;
+    };
+
+    uint64_t singleLayerBytes = 0;
+    if (format.HasDepthOrStencil()) {
+        // Depth/stencil formats can expand in the driver: depth-only formats (including
+        // Depth16Unorm) may use 4 bytes/texel, and formats with stencil (including Stencil8
+        // emulated with a packed depth+stencil format) may use up to 8 bytes/texel.
+        TexelBlockInfo block = {.byteSize = format.HasStencil() ? 8u : 4u, .width = 1, .height = 1};
+        singleLayerBytes = planePotBytes(baseSize, block);
+    } else {
+        // Color formats have a single Color aspect; multi-planar formats (e.g. NV12, P010) have
+        // one aspect per plane (Plane0, Plane1, ...). Sum all planes using each plane's
+        // subsampled dimensions and block size because a non-disjoint Vulkan multi-planar image
+        // stores all planes in one combined driver allocation.
+        for (Aspect aspect : IterateEnumMask(format.aspects)) {
+            Extent3D size = GetAspectSize(format, baseSize, aspect);
+            singleLayerBytes += planePotBytes(size, format.GetAspectInfo(aspect).block);
         }
     }
 
+    uint64_t multiplier = arrayLayers * descriptor->sampleCount;
+    DAWN_CHECK(multiplier > 0);
+    if (singleLayerBytes > limit / multiplier) {
+        return DAWN_OUT_OF_MEMORY_ERROR(
+            absl::StrFormat("Texture power-of-two footprint may exceed limit (%u bytes).", limit));
+    }
     return {};
 }
 

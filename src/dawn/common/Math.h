@@ -61,6 +61,13 @@ T Pow2(T exp) {
     return (T{1} << exp);
 }
 
+// Returns ceil(n / m) for unsigned integers without overflowing n + m - 1.
+template <std::unsigned_integral T>
+constexpr T DivCeil(T n, T m) {
+    DAWN_RELEASE_ASSUME(m > 0);
+    return n / m + (n % m != 0);
+}
+
 // Rounds n to the nearest multiple of m
 // e.g. RoundUp(7, 3) rounds 7 to 9 (3*3)
 // while RoundUp(6,3) rounds 6 to 6 (3*2).

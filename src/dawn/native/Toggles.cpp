@@ -1001,19 +1001,20 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
       "Some ImgTec drivers only report 64, which is below the WebGPU requirement. Enabling this "
       "toggle accepts the limit of 64 instead of rejecting the adapter entirely.",
       "https://g-issues.chromium.org/issues/559589664", ToggleStage::Instance}},
-    {Toggle::Limit3DTexturePotFootprintTo4GB,
-     {"limit_3d_texture_pot_footprint_to_4gb",
-      "Synthesize OutOfMemory if a 3D texture's base-level power-of-two footprint is 4 GiB or "
-      "larger, or exceeds 1 MiB with limit_max_texture_bytes_to_1mb enabled. "
-      "Works around a PowerVR driver bug.",
-      "https://crbug.com/497202432", ToggleStage::Device}},
+    {Toggle::LimitTexturePotFootprintTo4GB,
+     {"limit_texture_pot_footprint_to_4gb",
+      "Synthesize OutOfMemory if a texture's power-of-two footprint across mip levels, array "
+      "layers, and samples approaches 4 GiB (exceeds 3.5 GiB, leaving headroom for driver "
+      "compression headers and page alignment), or exceeds 1 MiB with "
+      "limit_max_texture_bytes_to_1mb enabled. Works around a PowerVR driver bug.",
+      "https://crbug.com/587464242", ToggleStage::Device}},
     {Toggle::LimitMaxTextureBytesTo1MB,
      {"limit_max_texture_bytes_to_1mb",
       "For testing, synthesize an OutOfMemory error when a texture's base mip level's largest "
       "plane exceeds 1 MiB, counting all array layers and samples. Depth/stencil is treated "
       "as one allocation using the maximum texel block memory cost from the WebGPU spec. "
       "Also lowers the "
-      "limit_3d_texture_pot_footprint_to_4gb threshold to 1 MiB when that toggle is enabled. "
+      "limit_texture_pot_footprint_to_4gb threshold to 1 MiB when that toggle is enabled. "
       "Does not limit cumulative allocations or imported textures.",
       "https://crbug.com/573237633", ToggleStage::Device}},
     {Toggle::VulkanUseDescriptorUpdateTemplate,

@@ -237,7 +237,7 @@ enum class Toggle {
     PolyfillBoolVecDynamicLoad,
     PolyfillBoolVecDynamicStore,
     VulkanRelaxMaxInterStageShaderVariables,
-    Limit3DTexturePotFootprintTo4GB,
+    LimitTexturePotFootprintTo4GB,
     LimitMaxTextureBytesTo1MB,
     VulkanUseDescriptorUpdateTemplate,
     D3D12DisableRelaxedBufferTextureCopyAlignmentForCompressedFormats,

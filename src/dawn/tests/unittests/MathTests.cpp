@@ -376,6 +376,26 @@ TEST(Math, SRGBToLinear) {
     ASSERT_FLOAT_EQ(SRGBToLinear(0.5f), 0.21404114f);
 }
 
+// Tests for DivCeil
+TEST(Math, DivCeil) {
+    static_assert(DivCeil(0u, 1u) == 0u);
+    static_assert(DivCeil(0u, 5u) == 0u);
+    static_assert(DivCeil(6u, 3u) == 2u);
+    static_assert(DivCeil(7u, 3u) == 3u);
+    static_assert(DivCeil(1u, 1u) == 1u);
+    static_assert(DivCeil(0xFFFFFFFFu, 1u) == 0xFFFFFFFFu);
+    static_assert(DivCeil(0xFFFFFFFFu, 2u) == 0x80000000u);
+    static_assert(DivCeil(0xFFFFFFFFu, 0xFFFFFFFFu) == 1u);
+    static_assert(DivCeil(0xFFFFFFFFFFFFFFFFull, 2ull) == 0x8000000000000000ull);
+    static_assert(DivCeil(0xFFFFFFFFFFFFFFFFull, 0xFFFFFFFFFFFFFFFFull) == 1ull);
+
+    ASSERT_EQ(DivCeil(0u, 3u), 0u);
+    ASSERT_EQ(DivCeil(6u, 3u), 2u);
+    ASSERT_EQ(DivCeil(7u, 3u), 3u);
+    ASSERT_EQ(DivCeil(9u, 5u), 2u);
+    ASSERT_EQ(DivCeil(0xFFFFFFFFFFFFFFFFull, 3ull), 0x5555555555555555ull);
+}
+
 // Tests for RoundUp
 TEST(Math, RoundUp) {
     // Test with n = 0

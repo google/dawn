@@ -1161,9 +1161,10 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         // TODO(https://crbug.com/540087398): Limit this to old drivers once there's a driver fix.
         deviceToggles->Default(Toggle::VulkanDisallowNPOTDepthStencilMipmaps, true);
 
-        // crbug.com/497202432 - Driver bug in when POT-rounded 3D texture footprint is >= 4 GiB.
-        // TODO(https://crbug.com/497202432): Limit this to old drivers once there's a driver fix.
-        deviceToggles->Default(Toggle::Limit3DTexturePotFootprintTo4GB, true);
+        // crbug.com/497202432, crbug.com/587464242 - Driver bug when POT-rounded texture footprint
+        // is >= 4 GiB.
+        // TODO(https://crbug.com/587464242): Limit this to old drivers once there's a driver fix.
+        deviceToggles->Default(Toggle::LimitTexturePotFootprintTo4GB, true);
 
         // crbug.com/589728740 - Driver bug in SplitSampleRateCalc / LivenessDF when splitting
         // multisampled sample-rate fragment shaders.

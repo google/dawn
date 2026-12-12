@@ -131,7 +131,7 @@ float SRGBToLinear(float srgb) {
 uint64_t RoundUp(uint64_t n, uint64_t m) {
     DAWN_RELEASE_ASSUME(m > 0);
     DAWN_RELEASE_ASSUME(m <= std::numeric_limits<uint64_t>::max() - n);
-    return ((n + m - 1) / m) * m;
+    return DivCeil(n, m) * m;
 }
 
 }  // namespace dawn

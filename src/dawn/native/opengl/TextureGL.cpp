@@ -263,7 +263,7 @@ MaybeError FramebufferTextureHelper(const OpenGLFunctions& gl,
 ResultOrError<Ref<Texture>> Texture::Create(Device* device,
                                             const UnpackedPtr<TextureDescriptor>& descriptor) {
     // Report synthetic OOM from CreateTexture even when GL commands are deferred.
-    DAWN_TRY(VerifyBaseLevelFootprint(device, *descriptor));
+    DAWN_TRY(VerifyTextureFootprint(device, *descriptor));
 
     // Wrap the handle in a Texture class early so that it is deleted if initialization fails
     Ref<Texture> texture = AcquireRef(new Texture(device, descriptor, 0, OwnsHandle::Yes));

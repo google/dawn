@@ -81,7 +81,7 @@ bool IsValidSampleCount(uint32_t sampleCount);
 MaybeError ValidateTextureAllocationSizeForTesting(const DeviceBase* device,
                                                    const TextureDescriptor* descriptor);
 
-MaybeError VerifyBaseLevelFootprint(const DeviceBase* device, const TextureDescriptor* descriptor);
+MaybeError VerifyTextureFootprint(const DeviceBase* device, const TextureDescriptor* descriptor);
 
 // Computes a swizzle which, when applied, is equivalent to applying `firstSwizzle`
 // then `secondSwizzle`, like the order of WGSL swizzles (`value.rgba.rgba`).

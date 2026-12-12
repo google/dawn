@@ -1438,7 +1438,7 @@ ResultOrError<Ref<InternalTexture>> InternalTexture::Create(
     Device* device,
     const UnpackedPtr<TextureDescriptor>& descriptor,
     VkImageUsageFlags extraUsages) {
-    DAWN_TRY(VerifyBaseLevelFootprint(device, *descriptor));
+    DAWN_TRY(VerifyTextureFootprint(device, *descriptor));
     Ref<InternalTexture> texture = AcquireRef(new InternalTexture(device, descriptor));
     DAWN_TRY(texture->Initialize(extraUsages));
     return std::move(texture);

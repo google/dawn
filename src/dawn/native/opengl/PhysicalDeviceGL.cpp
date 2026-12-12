@@ -556,8 +556,9 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         Toggle::GLUseArrayLengthFromImmediate,
         mVendorId == gpu_info::kVendorID_ImgTec || mVendorId == gpu_info::kVendorID_Nvidia);
 
-    // (crbug.com/497202432): Driver bug when POT-rounded 3D texture footprint is >= 4 GiB.
-    deviceToggles->Default(Toggle::Limit3DTexturePotFootprintTo4GB,
+    // (crbug.com/497202432, crbug.com/587464242): Driver bug when POT-rounded texture footprint is
+    // >= 4 GiB.
+    deviceToggles->Default(Toggle::LimitTexturePotFootprintTo4GB,
                            mVendorId == gpu_info::kVendorID_ImgTec);
 
     // (crbug.com/569195060): Driver crash evaluating structure constructors containing arrays.
