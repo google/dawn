@@ -1571,7 +1571,7 @@ MaybeError CommandBuffer::RecordComputePass(CommandRecordingContext* recordingCo
         RecordWriteTimestampCmd(recordingContext, device,
                                 computePassCmd->timestampWrites.querySet.Get(),
                                 computePassCmd->timestampWrites.beginningOfPassWriteIndex, false,
-                                VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT);
+                                VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
     }
 
     VkCommandBuffer commands = recordingContext->commandBuffer;
@@ -1756,7 +1756,7 @@ MaybeError CommandBuffer::RecordRenderPass(CommandRecordingContext* recordingCon
         RecordWriteTimestampCmd(recordingContext, device,
                                 renderPassCmd->timestampWrites.querySet.Get(),
                                 renderPassCmd->timestampWrites.beginningOfPassWriteIndex, true,
-                                VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT);
+                                VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT);
     }
 
     DAWN_TRY(RecordBeginRenderPass(recordingContext, device, renderPassCmd));
@@ -2064,7 +2064,7 @@ MaybeError CommandBuffer::RecordRenderPass(CommandRecordingContext* recordingCon
                     RecordWriteTimestampCmd(recordingContext, device,
                                             renderPassCmd->timestampWrites.querySet.Get(),
                                             renderPassCmd->timestampWrites.endOfPassWriteIndex,
-                                            true, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
+                                            true, VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT);
                 }
 
                 UpdateQueryAvailability(renderPassCmd->timestampWrites);
@@ -2165,7 +2165,7 @@ MaybeError CommandBuffer::RecordRenderPass(CommandRecordingContext* recordingCon
                 WriteTimestampCmd* cmd = mCommands.NextCommand<WriteTimestampCmd>();
 
                 RecordWriteTimestampCmd(recordingContext, device, cmd->querySet.Get(),
-                                        cmd->queryIndex, true, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+                                        cmd->queryIndex, true, VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT);
 
                 UpdateQueryAvailability(cmd);
 
