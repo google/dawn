@@ -53,6 +53,19 @@ Target ConvertFromAPI(Arg&& arg) {
     }
 }
 
+template <typename... Args>
+void ReleaseCallbackArgs(const DawnProcTable& procs, AsAPIType<Args>... args) {
+    (
+        []<typename T>(const DawnProcTable& procTable, T arg) {
+            if constexpr (server::WGPUTraits<T>::Release != nullptr) {
+                if (arg) {
+                    (procTable.*server::WGPUTraits<T>::Release)(arg);
+                }
+            }
+        }(procs, args),
+        ...);
+}
+
 template <auto F, typename _ = decltype(F)>
 struct ForwardToServerHelper;
 
@@ -66,15 +79,7 @@ struct ForwardToServerHelper<F, void (server::Server::*)(UserdataT*, Args...)> {
         auto server = data->server.lock();
         if (!server) {
             // If the server is destroyed, release any callback owned results and return.
-            (
-                []<typename T>(const DawnProcTable& procs, T arg) {
-                    if constexpr (server::WGPUTraits<T>::Release != nullptr) {
-                        if (arg) {
-                            (procs.*server::WGPUTraits<T>::Release)(arg);
-                        }
-                    }
-                }(*(data->procs), args),
-                ...);
+            ReleaseCallbackArgs<Args...>(*(data->procs), args...);
             return;
         }
         // Forward the arguments and the typed userdata to the Server:: member function.
@@ -82,6 +87,24 @@ struct ForwardToServerHelper<F, void (server::Server::*)(UserdataT*, Args...)> {
             auto serverGuard = server.get()->GetGuard();
             (server.get()->*F)(data.get(), ConvertFromAPI<Args>(args)...);
         }
+        server.get()->Flush();
+    }
+};
+
+template <auto F, typename UserdataT, typename... Args>
+struct ForwardToServerHelper<F, void (server::Server::*)(Mutex::AutoLock, UserdataT*, Args...)> {
+    using Userdata = UserdataT;
+
+    static void Callback(AsAPIType<Args>... args, void* userdata, void*) {
+        std::unique_ptr<Userdata> data(static_cast<Userdata*>(userdata));
+        auto server = data->server.lock();
+        if (!server) {
+            ReleaseCallbackArgs<Args...>(*(data->procs), args...);
+            return;
+        }
+        // Pass the server object-store lock into the handler so it can release ServerBase::mMutex
+        // before acquiring mSerializer's mutex and calling SerializeCommand.
+        (server.get()->*F)(server.get()->GetGuard(), data.get(), ConvertFromAPI<Args>(args)...);
         server.get()->Flush();
     }
 };
@@ -268,11 +291,13 @@ class Server : public ServerBase {
     //   |GetGuard|, and should almost always be followed by a call to |Flush|. Note that
     //   pretty much all of these functions are called as a part of
     //   ForwardToServerHelper::Callback unless specified otherwise in the comments.
-    void OnDeviceLost(DeviceLostUserdata* userdata,
+    void OnDeviceLost(Mutex::AutoLock serverGuard,
+                      DeviceLostUserdata* userdata,
                       WGPUDevice const* device,
                       wgpu::DeviceLostReason reason,
                       StringView message);
-    void OnDevicePopErrorScope(ErrorScopeUserdata* userdata,
+    void OnDevicePopErrorScope(Mutex::AutoLock serverGuard,
+                               ErrorScopeUserdata* userdata,
                                wgpu::PopErrorScopeStatus status,
                                wgpu::ErrorType type,
                                StringView message);
@@ -282,11 +307,13 @@ class Server : public ServerBase {
     void OnQueueWorkDone(QueueWorkDoneUserdata* userdata,
                          wgpu::QueueWorkDoneStatus status,
                          StringView message);
-    void OnCreateComputePipelineAsyncCallback(CreatePipelineAsyncUserData* userdata,
+    void OnCreateComputePipelineAsyncCallback(Mutex::AutoLock serverGuard,
+                                              CreatePipelineAsyncUserData* userdata,
                                               wgpu::CreatePipelineAsyncStatus status,
                                               WGPUComputePipeline pipeline,
                                               StringView message);
-    void OnCreateRenderPipelineAsyncCallback(CreatePipelineAsyncUserData* userdata,
+    void OnCreateRenderPipelineAsyncCallback(Mutex::AutoLock serverGuard,
+                                             CreatePipelineAsyncUserData* userdata,
                                              wgpu::CreatePipelineAsyncStatus status,
                                              WGPURenderPipeline pipeline,
                                              StringView message);

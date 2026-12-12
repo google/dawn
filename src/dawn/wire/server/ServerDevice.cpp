@@ -44,10 +44,13 @@ void Server::OnUncapturedError(ObjectHandle device, wgpu::ErrorType type, String
     Flush();
 }
 
-void Server::OnDeviceLost(DeviceLostUserdata* userdata,
+void Server::OnDeviceLost(Mutex::AutoLock serverGuard,
+                          DeviceLostUserdata* userdata,
                           WGPUDevice const* device,
                           wgpu::DeviceLostReason reason,
                           StringView message) {
+    serverGuard = {};
+
     ReturnDeviceLostCallbackCmd cmd;
     cmd.instanceId = userdata->instanceId;
     cmd.future = userdata->future;
@@ -80,10 +83,13 @@ WireResult Server::DoDevicePopErrorScope(Known<WGPUDevice> device,
     return WireResult::Success;
 }
 
-void Server::OnDevicePopErrorScope(ErrorScopeUserdata* userdata,
+void Server::OnDevicePopErrorScope(Mutex::AutoLock serverGuard,
+                                   ErrorScopeUserdata* userdata,
                                    wgpu::PopErrorScopeStatus status,
                                    wgpu::ErrorType type,
                                    StringView message) {
+    serverGuard = {};
+
     ReturnDevicePopErrorScopeCallbackCmd cmd;
     cmd.instanceId = userdata->instanceId;
     cmd.future = userdata->future;
@@ -114,7 +120,8 @@ WireResult Server::DoDeviceCreateComputePipelineAsync(Known<WGPUDevice> device,
     return WireResult::Success;
 }
 
-void Server::OnCreateComputePipelineAsyncCallback(CreatePipelineAsyncUserData* data,
+void Server::OnCreateComputePipelineAsyncCallback(Mutex::AutoLock serverGuard,
+                                                  CreatePipelineAsyncUserData* data,
                                                   wgpu::CreatePipelineAsyncStatus status,
                                                   WGPUComputePipeline pipeline,
                                                   StringView message) {
@@ -129,6 +136,7 @@ void Server::OnCreateComputePipelineAsyncCallback(CreatePipelineAsyncUserData* d
         cmd.status = wgpu::CreatePipelineAsyncStatus::CallbackCancelled;
         cmd.message = "Destroyed before request was fulfilled.";
     }
+    serverGuard = {};
     SerializeCommand(std::move(cmd));
 }
 
@@ -152,7 +160,8 @@ WireResult Server::DoDeviceCreateRenderPipelineAsync(Known<WGPUDevice> device,
     return WireResult::Success;
 }
 
-void Server::OnCreateRenderPipelineAsyncCallback(CreatePipelineAsyncUserData* data,
+void Server::OnCreateRenderPipelineAsyncCallback(Mutex::AutoLock serverGuard,
+                                                 CreatePipelineAsyncUserData* data,
                                                  wgpu::CreatePipelineAsyncStatus status,
                                                  WGPURenderPipeline pipeline,
                                                  StringView message) {
@@ -167,6 +176,7 @@ void Server::OnCreateRenderPipelineAsyncCallback(CreatePipelineAsyncUserData* da
         cmd.status = wgpu::CreatePipelineAsyncStatus::CallbackCancelled;
         cmd.message = "Destroyed before request was fulfilled.";
     }
+    serverGuard = {};
     SerializeCommand(std::move(cmd));
 }
 
