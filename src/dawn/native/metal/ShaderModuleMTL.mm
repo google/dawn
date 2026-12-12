@@ -29,6 +29,10 @@
 
 #include <tint/tint.h>
 
+#include <condition_variable>
+#include <memory>
+#include <mutex>
+#include <optional>
 #include <sstream>
 
 #include "dawn/platform/DawnPlatform.h"
@@ -471,6 +475,187 @@ ResultOrUnknownError<CacheResult<MslCompilation>> TranslateToMSL(
     return mslCompilation;
 }
 
+struct PreparedMslStage {
+    CacheResult<MslCompilation> mslCompilation;
+    Device::MtlLibraryCacheKey cacheKey;
+    NSRef<MTLCompileOptions> compileOptions;
+    NSPRef<id<MTLLibrary>> library;
+    std::string entryPointName;
+    bool fromCache = false;
+};
+
+struct AsyncLibraryCompileState {
+    std::mutex mutex;
+    std::condition_variable cv;
+    bool done = false;
+    NSPRef<id<MTLLibrary>> library;
+    bool hasError = false;
+    NSInteger errorCode = 0;
+    std::string errorDescription;
+};
+
+NSRef<MTLCompileOptions> BuildMtlCompileOptions(DeviceBase* device,
+                                                bool hasInvariantAttribute,
+                                                bool strictMath,
+                                                Device::MtlLibraryCacheKey* outKey) {
+    NSRef<MTLCompileOptions> compileOptions = AcquireNSRef([[MTLCompileOptions alloc] init]);
+    bool preserveInvariance = false;
+    if (hasInvariantAttribute) {
+        (*compileOptions).preserveInvariance = true;
+        preserveInvariance = true;
+    }
+
+    bool enableLogging = false;
+    // TODO(433534277): Warn if the pipeline uses print but it is not available or enabled.
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 150000
+    if (device->IsToggleEnabled(Toggle::EnableShaderPrint)) {
+        if (@available(macOS 15.0, iOS 18.0, *)) {
+            (*compileOptions).enableLogging = true;
+            (*compileOptions).languageVersion = MTLLanguageVersion3_2;
+            enableLogging = true;
+        }
+    }
+#endif
+
+    bool fastMathEnabled = true;
+    // If possible we will use relaxed math as a pragma in the source rather than this fast math
+    // global compiler option. See crbug.com/425650181
+    if (@available(macOS 15.0, iOS 18.0, *)) {
+        // This empty block is intentional due to the mechanism to support @available.
+        // (the @available must be in a plain 'if' statement)
+        // Without this empty block one would get '-Wunsupported-availability-guard'
+    } else {
+// Silence the warning that fastMathEnabled is deprecated since we cannot remove it until the
+// minimum support macOS version is macOS 15.0.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+        fastMathEnabled = !strictMath;
+        (*compileOptions).fastMathEnabled = fastMathEnabled;
+#pragma clang diagnostic pop
+    }
+
+    outKey->languageVersion = static_cast<uint64_t>((*compileOptions).languageVersion);
+    outKey->preserveInvariance = preserveInvariance;
+    outKey->enableLogging = enableLogging;
+    outKey->fastMathEnabled = fastMathEnabled;
+    outKey->strictMath = strictMath;
+    return compileOptions;
+}
+
+MaybeUnknownError PrepareMslStage(ShaderModule* module,
+                                  SingleShaderStage stage,
+                                  const ProgrammableStage& programmableStage,
+                                  const PipelineLayout* layout,
+                                  const ImmediateMask& pipelineImmediateMask,
+                                  uint32_t sampleMask,
+                                  const RenderPipeline* renderPipeline,
+                                  PreparedMslStage* out) {
+    if (stage == SingleShaderStage::Vertex) {
+        DAWN_ASSERT(renderPipeline != nullptr);
+    }
+
+    out->entryPointName = programmableStage.entryPoint;
+    const bool strictMath = module->GetStrictMath().value_or(false);
+
+    DAWN_TRY_ASSIGN(
+        out->mslCompilation,
+        TranslateToMSL(module->GetDevice(), programmableStage, stage, layout, sampleMask,
+                       renderPipeline, strictMath, pipelineImmediateMask));
+
+    Device* device = ToBackend(module->GetDevice());
+    out->cacheKey.mslSource = out->mslCompilation->msl;
+    out->cacheKey.isolationKey = std::string(device->GetIsolatedEntryPointName());
+    out->compileOptions = BuildMtlCompileOptions(
+        device, out->mslCompilation->hasInvariantAttribute, strictMath, &out->cacheKey);
+
+    out->library = device->LookupMtlLibrary(out->cacheKey);
+    if (out->library != nullptr) {
+        out->fromCache = true;
+        device->RecordMtlLibraryCacheHitForTesting();
+    } else {
+        device->RecordMtlLibraryCacheMissForTesting();
+    }
+    return {};
+}
+
+MaybeUnknownError FinalizeMslFunction(ShaderModule* module,
+                                      PreparedMslStage* prepared,
+                                      ShaderModule::MetalFunctionData* out) {
+    DAWN_ASSERT(prepared->library != nil);
+
+    out->workgroupAllocations = std::move(prepared->mslCompilation->workgroupAllocations);
+    out->localWorkgroupSize =
+        MTLSizeMake(prepared->mslCompilation->localWorkgroupSize.width,
+                    prepared->mslCompilation->localWorkgroupSize.height,
+                    prepared->mslCompilation->localWorkgroupSize.depthOrArrayLayers);
+
+    NSRef<NSString> name = AcquireNSRef([[NSString alloc]
+        initWithUTF8String:prepared->mslCompilation->remappedEntryPointName.c_str()]);
+
+    {
+        TRACE_EVENT(DAWN_TRACE_CATEGORY(), "MTLLibrary::newFunctionWithName");
+        out->function = AcquireNSPRef([*prepared->library newFunctionWithName:name.Get()]);
+        // TODO(372181030): Remove this unnecessary check when we understand why the MTLFunction
+        // might be nil here.
+        if (out->function == nil) {
+            std::string availableFunctions;
+            for (NSString* fn : [*prepared->library functionNames]) {
+                availableFunctions += "\n - \"";
+                availableFunctions += [fn UTF8String];
+            }
+            return DAWN_PIPELINE_UNCATEGORIZED_ERROR(
+                "ShaderModuleMTL: failed to get the MTLFunction \'%s\' from produced MSL "
+                "shader below:\n\n%s\n\nAvailable functions are:%s",
+                prepared->mslCompilation->remappedEntryPointName, prepared->mslCompilation->msl,
+                availableFunctions);
+        }
+    }
+
+    std::ostringstream labelStream;
+    labelStream << module->GetLabel() << "::" << prepared->entryPointName;
+    SetDebugName(module->GetDevice(), out->function.Get(), "Dawn_ShaderModule", labelStream.str());
+    module->GetDevice()->GetBlobCache()->EnsureStored(prepared->mslCompilation);
+
+    // For emitting MSL in error message if render pipeline creation fails.
+    out->msl = std::move(prepared->mslCompilation->msl);
+
+    return {};
+}
+
+MaybeUnknownError CompileMtlLibrarySync(Device* device, PreparedMslStage* prepared) {
+    if (prepared->library != nullptr) {
+        return {};
+    }
+
+    @autoreleasepool {
+        NSRef<NSString> mslSource = AcquireNSRef(
+            [[NSString alloc] initWithUTF8String:prepared->mslCompilation->msl.c_str()]);
+        auto mtlDevice = device->GetMTLDevice();
+        NSError* error = nullptr;
+
+        platform::metrics::DawnHistogramTimer timer(device->GetPlatform());
+        {
+            TRACE_EVENT(DAWN_TRACE_CATEGORY(), "MTLDevice::newLibraryWithSource");
+            prepared->library =
+                AcquireNSPRef([mtlDevice newLibraryWithSource:mslSource.Get()
+                                                      options:prepared->compileOptions.Get()
+                                                        error:&error]);
+        }
+
+        if (error != nullptr) {
+            DAWN_PIPELINE_UNCATEGORIZED_IF(
+                error.code != MTLLibraryErrorCompileWarning,
+                "ShaderModuleMTL: Unable to create library object: %s from "
+                "produced MSL shader below:\n\n%s",
+                [error.localizedDescription UTF8String], prepared->mslCompilation->msl);
+        }
+        DAWN_ASSERT(prepared->library != nil);
+        timer.RecordMicroseconds("Metal.newLibraryWithSource.CacheMiss");
+        device->StoreMtlLibrary(std::move(prepared->cacheKey), prepared->library);
+    }
+    return {};
+}
+
 }  // namespace
 
 MaybeUnknownError ShaderModule::CreateFunction(SingleShaderStage stage,
@@ -486,108 +671,103 @@ MaybeUnknownError ShaderModule::CreateFunction(SingleShaderStage stage,
     DAWN_ASSERT(!IsError());
     DAWN_ASSERT(out);
 
-    const char* entryPointName = programmableStage.entryPoint.c_str();
+    PreparedMslStage prepared;
+    DAWN_TRY(PrepareMslStage(this, stage, programmableStage, layout, pipelineImmediateMask,
+                             sampleMask, renderPipeline, &prepared));
+    DAWN_TRY(CompileMtlLibrarySync(ToBackend(GetDevice()), &prepared));
+    return FinalizeMslFunction(this, &prepared, out);
+}
 
-    // Vertex stages must specify a renderPipeline
-    if (stage == SingleShaderStage::Vertex) {
-        DAWN_ASSERT(renderPipeline != nullptr);
-    }
+// static
+MaybeUnknownError ShaderModule::CreateRenderFunctions(const ProgrammableStage& vertexStage,
+                                                      const ProgrammableStage& fragmentStage,
+                                                      const PipelineLayout* layout,
+                                                      const ImmediateMask& pipelineImmediateMask,
+                                                      uint32_t sampleMask,
+                                                      const RenderPipeline* renderPipeline,
+                                                      MetalFunctionData* outVertex,
+                                                      MetalFunctionData* outFragment) {
+    ShaderModule* vertexModule = ToBackend(vertexStage.module.Get());
+    ShaderModule* fragmentModule = ToBackend(fragmentStage.module.Get());
+    DAWN_ASSERT(!vertexModule->IsError());
+    DAWN_ASSERT(!fragmentModule->IsError());
+    Device* device = ToBackend(vertexModule->GetDevice());
 
-    CacheResult<MslCompilation> mslCompilation;
-    DAWN_TRY_ASSIGN(
-        mslCompilation,
-        TranslateToMSL(GetDevice(), programmableStage, stage, layout, sampleMask, renderPipeline,
-                       GetStrictMath().value_or(false), pipelineImmediateMask));
+    PreparedMslStage preparedVertex;
+    DAWN_TRY_CONTEXT(PrepareMslStage(vertexModule, SingleShaderStage::Vertex, vertexStage, layout,
+                                     pipelineImmediateMask, 0xFFFFFFFF, renderPipeline,
+                                     &preparedVertex),
+                     " getting vertex MTLFunction for %s", renderPipeline);
 
-    out->workgroupAllocations = std::move(mslCompilation->workgroupAllocations);
-    out->localWorkgroupSize = MTLSizeMake(mslCompilation->localWorkgroupSize.width,
-                                          mslCompilation->localWorkgroupSize.height,
-                                          mslCompilation->localWorkgroupSize.depthOrArrayLayers);
-
-    NSRef<NSString> mslSource =
-        AcquireNSRef([[NSString alloc] initWithUTF8String:mslCompilation->msl.c_str()]);
-
-    NSRef<MTLCompileOptions> compileOptions = AcquireNSRef([[MTLCompileOptions alloc] init]);
-    if (mslCompilation->hasInvariantAttribute) {
-        (*compileOptions).preserveInvariance = true;
-    }
-
-    // TODO(433534277): Warn if the pipeline uses print but it is not available or enabled.
-#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 150000
-    if (GetDevice()->IsToggleEnabled(Toggle::EnableShaderPrint)) {
-        if (@available(macOS 15.0, iOS 18.0, *)) {
-            (*compileOptions).enableLogging = true;
-            (*compileOptions).languageVersion = MTLLanguageVersion3_2;
+    std::shared_ptr<AsyncLibraryCompileState> vertexState;
+    std::optional<platform::metrics::DawnHistogramTimer> vertexTimer;
+    if (preparedVertex.library == nullptr) {
+        vertexState = std::make_shared<AsyncLibraryCompileState>();
+        vertexTimer.emplace(device->GetPlatform());
+        @autoreleasepool {
+            NSRef<NSString> vertexMsl = AcquireNSRef(
+                [[NSString alloc] initWithUTF8String:preparedVertex.mslCompilation->msl.c_str()]);
+            [device->GetMTLDevice()
+                newLibraryWithSource:vertexMsl.Get()
+                             options:preparedVertex.compileOptions.Get()
+                   completionHandler:^(id<MTLLibrary> lib, NSError* error) {
+                       std::lock_guard<std::mutex> lock(vertexState->mutex);
+                       if (error != nullptr && error.code != MTLLibraryErrorCompileWarning) {
+                           vertexState->hasError = true;
+                           vertexState->errorCode = error.code;
+                           vertexState->errorDescription =
+                               error.localizedDescription
+                                   ? std::string([error.localizedDescription UTF8String])
+                                   : std::string("unknown Metal error");
+                       } else {
+                           vertexState->library = lib;
+                       }
+                       vertexState->done = true;
+                       vertexState->cv.notify_one();
+                   }];
         }
     }
-#endif
 
-    // If possible we will use relaxed math as a pragma in the source rather than this fast math
-    // global compiler option. See crbug.com/425650181
-    if (@available(macOS 15.0, iOS 18.0, *)) {
-        // This empty bock is intentional due to the mechanism to support @available.
-        // (the @available must be in a plain 'if' statement)
-        // Without this empty block one would get '-Wunsupported-availability-guard'
-    } else {
-// Silence the warning that fastMathEnabled is deprecated since we cannot remove it until the
-// minimum support macOS version is macOS 15.0.
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-        (*compileOptions).fastMathEnabled = !GetStrictMath().value_or(false);
-#pragma clang diagnostic pop
+    PreparedMslStage preparedFragment;
+    MaybeUnknownError fragmentResult =
+        PrepareMslStage(fragmentModule, SingleShaderStage::Fragment, fragmentStage, layout,
+                        pipelineImmediateMask, sampleMask, renderPipeline, &preparedFragment);
+    if (fragmentResult.IsSuccess()) {
+        fragmentResult = CompileMtlLibrarySync(device, &preparedFragment);
     }
 
-    auto mtlDevice = ToBackend(GetDevice())->GetMTLDevice();
-    NSError* error = nullptr;
-
-    NSPRef<id<MTLLibrary>> library;
-    platform::metrics::DawnHistogramTimer timer(GetDevice()->GetPlatform());
-    {
-        TRACE_EVENT(DAWN_TRACE_CATEGORY(), "MTLDevice::newLibraryWithSource");
-        library = AcquireNSPRef([mtlDevice newLibraryWithSource:mslSource.Get()
-                                                        options:compileOptions.Get()
-                                                          error:&error]);
-    }
-
-    if (error != nullptr) {
-        DAWN_PIPELINE_UNCATEGORIZED_IF(error.code != MTLLibraryErrorCompileWarning,
-                                       "ShaderModuleMTL: Unable to create library object: %s from "
-                                       "produced MSL shader below:\n\n%s",
-                                       [error.localizedDescription UTF8String],
-                                       mslCompilation->msl);
-    }
-    DAWN_ASSERT(library != nil);
-    timer.RecordMicroseconds("Metal.newLibraryWithSource.CacheMiss");
-
-    NSRef<NSString> name = AcquireNSRef(
-        [[NSString alloc] initWithUTF8String:mslCompilation->remappedEntryPointName.c_str()]);
-
-    {
-        TRACE_EVENT(DAWN_TRACE_CATEGORY(), "MTLLibrary::newFunctionWithName");
-        out->function = AcquireNSPRef([*library newFunctionWithName:name.Get()]);
-        // TODO(372181030): Remove this unnecessary check when we understand why the MTLFunction
-        // might be nil here.
-        if (out->function == nil) {
-            std::string availableFunctions;
-            for (NSString* fn : [*library functionNames]) {
-                availableFunctions += "\n - \"";
-                availableFunctions += [fn UTF8String];
-            }
+    // Always join the in-flight vertex newLibraryWithSource completion handler before returning,
+    // even if fragment compilation failed.
+    if (vertexState != nullptr) {
+        std::unique_lock<std::mutex> lock(vertexState->mutex);
+        vertexState->cv.wait(lock, [&] { return vertexState->done; });
+        if (fragmentResult.IsError()) {
+            DAWN_TRY_CONTEXT(std::move(fragmentResult), " getting fragment MTLFunction for %s",
+                             renderPipeline);
+        }
+        if (vertexState->hasError) {
             return DAWN_PIPELINE_UNCATEGORIZED_ERROR(
-                "ShaderModuleMTL: failed to get the MTLFunction \'%s\' from produced MSL "
-                "shader below:\n\n%s\n\nAvailable functions are:%s",
-                mslCompilation->remappedEntryPointName, mslCompilation->msl, availableFunctions);
+                "ShaderModuleMTL: Unable to create library object: %s from "
+                "produced MSL shader below:\n\n%s",
+                vertexState->errorDescription, preparedVertex.mslCompilation->msl);
         }
+        DAWN_PIPELINE_UNCATEGORIZED_IF(
+            vertexState->library == nil,
+            "ShaderModuleMTL: Unable to create vertex library object from "
+            "produced MSL shader below:\n\n%s",
+            preparedVertex.mslCompilation->msl);
+        vertexTimer->RecordMicroseconds("Metal.newLibraryWithSource.CacheMiss");
+        preparedVertex.library = std::move(vertexState->library);
+        device->StoreMtlLibrary(std::move(preparedVertex.cacheKey), preparedVertex.library);
+    } else {
+        DAWN_TRY_CONTEXT(std::move(fragmentResult), " getting fragment MTLFunction for %s",
+                         renderPipeline);
     }
 
-    std::ostringstream labelStream;
-    labelStream << GetLabel() << "::" << entryPointName;
-    SetDebugName(GetDevice(), out->function.Get(), "Dawn_ShaderModule", labelStream.str());
-    GetDevice()->GetBlobCache()->EnsureStored(mslCompilation);
-
-    // For emitting MSL in error message if render pipeline creation fails.
-    out->msl = std::move(mslCompilation->msl);
-
+    DAWN_TRY_CONTEXT(FinalizeMslFunction(vertexModule, &preparedVertex, outVertex),
+                     " getting vertex MTLFunction for %s", renderPipeline);
+    DAWN_TRY_CONTEXT(FinalizeMslFunction(fragmentModule, &preparedFragment, outFragment),
+                     " getting fragment MTLFunction for %s", renderPipeline);
     return {};
 }
 }  // namespace dawn::native::metal

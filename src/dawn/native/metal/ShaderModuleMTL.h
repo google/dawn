@@ -70,6 +70,15 @@ class ShaderModule final : public ShaderModuleBase {
                                      uint32_t sampleMask = 0xFFFFFFFF,
                                      const RenderPipeline* renderPipeline = nullptr);
 
+    static MaybeUnknownError CreateRenderFunctions(const ProgrammableStage& vertexStage,
+                                                   const ProgrammableStage& fragmentStage,
+                                                   const PipelineLayout* layout,
+                                                   const ImmediateMask& pipelineImmediateMask,
+                                                   uint32_t sampleMask,
+                                                   const RenderPipeline* renderPipeline,
+                                                   MetalFunctionData* outVertex,
+                                                   MetalFunctionData* outFragment);
+
   private:
     ShaderModule(Device* device,
                  const UnpackedPtr<ShaderModuleDescriptor>& descriptor,
