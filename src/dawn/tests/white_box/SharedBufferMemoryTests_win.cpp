@@ -825,6 +825,27 @@ TEST_P(SharedBufferMemoryD3D12HostPointerTests, DisposeCallbackIsCalled) {
     WaitForAllOperations();
 }
 
+// Ensure that importing host memory without a disposal callback does not crash on teardown.
+TEST_P(SharedBufferMemoryD3D12HostPointerTests, NullDisposeCallback) {
+    constexpr uint64_t kSize = kD3D12SharedBufferMemoryHostPointerAlignment;
+    void* ptr =
+        VirtualAlloc(nullptr, static_cast<size_t>(kSize), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    ASSERT_NE(ptr, nullptr);
+
+    {
+        wgpu::SharedBufferMemoryHostPointerDescriptor hostPointerDesc;
+        hostPointerDesc.pointer = ptr;
+        hostPointerDesc.size = kSize;
+        wgpu::SharedBufferMemoryDescriptor desc;
+        desc.nextInChain = &hostPointerDesc;
+        wgpu::SharedBufferMemory memory = device.ImportSharedBufferMemory(&desc);
+        ASSERT_TRUE(memory.Get());
+    }
+
+    WaitForAllOperations();
+    EXPECT_TRUE(VirtualFree(ptr, 0, MEM_RELEASE));
+}
+
 // Ensure that a MapWrite buffer created from a host pointer is mapped directly to the host memory,
 // including after it has been unmapped, and that the data written through the mapped range is
 // visible to both the host pointer and the GPU.

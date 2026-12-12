@@ -68,8 +68,10 @@ SharedHostMemory::~SharedHostMemory() {
         void FinishImpl() override {
             resource = nullptr;
             heap = nullptr;
-            mCallback(WGPUCallbackStatus_Success, mUserdata1.ExtractAsDangling(),
-                      mUserdata2.ExtractAsDangling());
+            if (mCallback) {
+                mCallback(WGPUCallbackStatus_Success, mUserdata1.ExtractAsDangling(),
+                          mUserdata2.ExtractAsDangling());
+            }
         }
 
         void HandleDeviceLossImpl() override { FinishImpl(); }

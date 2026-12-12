@@ -106,10 +106,11 @@ access to the memory at a time.
 Enabled by `wgpu::FeatureName::SharedBufferMemoryHostPointer`. Imports a caller-allocated CPU
 memory region specified by `pointer` and `size`.
 
-The caller must keep the host memory valid until `disposeCallbackInfo.callback` is invoked. The
-dispose callback is called once: with an error status if import fails, or with
-`wgpu::CallbackStatus::Success` after the `SharedBufferMemory` and all `wgpu::Buffer`s created
-from it have been destroyed and any GPU work referencing them has completed.
+The caller must keep the host memory valid until Dawn is finished using it. If
+`disposeCallbackInfo.callback` is provided, it is called once: with an error status if import
+fails, or with `wgpu::CallbackStatus::Success` after the `SharedBufferMemory` and all
+`wgpu::Buffer`s created from it have been destroyed and any GPU work referencing them has
+completed.
 
 # Synchronization
 
