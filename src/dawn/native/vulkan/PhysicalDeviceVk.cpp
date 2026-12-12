@@ -1151,6 +1151,12 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         // TODO(https://crbug.com/595758504): Gate this on driver version once a fixed driver is
         // available.
         deviceToggles->Default(Toggle::GuardControlFlowConditions, true);
+
+        // crbug.com/594317281: Work around a shader compiler crash on fragment shaders with
+        // subgroup operations.
+        // TODO(https://crbug.com/595767518): Gate this on driver version once a fixed driver is
+        // available.
+        deviceToggles->Default(Toggle::VulkanGuardSubgroupFragmentShaders, true);
     }
 
     if (MayBeImaginationProprietary()) {

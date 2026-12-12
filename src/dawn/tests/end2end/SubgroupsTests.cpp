@@ -443,6 +443,65 @@ TEST_P(SubgroupsShaderTestsFragment, ReadSubgroupSize) {
     FragmentSubgroupSizeTest();
 }
 
+// Regression test for crbug.com/594317281: fragment shaders that use subgroup operations without
+// reading any per-fragment inputs.
+TEST_P(SubgroupsShaderTestsFragment, FragmentSubgroupWithoutPerFragmentInputs) {
+    // TODO(crbug.com/523272957): Produces incorrect result on Pixel 10.
+    DAWN_SUPPRESS_TEST_IF(IsAndroid() && IsImgTec() && IsVulkan());
+
+    DAWN_TEST_UNSUPPORTED_IF(!IsSubgroupsEnabledInWGSL());
+
+    wgpu::ShaderModule vsModule = utils::CreateShaderModule(device, R"(
+        @vertex fn main(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4f {
+            var pos = array(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
+            return vec4f(pos[vi], 0.5, 1.0);
+        })");
+
+    // Test a shader that writes a color.
+    {
+        wgpu::ShaderModule fsModule = utils::CreateShaderModule(device, R"(
+            enable subgroups;
+            diagnostic(off, subgroup_uniformity);
+            @fragment fn main() -> @location(0) vec4f {
+                return select(vec4f(1.0, 0.0, 0.0, 1.0), vec4f(0.0, 1.0, 0.0, 1.0),
+                              subgroupAny(subgroupElect()));
+            })");
+
+        utils::BasicRenderPass renderPass = utils::CreateBasicRenderPass(device, 16, 16);
+        utils::ComboRenderPipelineDescriptor desc;
+        desc.vertex.module = vsModule;
+        desc.cFragment.module = fsModule;
+        desc.cTargets[0].format = renderPass.colorFormat;
+        wgpu::RenderPipeline pipeline = device.CreateRenderPipeline(&desc);
+
+        wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+        wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&renderPass.renderPassInfo);
+        pass.SetPipeline(pipeline);
+        pass.Draw(3);
+        pass.End();
+        wgpu::CommandBuffer commands = encoder.Finish();
+        queue.Submit(1, &commands);
+
+        EXPECT_PIXEL_RGBA8_EQ(utils::RGBA8::kGreen, renderPass.color, 0, 0);
+        EXPECT_PIXEL_RGBA8_EQ(utils::RGBA8::kGreen, renderPass.color, 15, 15);
+    }
+
+    // Test a shader with no inputs or outputs at all.
+    {
+        utils::ComboRenderPipelineDescriptor desc;
+        desc.vertex.module = vsModule;
+        desc.cFragment.module = utils::CreateShaderModule(device, R"(
+            enable subgroups;
+            diagnostic(off, subgroup_uniformity);
+            @fragment fn main() {
+                if (subgroupElect()) {} else {}
+            })");
+        desc.cFragment.targetCount = 0;
+        desc.EnableDepthStencil(wgpu::TextureFormat::Depth24Plus);
+        EXPECT_NE(device.CreateRenderPipeline(&desc).Get(), nullptr);
+    }
+}
+
 // DawnTestBase::CreateDeviceImpl always enables allow_unsafe_apis toggle.
 DAWN_INSTANTIATE_TEST(SubgroupsShaderTestsFragment,
                       D3D12Backend(),

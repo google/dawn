@@ -1144,6 +1144,12 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
       "false unless backend validation or begin-capture-on-startup is enabled in which case it "
       "defaults to true.",
       "https://crbug.com/591193238", ToggleStage::Device}},
+    {Toggle::VulkanGuardSubgroupFragmentShaders,
+     {"vulkan_guard_subgroup_fragment_shaders",
+      "Wrap fragment shaders that use subgroup operations in an always-true branch on the "
+      "fragment position to work around a shader compiler crash in Qualcomm's proprietary Adreno "
+      "Vulkan driver.",
+      "https://crbug.com/594317281", ToggleStage::Device}},
 
     // Comment to separate the }} so it is clearer what to copy-paste to add a toggle.
 }};

@@ -263,6 +263,7 @@ enum class Toggle {
     VulkanPolyfillBoolVecConstruct,
     SplitEntryBlockForLargeArrays,
     UseUserDefinedDebugMarkersInBackend,
+    VulkanGuardSubgroupFragmentShaders,
 
     EnumCount,
     InvalidEnum = EnumCount,

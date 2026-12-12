@@ -295,17 +295,19 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
     }
     TINT_CHECK_RESULT(raise::RemoveUnreachableInLoopContinuing(module));
     TINT_CHECK_RESULT(raise::ShaderIO(
-        module, raise::ShaderIOConfig{
-                    .immediate_data_layout = immediate_data_layout,
-                    .colour_index_to_binding_point = options.colour_index_to_binding_point,
-                    .emit_vertex_point_size = options.emit_vertex_point_size,
-                    .polyfill_f16_io = !options.extensions.use_storage_input_output_16,
-                    .polyfill_pixel_center = options.polyfill_pixel_center,
-                    .multisampled_framebuffer_fetch = options.multisampled_framebuffer_fetch,
-                    .scalarize_clip_distances = options.workarounds.scalarize_clip_distances,
-                    .guard_sample_rate_fragment_shaders =
-                        options.workarounds.guard_sample_rate_fragment_shaders,
-                }));
+        module,
+        raise::ShaderIOConfig{
+            .immediate_data_layout = immediate_data_layout,
+            .colour_index_to_binding_point = options.colour_index_to_binding_point,
+            .emit_vertex_point_size = options.emit_vertex_point_size,
+            .polyfill_f16_io = !options.extensions.use_storage_input_output_16,
+            .polyfill_pixel_center = options.polyfill_pixel_center,
+            .multisampled_framebuffer_fetch = options.multisampled_framebuffer_fetch,
+            .scalarize_clip_distances = options.workarounds.scalarize_clip_distances,
+            .guard_sample_rate_fragment_shaders =
+                options.workarounds.guard_sample_rate_fragment_shaders,
+            .guard_subgroup_fragment_shaders = options.workarounds.guard_subgroup_fragment_shaders,
+        }));
 
     // Must come before DecomposeAccess, as it reads immediate data.
     if (options.workarounds.split_entry_block_for_large_arrays) {

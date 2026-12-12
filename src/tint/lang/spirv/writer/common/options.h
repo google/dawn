@@ -154,6 +154,11 @@ struct Options {
         /// branch. Works around a sample-rate splitting bug in Imagination/PowerVR drivers.
         bool guard_sample_rate_fragment_shaders = false;
 
+        /// Set to `true` to wrap fragment shader entry points in a position branch when the shader
+        /// uses subgroup operations. Works around a shader compiler crash in Qualcomm's
+        /// proprietary Adreno driver.
+        bool guard_subgroup_fragment_shaders = false;
+
         /// Set to `true` to build nested structs and arrays in a local variable one member at a
         /// time instead of emitting `OpCompositeConstruct`.
         /// Works around a shader compiler bug in Qualcomm's proprietary Adreno driver.
@@ -208,6 +213,7 @@ struct Options {
                      polyfill_bool_vec_dynamic_store,
                      scalarize_clip_distances,
                      guard_sample_rate_fragment_shaders,
+                     guard_subgroup_fragment_shaders,
                      polyfill_nested_aggregate_construct,
                      polyfill_pow,
                      fork_explicit_layout_matrix_structs,

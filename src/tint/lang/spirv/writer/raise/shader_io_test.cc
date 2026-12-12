@@ -2363,5 +2363,162 @@ $B1: {  # root
     EXPECT_EQ(expect, str());
 }
 
+TEST_F(SpirvWriter_ShaderIOTest, GuardSubgroupFragmentShaders) {
+    auto* ep = b.Function("foo", ty.vec4f());
+    ep->SetStage(core::ir::Function::PipelineStage::kFragment);
+    ep->SetReturnLocation(0);
+
+    b.Append(ep->Block(), [&] {
+        b.Call(ty.bool_(), core::BuiltinFn::kSubgroupElect);
+        b.Return(ep, b.Splat(ty.vec4f(), 0_f));
+    });
+
+    auto* expect = R"(
+$B1: {  # root
+  %foo_position_Input:ptr<__in, vec4<f32>, read> = var @builtin(position)
+  %foo_loc0_Output:ptr<__out, vec4<f32>, write> = var @location(0)
+}
+
+%foo_inner = func():vec4<f32> {
+  $B2: {
+    %4:bool = subgroupElect
+    ret vec4<f32>(0.0f)
+  }
+}
+%foo = @fragment func():void {
+  $B3: {
+    %6:f32 = load_vector_element %foo_position_Input, 0u
+    %7:u32 = bitcast<u32> %6
+    %8:bool = neq %7, 4042322160u
+    if %8 [t: $B4] {  # if_1
+      $B4: {  # true
+        %9:vec4<f32> = call %foo_inner
+        store %foo_loc0_Output, %9
+        ret
+      }
+    }
+    ret
+  }
+}
+)";
+
+    core::ir::transform::ImmediateDataLayout immediate_data;
+    ShaderIOConfig config{immediate_data};
+    config.guard_subgroup_fragment_shaders = true;
+    Run(ShaderIO, config);
+
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(SpirvWriter_ShaderIOTest, GuardSubgroupFragmentShaders_ExistingPosition) {
+    auto* pos = b.FunctionParam("pos", ty.vec4f());
+    pos->SetBuiltin(core::BuiltinValue::kPosition);
+
+    auto* ep = b.Function("foo", ty.vec4f());
+    ep->SetParams({pos});
+    ep->SetStage(core::ir::Function::PipelineStage::kFragment);
+    ep->SetReturnLocation(0);
+
+    b.Append(ep->Block(), [&] {
+        b.Call(ty.bool_(), core::BuiltinFn::kSubgroupElect);
+        b.Return(ep, pos);
+    });
+
+    auto* expect = R"(
+$B1: {  # root
+  %foo_position_Input:ptr<__in, vec4<f32>, read> = var @builtin(position)
+  %foo_loc0_Output:ptr<__out, vec4<f32>, write> = var @location(0)
+}
+
+%foo_inner = func(%pos:vec4<f32>):vec4<f32> {
+  $B2: {
+    %5:bool = subgroupElect
+    ret %pos
+  }
+}
+%foo = @fragment func():void {
+  $B3: {
+    %7:f32 = load_vector_element %foo_position_Input, 0u
+    %8:u32 = bitcast<u32> %7
+    %9:bool = neq %8, 4042322160u
+    if %9 [t: $B4] {  # if_1
+      $B4: {  # true
+        %10:vec4<f32> = load %foo_position_Input
+        %11:vec4<f32> = call %foo_inner, %10
+        store %foo_loc0_Output, %11
+        ret
+      }
+    }
+    ret
+  }
+}
+)";
+
+    core::ir::transform::ImmediateDataLayout immediate_data;
+    ShaderIOConfig config{immediate_data};
+    config.guard_subgroup_fragment_shaders = true;
+    Run(ShaderIO, config);
+
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(SpirvWriter_ShaderIOTest, GuardSubgroupFragmentShaders_NoSubgroupOps) {
+    auto* ep = b.Function("foo", ty.vec4f());
+    ep->SetStage(core::ir::Function::PipelineStage::kFragment);
+    ep->SetReturnLocation(0);
+
+    b.Append(ep->Block(), [&] { b.Return(ep, b.Splat(ty.vec4f(), 0_f)); });
+
+    auto* expect = R"(
+$B1: {  # root
+  %foo_loc0_Output:ptr<__out, vec4<f32>, write> = var @location(0)
+}
+
+%foo_inner = func():vec4<f32> {
+  $B2: {
+    ret vec4<f32>(0.0f)
+  }
+}
+%foo = @fragment func():void {
+  $B3: {
+    %4:vec4<f32> = call %foo_inner
+    store %foo_loc0_Output, %4
+    ret
+  }
+}
+)";
+
+    core::ir::transform::ImmediateDataLayout immediate_data;
+    ShaderIOConfig config{immediate_data};
+    config.guard_subgroup_fragment_shaders = true;
+    Run(ShaderIO, config);
+
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(SpirvWriter_ShaderIOTest, GuardSubgroupFragmentShaders_NonFragmentIgnored) {
+    auto* ep = b.ComputeFunction("foo");
+    b.Append(ep->Block(), [&] {
+        b.Call(ty.bool_(), core::BuiltinFn::kSubgroupElect);
+        b.Return(ep);
+    });
+
+    auto* expect = R"(
+%foo = @compute @workgroup_size(1u, 1u, 1u) func():void {
+  $B1: {
+    %2:bool = subgroupElect
+    ret
+  }
+}
+)";
+
+    core::ir::transform::ImmediateDataLayout immediate_data;
+    ShaderIOConfig config{immediate_data};
+    config.guard_subgroup_fragment_shaders = true;
+    Run(ShaderIO, config);
+
+    EXPECT_EQ(expect, str());
+}
+
 }  // namespace
 }  // namespace tint::spirv::writer::raise
