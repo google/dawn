@@ -4082,7 +4082,7 @@ TEST_P(ShaderTests, DeeplyNestedStorageStruct) {
     descriptor.cTargets[0].format = renderPass.colorFormat;
     descriptor.primitive.topology = wgpu::PrimitiveTopology::PointList;
 
-    if (HasToggleEnabled("gl_limit_storage_buffer_key_length")) {
+    if (HasToggleEnabled("gl_limit_member_key_length")) {
         ASSERT_DEVICE_ERROR(device.CreateRenderPipeline(&descriptor));
         return;
     }
@@ -4157,7 +4157,7 @@ TEST_P(ShaderTests, NestedWideStorageStruct) {
     descriptor.cTargets[0].format = renderPass.colorFormat;
     descriptor.primitive.topology = wgpu::PrimitiveTopology::PointList;
 
-    if (HasToggleEnabled("gl_limit_storage_buffer_key_length")) {
+    if (HasToggleEnabled("gl_limit_member_key_length")) {
         ASSERT_DEVICE_ERROR(device.CreateRenderPipeline(&descriptor));
         return;
     }
@@ -4183,6 +4183,77 @@ TEST_P(ShaderTests, NestedWideStorageStruct) {
     queue.Submit(1, &commands);
 
     EXPECT_PIXEL_RGBA8_EQ(utils::RGBA8::kRed, renderPass.color, 0, 0);
+}
+
+// Regression test for crbug.com/595583409 where a deeply nested struct in a workgroup variable
+// triggers a crash in the PowerVR GLSL compiler during deferred optimization recompilation.
+TEST_P(ShaderTests, DeeplyNestedWorkgroupStruct) {
+    constexpr uint32_t kWorkgroupDepth = 10;
+    constexpr uint32_t kFunctionDepth = 8;
+
+    std::string baseShader = "struct S0 { v: vec4u }\n";
+    std::string wChain;
+    std::string fChain;
+    std::string sliceChain;
+    for (uint32_t i = 1; i <= kWorkgroupDepth; ++i) {
+        baseShader +=
+            "struct S" + std::to_string(i) + " { m: array<S" + std::to_string(i - 1) + ", 1> }\n";
+        wChain += ".m[0]";
+        if (i <= kFunctionDepth) {
+            fChain += ".m[0]";
+        }
+        if (i <= kWorkgroupDepth - kFunctionDepth) {
+            sliceChain += ".m[0]";
+        }
+    }
+
+    baseShader += "var<workgroup> w: S" + std::to_string(kWorkgroupDepth) + ";\n";
+    baseShader += "@group(0) @binding(0) var<storage, read_write> outBuf: array<u32, 4>;\n";
+
+    auto makeShader = [&](uint32_t value) {
+        return baseShader + R"(
+@compute @workgroup_size(1)
+fn cs(@builtin(local_invocation_index) lid: u32) {
+    var f: S)" +
+               std::to_string(kFunctionDepth) + ";\n" + "    if (lid == 0u) {\n" + "        w" +
+               wChain + ".v = vec4u(" + std::to_string(value) + "u + lid, 22u, 33u, 44u);\n" +
+               "    }\n" + "    workgroupBarrier();\n" + "    f = w" + sliceChain + ";\n" +
+               "    outBuf[0] = f" + fChain + ".v.x;\n}\n";
+    };
+
+    if (HasToggleEnabled("gl_limit_member_key_length")) {
+        wgpu::ComputePipelineDescriptor csDesc;
+        csDesc.compute.module = utils::CreateShaderModule(device, makeShader(11u).c_str());
+        csDesc.compute.entryPoint = "cs";
+        ASSERT_DEVICE_ERROR(device.CreateComputePipeline(&csDesc));
+        return;
+    }
+
+    wgpu::BufferDescriptor bufDesc;
+    bufDesc.size = 16;
+    bufDesc.usage = wgpu::BufferUsage::Storage | wgpu::BufferUsage::CopySrc;
+    wgpu::Buffer outBuf = device.CreateBuffer(&bufDesc);
+
+    // Compile and dispatch multiple distinct compute pipelines so PowerVR's asynchronous
+    // ProgramOptimisationRecompilationTask runs before the test exits.
+    for (uint32_t iter = 0; iter < 6; ++iter) {
+        wgpu::ComputePipeline pipeline = CreateComputePipeline(makeShader(11u + iter), "cs");
+
+        wgpu::BindGroup bindGroup =
+            utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0), {{0, outBuf}});
+
+        wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+        wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+        pass.SetPipeline(pipeline);
+        pass.SetBindGroup(0, bindGroup);
+        pass.DispatchWorkgroups(1);
+        pass.End();
+
+        wgpu::CommandBuffer commands = encoder.Finish();
+        queue.Submit(1, &commands);
+
+        EXPECT_BUFFER_U32_EQ(11u + iter, outBuf, 0);
+    }
 }
 
 // Regression test for crbug.com/591582668: verify a constant store to a struct array member

@@ -157,10 +157,10 @@ struct Options {
         /// element extractions and a branchless scalar select chain.
         bool polyfill_bool_vec_dynamic_load = false;
 
-        /// Set to `true` to reject storage buffers whose estimated serialized member key length
-        /// exceeds 31 bytes to work around buffer truncation and stack buffer overflow bugs in the
-        /// PowerVR GLSL compiler (crbug.com/588864303).
-        bool limit_storage_buffer_key_length = false;
+        /// Set to `true` to reject storage buffers and workgroup variables whose estimated
+        /// serialized member key length exceeds 31 bytes to work around buffer truncation and stack
+        /// buffer overflow bugs in the PowerVR GLSL compiler (crbug.com/588864303).
+        bool limit_member_key_length = false;
 
         /// Set to `true` to polyfill `pow(x, y)` with `exp2(y * log2(x))`.
         /// Works around a shader compiler bug in Qualcomm's proprietary Adreno driver.
@@ -181,7 +181,7 @@ struct Options {
                      hoist_constant_array_initializers,
                      polyfill_pack_unpack_4x8_norm,
                      polyfill_bool_vec_dynamic_load,
-                     limit_storage_buffer_key_length,
+                     limit_member_key_length,
                      polyfill_pow,
                      guard_control_flow_conditions,
                      split_entry_block_for_large_arrays);

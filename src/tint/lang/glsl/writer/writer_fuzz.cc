@@ -55,7 +55,7 @@ struct FuzzedOptions {
     bool hoist_constant_array_initializers;
     bool polyfill_pack_unpack_4x8_norm;
     bool polyfill_bool_vec_dynamic_load;
-    bool limit_storage_buffer_key_length;
+    bool limit_member_key_length;
     bool polyfill_pow;
     bool guard_control_flow_conditions;
     bool split_entry_block_for_large_arrays;
@@ -74,7 +74,7 @@ struct FuzzedOptions {
                  hoist_constant_array_initializers,
                  polyfill_pack_unpack_4x8_norm,
                  polyfill_bool_vec_dynamic_load,
-                 limit_storage_buffer_key_length,
+                 limit_member_key_length,
                  polyfill_pow,
                  guard_control_flow_conditions,
                  split_entry_block_for_large_arrays);
@@ -127,8 +127,7 @@ Result<SuccessType> IRFuzzer(core::ir::Module& module,
         fuzzed_options.polyfill_pack_unpack_4x8_norm;
     options.workarounds.polyfill_bool_vec_dynamic_load =
         fuzzed_options.polyfill_bool_vec_dynamic_load;
-    options.workarounds.limit_storage_buffer_key_length =
-        fuzzed_options.limit_storage_buffer_key_length;
+    options.workarounds.limit_member_key_length = fuzzed_options.limit_member_key_length;
     options.workarounds.polyfill_pow = fuzzed_options.polyfill_pow;
     options.workarounds.guard_control_flow_conditions =
         fuzzed_options.guard_control_flow_conditions;

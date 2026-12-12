@@ -437,8 +437,8 @@ ResultOrUnknownError<std::string> ShaderModule::CompileShader(
         GetDevice()->IsToggleEnabled(Toggle::PolyfillPackUnpack4x8Norm);
     req.tintOptions.workarounds.polyfill_bool_vec_dynamic_load =
         GetDevice()->IsToggleEnabled(Toggle::PolyfillBoolVecDynamicLoad);
-    req.tintOptions.workarounds.limit_storage_buffer_key_length =
-        GetDevice()->IsToggleEnabled(Toggle::GLLimitStorageBufferKeyLength);
+    req.tintOptions.workarounds.limit_member_key_length =
+        GetDevice()->IsToggleEnabled(Toggle::GLLimitMemberKeyLength);
     req.tintOptions.workarounds.polyfill_pow = GetDevice()->IsToggleEnabled(Toggle::PolyfillPow);
     bool guardControlFlowConditions =
         GetDevice()->IsToggleEnabled(Toggle::GuardControlFlowConditions);

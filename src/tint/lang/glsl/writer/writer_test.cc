@@ -467,7 +467,7 @@ TEST_F(GlslWriterTest, InvariantFragmentPositionInput) {
     EXPECT_THAT(output_.glsl, testing::Not(testing::HasSubstr("invariant")));
 }
 
-class GlslWriterStorageKeyLengthTest : public GlslWriterTest {
+class GlslWriterMemberKeyLengthTest : public GlslWriterTest {
   protected:
     void BuildStructArrayStorage(uint32_t levels, const core::type::Type* leaf) {
         const core::type::Type* cur =
@@ -517,19 +517,19 @@ class GlslWriterStorageKeyLengthTest : public GlslWriterTest {
 };
 
 // Wrapped root (11) + 4 structs (8) + 3 arrays (12) = 31 <= 31.
-TEST_F(GlslWriterStorageKeyLengthTest, StructArray_KeyLen31_Pass) {
+TEST_F(GlslWriterMemberKeyLengthTest, StructArray_KeyLen31_Pass) {
     BuildStructArrayStorage(3, ty.vec4f());
     Options options;
-    options.workarounds.limit_storage_buffer_key_length = true;
+    options.workarounds.limit_member_key_length = true;
     auto result = Generate(options);
     ASSERT_EQ(result, Success) << result.Failure().reason;
 }
 
 // Wrapped root (11) + 5 structs (10) + 4 arrays (16) = 37 > 31.
-TEST_F(GlslWriterStorageKeyLengthTest, StructArray_KeyLen37_Fail) {
+TEST_F(GlslWriterMemberKeyLengthTest, StructArray_KeyLen37_Fail) {
     BuildStructArrayStorage(4, ty.vec4f());
     Options options;
-    options.workarounds.limit_storage_buffer_key_length = true;
+    options.workarounds.limit_member_key_length = true;
     auto result = Generate(options);
     ASSERT_NE(result, Success);
     EXPECT_THAT(result.Failure().reason,
@@ -538,28 +538,28 @@ TEST_F(GlslWriterStorageKeyLengthTest, StructArray_KeyLen37_Fail) {
 }
 
 // Allowed when the workaround is disabled.
-TEST_F(GlslWriterStorageKeyLengthTest, StructArray_KeyLen37_Disabled_Pass) {
+TEST_F(GlslWriterMemberKeyLengthTest, StructArray_KeyLen37_Disabled_Pass) {
     BuildStructArrayStorage(4, ty.vec4f());
     Options options;
-    options.workarounds.limit_storage_buffer_key_length = false;
+    options.workarounds.limit_member_key_length = false;
     auto result = Generate(options);
     ASSERT_EQ(result, Success) << result.Failure().reason;
 }
 
 // Wrapped root (11) + 10 pure structs (20) = 31 <= 31.
-TEST_F(GlslWriterStorageKeyLengthTest, PureStructs_KeyLen31_Pass) {
+TEST_F(GlslWriterMemberKeyLengthTest, PureStructs_KeyLen31_Pass) {
     BuildPureStructStorage(9, ty.f32());
     Options options;
-    options.workarounds.limit_storage_buffer_key_length = true;
+    options.workarounds.limit_member_key_length = true;
     auto result = Generate(options);
     ASSERT_EQ(result, Success) << result.Failure().reason;
 }
 
 // Wrapped root (11) + 11 pure structs (22) = 33 > 31.
-TEST_F(GlslWriterStorageKeyLengthTest, PureStructs_KeyLen33_Fail) {
+TEST_F(GlslWriterMemberKeyLengthTest, PureStructs_KeyLen33_Fail) {
     BuildPureStructStorage(10, ty.f32());
     Options options;
-    options.workarounds.limit_storage_buffer_key_length = true;
+    options.workarounds.limit_member_key_length = true;
     auto result = Generate(options);
     ASSERT_NE(result, Success);
     EXPECT_THAT(result.Failure().reason,
@@ -569,7 +569,7 @@ TEST_F(GlslWriterStorageKeyLengthTest, PureStructs_KeyLen33_Fail) {
 
 // Two-digit member index pushes a depth-7 struct/array chain over 31 bytes:
 // Wrapped root (11) + ".10" (3) + 3 arrays (12) + 3 single-digit members (6) = 32 > 31.
-TEST_F(GlslWriterStorageKeyLengthTest, WideStruct_KeyLen32_Fail) {
+TEST_F(GlslWriterMemberKeyLengthTest, WideStruct_KeyLen32_Fail) {
     const core::type::Type* cur =
         ty.Struct(mod.symbols.New("S0"), {{mod.symbols.New("v"), ty.f32()}});
     for (uint32_t i = 1; i <= 2; ++i) {
@@ -595,7 +595,7 @@ TEST_F(GlslWriterStorageKeyLengthTest, WideStruct_KeyLen32_Fail) {
     });
 
     Options options;
-    options.workarounds.limit_storage_buffer_key_length = true;
+    options.workarounds.limit_member_key_length = true;
     auto result = Generate(options);
     ASSERT_NE(result, Success);
     EXPECT_THAT(result.Failure().reason,
@@ -606,7 +606,7 @@ TEST_F(GlslWriterStorageKeyLengthTest, WideStruct_KeyLen32_Fail) {
 // Explicit padding before a member increases its upper-bound GLSL struct member index:
 // Offset 640 leaves a 636-byte gap (at most 318 2-byte padding members), placing `m` at upper-bound
 // index 319 (".319" = 4 bytes): 11 + 4 + 12 + 6 = 33 > 31.
-TEST_F(GlslWriterStorageKeyLengthTest, StructPadding_IncreasesMemberIndex_Fail) {
+TEST_F(GlslWriterMemberKeyLengthTest, StructPadding_IncreasesMemberIndex_Fail) {
     const core::type::Type* cur =
         ty.Struct(mod.symbols.New("S0"), {{mod.symbols.New("v"), ty.f32()}});
     for (uint32_t i = 1; i <= 2; ++i) {
@@ -636,7 +636,7 @@ TEST_F(GlslWriterStorageKeyLengthTest, StructPadding_IncreasesMemberIndex_Fail) 
     });
 
     Options options;
-    options.workarounds.limit_storage_buffer_key_length = true;
+    options.workarounds.limit_member_key_length = true;
     auto result = Generate(options);
     ASSERT_NE(result, Success);
     EXPECT_THAT(result.Failure().reason,
@@ -645,10 +645,10 @@ TEST_F(GlslWriterStorageKeyLengthTest, StructPadding_IncreasesMemberIndex_Fail) 
 }
 
 // Wrapped root (11) + 9 pure structs (18) + mat4x4f (4) = 33 > 31.
-TEST_F(GlslWriterStorageKeyLengthTest, MatrixLeaf_KeyLen33_Fail) {
+TEST_F(GlslWriterMemberKeyLengthTest, MatrixLeaf_KeyLen33_Fail) {
     BuildPureStructStorage(8, ty.mat4x4<f32>());
     Options options;
-    options.workarounds.limit_storage_buffer_key_length = true;
+    options.workarounds.limit_member_key_length = true;
     auto result = Generate(options);
     ASSERT_NE(result, Success);
     EXPECT_THAT(result.Failure().reason,
@@ -658,7 +658,7 @@ TEST_F(GlslWriterStorageKeyLengthTest, MatrixLeaf_KeyLen33_Fail) {
 
 // Runtime-sized array at top level is wrapped by BlockDecoratedStructs:
 // Wrapped root (11) + runtime array (4) + S3 suffix (20) = 35 > 31.
-TEST_F(GlslWriterStorageKeyLengthTest, RuntimeSizedArray_KeyLen35_Fail) {
+TEST_F(GlslWriterMemberKeyLengthTest, RuntimeSizedArray_KeyLen35_Fail) {
     const core::type::Type* cur =
         ty.Struct(mod.symbols.New("S0"), {{mod.symbols.New("v"), ty.vec4f()}});
     for (uint32_t i = 1; i <= 3; ++i) {
@@ -677,7 +677,7 @@ TEST_F(GlslWriterStorageKeyLengthTest, RuntimeSizedArray_KeyLen35_Fail) {
     });
 
     Options options;
-    options.workarounds.limit_storage_buffer_key_length = true;
+    options.workarounds.limit_member_key_length = true;
     auto result = Generate(options);
     ASSERT_NE(result, Success);
     EXPECT_THAT(result.Failure().reason,
@@ -687,7 +687,7 @@ TEST_F(GlslWriterStorageKeyLengthTest, RuntimeSizedArray_KeyLen35_Fail) {
 
 // Runtime-sized struct at top level is not wrapped by BlockDecoratedStructs (root = 9):
 // Unwrapped root (9) + Root.m (2) + 10 pure structs (20) = 31 <= 31.
-TEST_F(GlslWriterStorageKeyLengthTest, RuntimeSizedStruct_Unwrapped_KeyLen31_Pass) {
+TEST_F(GlslWriterMemberKeyLengthTest, RuntimeSizedStruct_Unwrapped_KeyLen31_Pass) {
     const core::type::Type* cur =
         ty.Struct(mod.symbols.New("S0"), {{mod.symbols.New("v"), ty.f32()}});
     for (uint32_t i = 1; i <= 9; ++i) {
@@ -713,24 +713,22 @@ TEST_F(GlslWriterStorageKeyLengthTest, RuntimeSizedStruct_Unwrapped_KeyLen31_Pas
     });
 
     Options options;
-    options.workarounds.limit_storage_buffer_key_length = true;
+    options.workarounds.limit_member_key_length = true;
     auto result = Generate(options);
     ASSERT_EQ(result, Success) << result.Failure().reason;
 }
 
-// Non-storage address spaces are not affected.
-TEST_F(GlslWriterStorageKeyLengthTest, NonStorageUnaffected) {
+// Non-storage, non-workgroup address spaces are not affected.
+TEST_F(GlslWriterMemberKeyLengthTest, NonStorageOrWorkgroupUnaffected) {
     const core::type::Type* cur =
         ty.Struct(mod.symbols.New("S0"), {{mod.symbols.New("v"), ty.vec4f()}});
     for (uint32_t i = 1; i <= 10; ++i) {
         cur = ty.Struct(mod.symbols.New("S" + std::to_string(i)),
                         {{mod.symbols.New("m"), ty.array(cur, 1_u)}});
     }
-    auto* wg_var = b.Var("w", ty.ptr(workgroup, cur, core::Access::kReadWrite));
     auto* priv_var = b.Var("p", ty.ptr(private_, cur, core::Access::kReadWrite));
     auto* uni_var = b.Var("u", ty.ptr(uniform, cur, core::Access::kRead));
     uni_var->SetBindingPoint(0, 0);
-    mod.root_block->Append(wg_var);
     mod.root_block->Append(priv_var);
     mod.root_block->Append(uni_var);
 
@@ -744,17 +742,202 @@ TEST_F(GlslWriterStorageKeyLengthTest, NonStorageUnaffected) {
         indices.Push(b.Constant(0_u));
         auto* u_val =
             b.Load(b.Access(ty.ptr(uniform, ty.vec4f(), core::Access::kRead), uni_var, indices));
-        b.Store(b.Access(ty.ptr(workgroup, ty.vec4f(), core::Access::kReadWrite), wg_var, indices),
-                u_val);
         b.Store(b.Access(ty.ptr(private_, ty.vec4f(), core::Access::kReadWrite), priv_var, indices),
                 u_val);
         b.Return(ep);
     });
 
     Options options;
-    options.workarounds.limit_storage_buffer_key_length = true;
+    options.workarounds.limit_member_key_length = true;
     auto result = Generate(options);
     ASSERT_EQ(result, Success) << result.Failure().reason;
+}
+
+// Workgroup variable root (9) + 4 structs (8) + 3 arrays (12) = 29 <= 31.
+TEST_F(GlslWriterMemberKeyLengthTest, WorkgroupStructArray_KeyLen29_Pass) {
+    const core::type::Type* cur =
+        ty.Struct(mod.symbols.New("S0"), {{mod.symbols.New("v"), ty.vec4u()}});
+    for (uint32_t i = 1; i <= 3; ++i) {
+        cur = ty.Struct(mod.symbols.New("S" + std::to_string(i)),
+                        {{mod.symbols.New("m"), ty.array(cur, 1_u)}});
+    }
+    auto* wg_var = b.Var("w", ty.ptr(workgroup, cur, core::Access::kReadWrite));
+    mod.root_block->Append(wg_var);
+
+    auto* ep = b.ComputeFunction("main");
+    b.Append(ep->Block(), [&] {
+        Vector<core::ir::Value*, 16> indices;
+        for (uint32_t i = 0; i < 3; ++i) {
+            indices.Push(b.Constant(0_u));
+            indices.Push(b.Constant(0_u));
+        }
+        indices.Push(b.Constant(0_u));
+        b.Store(b.Access(ty.ptr(workgroup, ty.vec4u(), core::Access::kReadWrite), wg_var, indices),
+                b.Zero(ty.vec4u()));
+        b.Return(ep);
+    });
+
+    Options options;
+    options.workarounds.limit_member_key_length = true;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure().reason;
+}
+
+// Workgroup variable root (9) + 5 structs (10) + 4 arrays (16) = 35 > 31.
+TEST_F(GlslWriterMemberKeyLengthTest, WorkgroupStructArray_KeyLen35_Fail) {
+    const core::type::Type* cur =
+        ty.Struct(mod.symbols.New("S0"), {{mod.symbols.New("v"), ty.vec4u()}});
+    for (uint32_t i = 1; i <= 4; ++i) {
+        cur = ty.Struct(mod.symbols.New("S" + std::to_string(i)),
+                        {{mod.symbols.New("m"), ty.array(cur, 1_u)}});
+    }
+    auto* wg_var = b.Var("w", ty.ptr(workgroup, cur, core::Access::kReadWrite));
+    mod.root_block->Append(wg_var);
+
+    auto* ep = b.ComputeFunction("main");
+    b.Append(ep->Block(), [&] {
+        Vector<core::ir::Value*, 16> indices;
+        for (uint32_t i = 0; i < 4; ++i) {
+            indices.Push(b.Constant(0_u));
+            indices.Push(b.Constant(0_u));
+        }
+        indices.Push(b.Constant(0_u));
+        b.Store(b.Access(ty.ptr(workgroup, ty.vec4u(), core::Access::kReadWrite), wg_var, indices),
+                b.Zero(ty.vec4u()));
+        b.Return(ep);
+    });
+
+    Options options;
+    options.workarounds.limit_member_key_length = true;
+    auto result = Generate(options);
+    ASSERT_NE(result, Success);
+    EXPECT_THAT(
+        result.Failure().reason,
+        testing::HasSubstr(
+            "workgroup variable type has estimated member key length of 35, maximum is 31"));
+}
+
+// Workgroup variable allowed when the workaround is disabled.
+TEST_F(GlslWriterMemberKeyLengthTest, WorkgroupStructArray_KeyLen35_Disabled_Pass) {
+    const core::type::Type* cur =
+        ty.Struct(mod.symbols.New("S0"), {{mod.symbols.New("v"), ty.vec4u()}});
+    for (uint32_t i = 1; i <= 4; ++i) {
+        cur = ty.Struct(mod.symbols.New("S" + std::to_string(i)),
+                        {{mod.symbols.New("m"), ty.array(cur, 1_u)}});
+    }
+    auto* wg_var = b.Var("w", ty.ptr(workgroup, cur, core::Access::kReadWrite));
+    mod.root_block->Append(wg_var);
+
+    auto* ep = b.ComputeFunction("main");
+    b.Append(ep->Block(), [&] {
+        Vector<core::ir::Value*, 16> indices;
+        for (uint32_t i = 0; i < 4; ++i) {
+            indices.Push(b.Constant(0_u));
+            indices.Push(b.Constant(0_u));
+        }
+        indices.Push(b.Constant(0_u));
+        b.Store(b.Access(ty.ptr(workgroup, ty.vec4u(), core::Access::kReadWrite), wg_var, indices),
+                b.Zero(ty.vec4u()));
+        b.Return(ep);
+    });
+
+    Options options;
+    options.workarounds.limit_member_key_length = false;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure().reason;
+}
+
+// Workgroup variable root (9) + 11 pure structs (22) = 31 <= 31.
+TEST_F(GlslWriterMemberKeyLengthTest, WorkgroupPureStructs_KeyLen31_Pass) {
+    const core::type::Type* cur =
+        ty.Struct(mod.symbols.New("S0"), {{mod.symbols.New("v"), ty.u32()}});
+    for (uint32_t i = 1; i <= 10; ++i) {
+        cur = ty.Struct(mod.symbols.New("S" + std::to_string(i)), {{mod.symbols.New("m"), cur}});
+    }
+    auto* wg_var = b.Var("w", ty.ptr(workgroup, cur, core::Access::kReadWrite));
+    mod.root_block->Append(wg_var);
+
+    auto* ep = b.ComputeFunction("main");
+    b.Append(ep->Block(), [&] {
+        Vector<core::ir::Value*, 16> indices;
+        for (uint32_t i = 0; i <= 10; ++i) {
+            indices.Push(b.Constant(0_u));
+        }
+        b.Store(b.Access(ty.ptr(workgroup, ty.u32(), core::Access::kReadWrite), wg_var, indices),
+                b.Constant(0_u));
+        b.Return(ep);
+    });
+
+    Options options;
+    options.workarounds.limit_member_key_length = true;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure().reason;
+}
+
+// Workgroup variable root (9) + 12 pure structs (24) = 33 > 31.
+TEST_F(GlslWriterMemberKeyLengthTest, WorkgroupPureStructs_KeyLen33_Fail) {
+    const core::type::Type* cur =
+        ty.Struct(mod.symbols.New("S0"), {{mod.symbols.New("v"), ty.u32()}});
+    for (uint32_t i = 1; i <= 11; ++i) {
+        cur = ty.Struct(mod.symbols.New("S" + std::to_string(i)), {{mod.symbols.New("m"), cur}});
+    }
+    auto* wg_var = b.Var("w", ty.ptr(workgroup, cur, core::Access::kReadWrite));
+    mod.root_block->Append(wg_var);
+
+    auto* ep = b.ComputeFunction("main");
+    b.Append(ep->Block(), [&] {
+        Vector<core::ir::Value*, 16> indices;
+        for (uint32_t i = 0; i <= 11; ++i) {
+            indices.Push(b.Constant(0_u));
+        }
+        b.Store(b.Access(ty.ptr(workgroup, ty.u32(), core::Access::kReadWrite), wg_var, indices),
+                b.Constant(0_u));
+        b.Return(ep);
+    });
+
+    Options options;
+    options.workarounds.limit_member_key_length = true;
+    auto result = Generate(options);
+    ASSERT_NE(result, Success);
+    EXPECT_THAT(
+        result.Failure().reason,
+        testing::HasSubstr(
+            "workgroup variable type has estimated member key length of 33, maximum is 31"));
+}
+
+// Workgroup variable containing an atomic leaf: root (9) + 5 structs (10) + 4 arrays (16) = 35.
+TEST_F(GlslWriterMemberKeyLengthTest, WorkgroupAtomicStructArray_KeyLen35_Fail) {
+    const core::type::Type* cur =
+        ty.Struct(mod.symbols.New("S0"), {{mod.symbols.New("v"), ty.atomic<u32>()}});
+    for (uint32_t i = 1; i <= 4; ++i) {
+        cur = ty.Struct(mod.symbols.New("S" + std::to_string(i)),
+                        {{mod.symbols.New("m"), ty.array(cur, 1_u)}});
+    }
+    auto* wg_var = b.Var("w", ty.ptr(workgroup, cur, core::Access::kReadWrite));
+    mod.root_block->Append(wg_var);
+
+    auto* ep = b.ComputeFunction("main");
+    b.Append(ep->Block(), [&] {
+        Vector<core::ir::Value*, 16> indices;
+        for (uint32_t i = 0; i < 4; ++i) {
+            indices.Push(b.Constant(0_u));
+            indices.Push(b.Constant(0_u));
+        }
+        indices.Push(b.Constant(0_u));
+        auto* atomic_ptr = b.Access(ty.ptr(workgroup, ty.atomic<u32>(), core::Access::kReadWrite),
+                                    wg_var, indices);
+        b.Call(ty.void_(), core::BuiltinFn::kAtomicStore, atomic_ptr, b.Constant(1_u));
+        b.Return(ep);
+    });
+
+    Options options;
+    options.workarounds.limit_member_key_length = true;
+    auto result = Generate(options);
+    ASSERT_NE(result, Success);
+    EXPECT_THAT(
+        result.Failure().reason,
+        testing::HasSubstr(
+            "workgroup variable type has estimated member key length of 35, maximum is 31"));
 }
 
 TEST_F(GlslWriterTest, GuardControlFlowConditions_IfBreakIfSwitch) {
