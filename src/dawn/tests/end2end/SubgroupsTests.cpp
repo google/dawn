@@ -1136,6 +1136,10 @@ fn main(@builtin(subgroup_size) sg_size : u32) {
 TEST_P(SubgroupSizeControlTests, TestSubgroupSizeAttribute) {
     DAWN_TEST_UNSUPPORTED_IF(!SupportSubgroupSizeControl());
 
+    // TODO(crbug.com/596031821): Fails on Win/Intel UHD 770 when run with D3D12
+    // and DXC.
+    DAWN_SUPPRESS_TEST_IF(IsWindows() && IsIntelGen12() && IsD3D12() && IsDXC());
+
     wgpu::AdapterInfo info;
     adapter.GetInfo(&info);
 

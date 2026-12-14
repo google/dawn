@@ -1854,6 +1854,7 @@ ci.thin_tester(
     ),
     targets = targets.bundle(
         targets = [
+            "real_hardware_win_gtests",
         ],
         mixins = [
             "win10_intel_uhd_770_stable",
