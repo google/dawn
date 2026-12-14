@@ -233,6 +233,10 @@ crbug.com/42240909 [ android ] webgpu:web_platform,canvas,configure:viewFormats:
 # sample_mask tests causing instability
 crbug.com/42251115 [ android qualcomm ] webgpu:api,operation,render_pipeline,sample_mask:* [ Skip ]
 
+# Function/private zero_init exhausts 32-bit VA space and causes GPU timeouts/shard timeouts on Pixel 4
+crbug.com/596103411 [ android-pixel-4 ] webgpu:shader,execution,zero_init:compute,zero_init:addressSpace="function";* [ Skip ]
+crbug.com/596103411 [ android-pixel-4 ] webgpu:shader,execution,zero_init:compute,zero_init:addressSpace="private";* [ Skip ]
+
 # D3D12 create command queue failed with DXGI_ERROR_DEVICE_REMOVED. Skipped because these tests likely cause downstream flakes.
 crbug.com/41491936 [ nvidia-0x2184 win10 ] webgpu:api,validation,capability_checks,* [ Skip ]
 crbug.com/41491936 [ nvidia-0x2184 win10 ] webgpu:api,validation,state,device_lost,destroy:* [ Skip ]
@@ -1454,9 +1458,6 @@ crbug.com/587454988 [ linux renderer-skia-vulkan webgpu-adapter-swiftshader ] we
 
 # Invalid SPIR-V produced on Qualcomm Vulkan with VulkanSplitLargeBlocks
 crbug.com/596101374 [ android qualcomm ] webgpu:shader,execution,expression,call,builtin,textureSampleLevel:depth_array_2d_coords:*;offset=true [ Failure ]
-
-# Device lost in function-scope zero_init on Pixel 4
-crbug.com/596103411 [ android-pixel-4 ] webgpu:shader,execution,zero_init:compute,zero_init:addressSpace="function";workgroupSize=[1,1,1];batch__=71 [ Failure ]
 
 # OOM (VK_ERROR_OUT_OF_DEVICE_MEMORY) during requestDevice on Pixel 4
 crbug.com/596104147 [ android-pixel-4 ] webgpu:shader,validation,extension,dual_source_blending:blend_src_same_type:* [ Failure ]
