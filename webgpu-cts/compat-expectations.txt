@@ -371,6 +371,10 @@ crbug.com/535351717 [ android-pixel-6 ] webgpu:api,validation,min_buffer_binding
 # Triaged or Manually-Added Flakes and Failures
 ################################################################################
 
+# Compat validation now requires views in externalTexture slots to match
+# textureBindingViewDimension; CTS needs updating upstream.
+crbug.com/593850269 webgpu:api,validation,createBindGroup:external_texture,texture_view,dimension:dimension="2d" [ Failure ]
+
 # Generates GL_OUT_OF_MEMORY
 crbug.com/361372970 [ android arm ] webgpu:api,validation,image_copy,layout_related:copy_end_overflows_u64:method="WriteTexture" [ Failure ]
 

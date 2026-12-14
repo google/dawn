@@ -71,6 +71,11 @@ MaybeValError ValidateTextureDescriptor(
 MaybeValError ValidateTextureViewDescriptor(const DeviceBase* device,
                                             const TextureBase* texture,
                                             const UnpackedPtr<TextureViewDescriptor>& descriptor);
+// Validates that `view` (which must be a valid non-error view) matches its texture's compatibility
+// `textureBindingViewDimension` and full array layer range when FlexibleTextureViews is not
+// enabled.
+MaybeValError ValidateTextureBindingViewDimension(const DeviceBase* device,
+                                                  const TextureViewBase* view);
 ResultOrValError<TextureViewDescriptor> GetTextureViewDescriptorWithDefaults(
     const TextureBase* texture,
     const TextureViewDescriptor* descriptor);

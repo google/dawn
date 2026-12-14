@@ -1039,6 +1039,28 @@ MaybeValError ValidateTextureViewDescriptor(const DeviceBase* device,
     return {};
 }
 
+MaybeValError ValidateTextureBindingViewDimension(const DeviceBase* device,
+                                                  const TextureViewBase* view) {
+    if (!device->HasFlexibleTextureViews()) {
+        const TextureBase* texture = view->GetTexture();
+        DAWN_INVALID_IF(
+            view->GetDimension() != texture->GetCompatibilityTextureBindingViewDimension(),
+            "Dimension (%s) of %s must match textureBindingViewDimension (%s) of "
+            "%s in compatibility mode.",
+            view->GetDimension(), view, texture->GetCompatibilityTextureBindingViewDimension(),
+            texture);
+
+        DAWN_INVALID_IF(
+            view->GetBaseArrayLayer() != 0 || view->GetLayerCount() != texture->GetArrayLayers(),
+            "Texture binding uses %s with baseArrayLayer (%u) and arrayLayerCount (%u), but must "
+            "use all (%u) layers of %s in compatibility mode.",
+            view, view->GetBaseArrayLayer(), view->GetLayerCount(), texture->GetArrayLayers(),
+            texture);
+    }
+
+    return {};
+}
+
 ResultOrValError<TextureViewDescriptor> GetTextureViewDescriptorWithDefaults(
     const TextureBase* texture,
     const TextureViewDescriptor* descriptor) {
