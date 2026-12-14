@@ -1070,5 +1070,52 @@ TEST_F(SpirvWriterTest, GuardConversionsAndBitcasts_MissingOffsetFails) {
               "guard_conversions_and_bitcasts requires non_constant_zero_offset");
 }
 
+TEST_F(SpirvWriterTest, GuardU32DivMod_ScalarAndVector) {
+    auto* a = b.FunctionParam<u32>("a");
+    auto* c = b.FunctionParam<u32>("c");
+    auto* va = b.FunctionParam<vec2<u32>>("va");
+    auto* vc = b.FunctionParam<vec2<u32>>("vc");
+    auto* helper = b.Function("helper", ty.vec2u());
+    helper->SetParams({a, c, va, vc});
+    b.Append(helper->Block(), [&] {
+        auto* q = b.Divide(a, c);
+        auto* r = b.Modulo(a, c);
+        auto* vq = b.Divide(va, vc);
+        auto* vr = b.Modulo(va, vc);
+        b.Return(helper, b.Add(b.Add(vq, vr), b.Construct<vec2<u32>>(q, r)));
+    });
+
+    auto* ep = b.ComputeFunction("main", 1_u, 1_u, 1_u);
+    b.Append(ep->Block(), [&] {
+        b.Let("res", b.Call(helper, 10_u, 3_u, b.Splat<vec2<u32>>(10_u), b.Splat<vec2<u32>>(3_u)));
+        b.Return(ep);
+    });
+
+    Options options;
+    options.workarounds.guard_u32_div_mod = true;
+    options.non_constant_zero_offset = 0u;
+    options.minimum_immediate_size = 4u;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure() << output_;
+    EXPECT_INST(
+        "OpVariable %_ptr_PushConstant_tint_immediate_data_block_tint_explicit_layout "
+        "PushConstant");
+    EXPECT_INST("OpBitwiseOr %uint %lhs");
+    EXPECT_INST("OpUDiv %uint");
+    EXPECT_INST("OpBitwiseOr %v2uint %lhs_1");
+    EXPECT_INST("OpUDiv %v2uint");
+}
+
+TEST_F(SpirvWriterTest, GuardU32DivMod_MissingOffsetFails) {
+    auto* ep = b.ComputeFunction("main", 1_u, 1_u, 1_u);
+    b.Append(ep->Block(), [&] { b.Return(ep); });
+
+    Options options;
+    options.workarounds.guard_u32_div_mod = true;
+    auto result = Generate(options);
+    ASSERT_NE(result, Success);
+    EXPECT_EQ(result.Failure().reason, "guard_u32_div_mod requires non_constant_zero_offset");
+}
+
 }  // namespace
 }  // namespace tint::spirv::writer

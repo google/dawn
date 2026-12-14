@@ -1196,6 +1196,11 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         // recording VK_EXT_debug_utils command buffer labels.
         // TODO(https://crbug.com/591193238): Limit this to old drivers once there's a driver fix.
         deviceToggles->ForceSet(Toggle::UseUserDefinedDebugMarkersInBackend, false);
+
+        // crbug.com/595259345: Mix a non-constant zero immediate into the LHS of unsigned 32-bit
+        // integer divide and modulo instructions to work around a PowerVR shader compiler bug.
+        // TODO(https://crbug.com/595259345): Limit this to old drivers once there's a driver fix.
+        deviceToggles->Default(Toggle::GuardU32DivMod, true);
     }
 
     if (MayBeArmProprietary()) {

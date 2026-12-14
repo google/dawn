@@ -200,6 +200,11 @@ struct Options {
         /// fold_combiners and transform_bitwise_cast bugs.
         bool guard_conversions_and_bitcasts = false;
 
+        /// Set to `true` to mix a non-constant zero immediate into the LHS of unsigned 32-bit
+        /// integer divide and modulo instructions. Works around a shader compiler bug in
+        /// Imagination/PowerVR drivers.
+        bool guard_u32_div_mod = false;
+
         TINT_REFLECT(Workarounds,
                      polyfill_case_switch,
                      scalarize_max_min_clamp,
@@ -227,7 +232,8 @@ struct Options {
                      split_large_blocks,
                      polyfill_bool_vec_construct,
                      split_entry_block_for_large_arrays,
-                     guard_conversions_and_bitcasts);
+                     guard_conversions_and_bitcasts,
+                     guard_u32_div_mod);
     };
 
     /// Any options which are controlled by the presence/absence of a vulkan extension.

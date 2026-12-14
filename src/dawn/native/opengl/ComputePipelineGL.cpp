@@ -63,7 +63,8 @@ void ComputePipeline::DestroyImpl(DestroyReason reason) {
 ResultOrUnknownError<Extent3D> ComputePipeline::InitializeImpl() {
     if (GetDevice()->IsToggleEnabled(Toggle::GuardControlFlowConditions) ||
         GetDevice()->IsToggleEnabled(Toggle::SplitEntryBlockForLargeArrays) ||
-        GetDevice()->IsToggleEnabled(Toggle::GuardConversionsAndBitcasts)) {
+        GetDevice()->IsToggleEnabled(Toggle::GuardConversionsAndBitcasts) ||
+        GetDevice()->IsToggleEnabled(Toggle::GuardU32DivMod)) {
         mImmediateMask |= GetImmediateBlockBits(offsetof(ComputeImmediates, nonConstantZero),
                                                 sizeof(NonConstantZero));
     }

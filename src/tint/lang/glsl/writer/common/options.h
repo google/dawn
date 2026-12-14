@@ -181,6 +181,11 @@ struct Options {
         /// Mali `fold_combiners` and `transform_bitwise_cast` bugs.
         bool guard_conversions_and_bitcasts = false;
 
+        /// Set to `true` to mix a non-constant zero immediate into the LHS of unsigned 32-bit
+        /// integer divide and modulo instructions. Works around a shader compiler bug in
+        /// Imagination/PowerVR drivers.
+        bool guard_u32_div_mod = false;
+
         /// Reflect the fields of this class so that it can be used by tint::ForeachField()
         TINT_REFLECT(Workarounds,
                      hoist_constant_array_initializers,
@@ -190,7 +195,8 @@ struct Options {
                      polyfill_pow,
                      guard_control_flow_conditions,
                      split_entry_block_for_large_arrays,
-                     guard_conversions_and_bitcasts);
+                     guard_conversions_and_bitcasts,
+                     guard_u32_div_mod);
         TINT_REFLECT_HASH_CODE(Workarounds);
 
         bool operator==(const Workarounds&) const = default;

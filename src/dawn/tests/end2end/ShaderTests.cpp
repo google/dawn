@@ -5898,6 +5898,106 @@ fn main() {
                                            expectedSTag.size(), 1.0f);
 }
 
+// Regression test for crbug.com/595259345 where a miscompiled unsigned integer division of a
+// 0/1 operand by a large constant on PowerVR D-Series GPUs causes out-of-bounds workgroup memory
+// reads and writes when Tint's integer range analysis omits bounds clamping.
+TEST_P(ShaderTests, LargeConstantU32DivisionWorkgroupArrayBounds) {
+    std::string shader = R"(
+@group(0) @binding(0) var<storage, read_write> out : array<u32, 32>;
+var<workgroup> a : array<u32, 16>;
+var<workgroup> b : array<u32, 16>;
+
+@compute @workgroup_size(4, 1, 2)
+fn main(@builtin(local_invocation_index) lidx : u32, @builtin(local_invocation_id) lid : vec3u) {
+    let t = (lid.z * 4294967286u) / 4294967287u;
+    a[lidx] = 0xA0A00000u + lidx;
+    b[lidx] = 0xB0B00000u + lidx;
+    workgroupBarrier();
+    out[lidx] = a[lidx + 16u * t];
+    workgroupBarrier();
+    if (lid.z == 0u) {
+        a[lidx + 16u * t] = 0xC0DE0000u + lidx;
+    }
+    workgroupBarrier();
+    out[8u + lidx] = b[lidx];
+    out[16u + lidx] = t;
+}
+)";
+
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(shader, "main");
+    wgpu::Buffer outputBuffer = CreateBuffer(32);
+
+    wgpu::BindGroup bindGroup =
+        utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0), {{0, outputBuffer}});
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+    pass.SetPipeline(pipeline);
+    pass.SetBindGroup(0, bindGroup);
+    pass.DispatchWorkgroups(1);
+    pass.End();
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    std::vector<uint32_t> expected(24, 0u);
+    for (uint32_t i = 0; i < 8; ++i) {
+        expected[i] = 0xA0A00000u + i;
+        expected[8 + i] = 0xB0B00000u + i;
+        expected[16 + i] = 0u;
+    }
+    EXPECT_BUFFER_U32_RANGE_EQ(expected.data(), outputBuffer, 0, expected.size());
+}
+
+// Variant of LargeConstantU32DivisionWorkgroupArrayBounds (crbug.com/595259345) using `lidx % 2u`
+// as the 0/1 operand, which also reproduces the miscompilation and OOB workgroup access on
+// PowerVR OpenGLES (where `gl_LocalInvocationID.z` is not statically bounded by the GLSL compiler).
+TEST_P(ShaderTests, LargeConstantU32DivisionMod2WorkgroupArrayBounds) {
+    std::string shader = R"(
+@group(0) @binding(0) var<storage, read_write> out : array<u32, 32>;
+var<workgroup> a : array<u32, 16>;
+var<workgroup> b : array<u32, 16>;
+
+@compute @workgroup_size(4, 1, 2)
+fn main(@builtin(local_invocation_index) lidx : u32) {
+    let t = ((lidx % 2u) * 4294967286u) / 4294967287u;
+    a[lidx] = 0xA0A00000u + lidx;
+    b[lidx] = 0xB0B00000u + lidx;
+    workgroupBarrier();
+    out[lidx] = a[lidx + 16u * t];
+    workgroupBarrier();
+    if ((lidx % 2u) == 0u) {
+        a[lidx + 16u * t] = 0xC0DE0000u + lidx;
+    }
+    workgroupBarrier();
+    out[8u + lidx] = b[lidx];
+    out[16u + lidx] = t;
+}
+)";
+
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(shader, "main");
+    wgpu::Buffer outputBuffer = CreateBuffer(32);
+
+    wgpu::BindGroup bindGroup =
+        utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0), {{0, outputBuffer}});
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+    pass.SetPipeline(pipeline);
+    pass.SetBindGroup(0, bindGroup);
+    pass.DispatchWorkgroups(1);
+    pass.End();
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    std::vector<uint32_t> expected(24, 0u);
+    for (uint32_t i = 0; i < 8; ++i) {
+        expected[i] = 0xA0A00000u + i;
+        expected[8 + i] = 0xB0B00000u + i;
+        expected[16 + i] = 0u;
+    }
+    EXPECT_BUFFER_U32_RANGE_EQ(expected.data(), outputBuffer, 0, expected.size());
+}
+
 DAWN_INSTANTIATE_TEST(ShaderTests,
                       D3D11Backend(),
                       D3D12Backend(),

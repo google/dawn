@@ -197,7 +197,7 @@ enum class Toggle {
     VulkanUseRasterizationOrderAttachmentAccess,
     VulkanForceStaticSamplersForExternalTextures,
     D3D12UseHLSL2021,
-    MetalFixU32DivMod,
+    GuardU32DivMod,
     VulkanSleepAfterLostDeviceWait,
     VulkanReplaceWorkgroupAtomicStoreWithExchange,
     VulkanDisallowNPOTDepthStencilMipmaps,

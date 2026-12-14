@@ -144,6 +144,9 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
         if (options.workarounds.guard_conversions_and_bitcasts) {
             return Failure("guard_conversions_and_bitcasts requires non_constant_zero_offset");
         }
+        if (options.workarounds.guard_u32_div_mod) {
+            return Failure("guard_u32_div_mod requires non_constant_zero_offset");
+        }
     }
     TINT_CHECK_RESULT_UNWRAP(immediate_data_layout, core::ir::transform::PrepareImmediateData(
                                                         module, immediate_data_config));
@@ -272,15 +275,16 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
     // GuardOperandsAndResults runs after core polyfills and before GLSL dialect lowering (so
     // core builtins like countOneBits and quantizeToF16 are still core IR) and before
     // DecomposeAccess decomposes the immediate block and BitcastPolyfill lowers core bitcasts.
-    if (options.workarounds.guard_conversions_and_bitcasts) {
-        core::ir::transform::GuardOperandsAndResultsConfig guard_config{
-            .immediate_data_layout = immediate_data_layout,
-            .nontrivial_numeric_convert_results = true,
-            .int_to_float_bitcast_operands = true,
-            .f16_to_int_bitcast_results = true,
-            .pack_unpack_and_quantize_results = true,
-            .count_one_bits_results = true,
-        };
+    core::ir::transform::GuardOperandsAndResultsConfig guard_config{
+        .immediate_data_layout = immediate_data_layout,
+        .nontrivial_numeric_convert_results = options.workarounds.guard_conversions_and_bitcasts,
+        .int_to_float_bitcast_operands = options.workarounds.guard_conversions_and_bitcasts,
+        .f16_to_int_bitcast_results = options.workarounds.guard_conversions_and_bitcasts,
+        .pack_unpack_and_quantize_results = options.workarounds.guard_conversions_and_bitcasts,
+        .count_one_bits_results = options.workarounds.guard_conversions_and_bitcasts,
+        .u32_div_mod_lhs_operands = options.workarounds.guard_u32_div_mod,
+    };
+    if (guard_config.AnyEnabled()) {
         TINT_CHECK_RESULT(core::ir::transform::GuardOperandsAndResults(module, guard_config));
     }
 

@@ -399,12 +399,14 @@ ResultOrUnknownError<ShaderModule::ModuleAndSpirv> ShaderModule::GetHandleAndSpi
         GetDevice()->IsToggleEnabled(Toggle::SplitEntryBlockForLargeArrays);
     const bool guardConversionsAndBitcasts =
         GetDevice()->IsToggleEnabled(Toggle::GuardConversionsAndBitcasts);
+    const bool guardU32DivMod = GetDevice()->IsToggleEnabled(Toggle::GuardU32DivMod);
     req.tintOptions.workarounds.guard_control_flow_conditions = guardControlFlowConditions;
     req.tintOptions.workarounds.split_large_blocks = splitLargeBlocks;
     req.tintOptions.workarounds.split_entry_block_for_large_arrays = splitEntryBlockForLargeArrays;
     req.tintOptions.workarounds.guard_conversions_and_bitcasts = guardConversionsAndBitcasts;
+    req.tintOptions.workarounds.guard_u32_div_mod = guardU32DivMod;
     if (guardControlFlowConditions || splitLargeBlocks || splitEntryBlockForLargeArrays ||
-        guardConversionsAndBitcasts) {
+        guardConversionsAndBitcasts || guardU32DivMod) {
         if (req.stage == SingleShaderStage::Compute) {
             req.tintOptions.non_constant_zero_offset = GetImmediateByteOffsetInPipeline(
                 &ComputeImmediates::nonConstantZero, in.immediateMask);

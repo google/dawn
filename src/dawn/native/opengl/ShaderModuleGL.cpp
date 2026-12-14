@@ -446,9 +446,11 @@ ResultOrUnknownError<std::string> ShaderModule::CompileShader(
         GetDevice()->IsToggleEnabled(Toggle::SplitEntryBlockForLargeArrays);
     bool guardConversionsAndBitcasts =
         GetDevice()->IsToggleEnabled(Toggle::GuardConversionsAndBitcasts);
+    bool guardU32DivMod = GetDevice()->IsToggleEnabled(Toggle::GuardU32DivMod);
     req.tintOptions.workarounds.guard_control_flow_conditions = guardControlFlowConditions;
     req.tintOptions.workarounds.split_entry_block_for_large_arrays = splitEntryBlockForLargeArrays;
     req.tintOptions.workarounds.guard_conversions_and_bitcasts = guardConversionsAndBitcasts;
+    req.tintOptions.workarounds.guard_u32_div_mod = guardU32DivMod;
 
     // If the size or alignment of the vertex and fragment stage immediate variables differ (e.g.,
     // the vertex shader immediates contain a vec4 and the fragment shader do not), the generated
@@ -480,7 +482,7 @@ ResultOrUnknownError<std::string> ShaderModule::CompileShader(
     }
 
     if (guardControlFlowConditions || splitEntryBlockForLargeArrays ||
-        guardConversionsAndBitcasts) {
+        guardConversionsAndBitcasts || guardU32DivMod) {
         req.tintOptions.non_constant_zero_offset =
             stage == SingleShaderStage::Compute
                 ? GetImmediateByteOffsetInPipeline(&ComputeImmediates::nonConstantZero,

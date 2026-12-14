@@ -583,6 +583,11 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         Toggle::GuardControlFlowConditions,
         mVendorId == gpu_info::kVendorID_ImgTec || gpu_info::IsQualcommPCI(mVendorId));
 
+    // crbug.com/595259345: Mix a non-constant zero immediate into the LHS of unsigned 32-bit
+    // integer divide and modulo instructions to work around a PowerVR shader compiler bug.
+    // TODO(https://crbug.com/595259345): Limit this to old drivers once there's a driver fix.
+    deviceToggles->Default(Toggle::GuardU32DivMod, mVendorId == gpu_info::kVendorID_ImgTec);
+
     // crbug.com/592786300, crbug.com/592782546, crbug.com/593169617: Mix a non-constant zero
     // immediate into type conversions, pack/unpack/quantize/bitCount builtins, and int->float /
     // f16->int bitcasts to work around Mali's fold_combiners and transform_bitwise_cast bugs.

@@ -1163,5 +1163,57 @@ TEST_F(GlslWriterTest, GuardConversionsAndBitcasts_MissingOffsetFails) {
               "guard_conversions_and_bitcasts requires non_constant_zero_offset");
 }
 
+TEST_F(GlslWriterTest, GuardU32DivMod) {
+    auto* buf = b.Var("buf", ty.ptr<storage, read_write>(ty.u32()));
+    buf->SetBindingPoint(0, 0);
+    mod.root_block->Append(buf);
+
+    auto* func = b.ComputeFunction("main");
+    b.Append(func->Block(), [&] {
+        auto* x = b.Load(buf);
+        auto* q = b.Divide(x, 3_u);
+        auto* r = b.Modulo(x, 5_u);
+        b.Store(buf, b.Add(q, r));
+        b.Return(func);
+    });
+
+    Options options;
+    options.workarounds.guard_u32_div_mod = true;
+    options.non_constant_zero_offset = 0;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure().reason;
+    EXPECT_EQ(output_.glsl, GlslHeader() + R"(
+layout(binding = 0, std430)
+buffer buf_block_1_ssbo {
+  uint inner;
+} v;
+layout(location = 0) uniform uint tint_immediates[1];
+uint tint_mod_u32(uint lhs, uint rhs) {
+  uint v_1 = mix(rhs, 1u, (rhs == 0u));
+  return (lhs - (((lhs | tint_immediates[0u]) / v_1) * v_1));
+}
+uint tint_div_u32(uint lhs, uint rhs) {
+  return ((lhs | tint_immediates[0u]) / mix(rhs, 1u, (rhs == 0u)));
+}
+layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
+void main() {
+  uint v_2 = v.inner;
+  uint v_3 = tint_div_u32(v_2, 3u);
+  v.inner = (v_3 + tint_mod_u32(v_2, 5u));
+}
+)");
+}
+
+TEST_F(GlslWriterTest, GuardU32DivMod_MissingOffsetFails) {
+    auto* func = b.ComputeFunction("main");
+    b.Append(func->Block(), [&] { b.Return(func); });
+
+    Options options;
+    options.workarounds.guard_u32_div_mod = true;
+    auto result = Generate(options);
+    ASSERT_NE(result, Success);
+    EXPECT_EQ(result.Failure().reason, "guard_u32_div_mod requires non_constant_zero_offset");
+}
+
 }  // namespace
 }  // namespace tint::glsl::writer

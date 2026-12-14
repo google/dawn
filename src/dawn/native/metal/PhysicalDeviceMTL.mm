@@ -594,7 +594,7 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         // Confirmed to be fixed starting in macOS 26.6.0 build 25G70, so check for 26.6.1 to be
         // sure that we have the fix.
         if (!IsMacOSVersionAtLeast(26, 6, 1)) {
-            deviceToggles->Default(Toggle::MetalFixU32DivMod, true);
+            deviceToggles->Default(Toggle::GuardU32DivMod, true);
         }
 
         // Workaround for Apple Metal compiler bug with extract_bits(x, 32, 0) causing UB

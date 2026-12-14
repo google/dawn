@@ -848,9 +848,10 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
     {Toggle::D3D12UseHLSL2021,
      {"d3d12_use_hlsl_2021", "Use HLSL 2021 when targeting DXC.", "https://crbug.com/508342536",
       ToggleStage::Device}},
-    {Toggle::MetalFixU32DivMod,
-     {"metal_fix_u32_div_mod",
-      "Workaround a driver bug on Apple Silicon with u32 div and mod operations.",
+    {Toggle::GuardU32DivMod,
+     {"guard_u32_div_mod",
+      "Mix a non-constant zero immediate into the LHS of unsigned 32-bit integer divide and "
+      "modulo operations to work around driver compiler bugs.",
       "https://crbug.com/517225032", ToggleStage::Device}},
     {Toggle::VulkanSleepAfterLostDeviceWait,
      {"vulkan_sleep_after_lost_device_wait",

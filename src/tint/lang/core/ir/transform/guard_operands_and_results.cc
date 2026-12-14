@@ -32,6 +32,7 @@
 #include "src/tint/lang/core/fluent_types.h"
 #include "src/tint/lang/core/ir/builder.h"
 #include "src/tint/lang/core/ir/convert.h"
+#include "src/tint/lang/core/ir/core_binary.h"
 #include "src/tint/lang/core/ir/core_builtin_call.h"
 #include "src/tint/lang/core/ir/module.h"
 #include "src/tint/lang/core/ir/traverse.h"
@@ -131,6 +132,16 @@ struct State {
                         ->IsAnyOf<core::type::F32, core::type::F16, core::type::I32,
                                   core::type::U32>()) {
                     results_to_guard.Push(convert);
+                }
+            },
+            [&](core::ir::CoreBinary* binary) {
+                if (!config.u32_div_mod_lhs_operands) {
+                    return;
+                }
+                if ((binary->Op() == core::BinaryOp::kDivide ||
+                     binary->Op() == core::BinaryOp::kModulo) &&
+                    binary->LHS()->Type()->DeepestElement()->Is<core::type::U32>()) {
+                    operands_to_guard.Push({binary, core::ir::CoreBinary::kLhsOperandOffset});
                 }
             },
             [&](core::ir::CoreBuiltinCall* builtin) {

@@ -48,6 +48,7 @@ class IR_GuardOperandsAndResultsTest : public TransformTest {
         bool f16_to_int_bitcast_results = false;
         bool pack_unpack_and_quantize_results = false;
         bool count_one_bits_results = false;
+        bool u32_div_mod_lhs_operands = false;
     };
 
     static Flags AllFlags() {
@@ -57,6 +58,7 @@ class IR_GuardOperandsAndResultsTest : public TransformTest {
             .f16_to_int_bitcast_results = true,
             .pack_unpack_and_quantize_results = true,
             .count_one_bits_results = true,
+            .u32_div_mod_lhs_operands = true,
         };
     }
 
@@ -83,6 +85,7 @@ class IR_GuardOperandsAndResultsTest : public TransformTest {
             .f16_to_int_bitcast_results = flags.f16_to_int_bitcast_results,
             .pack_unpack_and_quantize_results = flags.pack_unpack_and_quantize_results,
             .count_one_bits_results = flags.count_one_bits_results,
+            .u32_div_mod_lhs_operands = flags.u32_div_mod_lhs_operands,
         };
         Run(GuardOperandsAndResults, config);
     }
@@ -914,6 +917,151 @@ $B1: {  # root
 )";
 
     RunTransform({.count_one_bits_results = true});
+
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_GuardOperandsAndResultsTest, UnsignedDivMod_ScalarAndVector) {
+    auto* x = b.FunctionParam<u32>("x");
+    auto* y = b.FunctionParam<u32>("y");
+    auto* vx = b.FunctionParam<vec3<u32>>("vx");
+    auto* vy = b.FunctionParam<vec3<u32>>("vy");
+    auto* func = b.Function("foo", ty.void_());
+    func->SetParams({x, y, vx, vy});
+    b.Append(func->Block(), [&] {
+        b.Let("sd", b.Divide(x, y));
+        b.Let("sm", b.Modulo(x, y));
+        b.Let("vd", b.Divide(vx, vy));
+        b.Let("vm", b.Modulo(vx, vy));
+        b.Return(func);
+    });
+
+    auto* src = R"(
+%foo = func(%x:u32, %y:u32, %vx:vec3<u32>, %vy:vec3<u32>):void {
+  $B1: {
+    %6:u32 = div %x, %y
+    %sd:u32 = let %6
+    %8:u32 = mod %x, %y
+    %sm:u32 = let %8
+    %10:vec3<u32> = div %vx, %vy
+    %vd:vec3<u32> = let %10
+    %12:vec3<u32> = mod %vx, %vy
+    %vm:vec3<u32> = let %12
+    ret
+  }
+}
+)";
+    EXPECT_EQ(src, str());
+
+    auto* expect = R"(
+tint_immediate_data_struct = struct @align(4), @block {
+  a:f32 @offset(0)
+  tint_non_constant_zero:u32 @offset(8)
+  b:f32 @offset(16)
+}
+
+$B1: {  # root
+  %tint_immediate_data:ptr<immediate, tint_immediate_data_struct, read> = var
+}
+
+%foo = func(%x:u32, %y:u32, %vx:vec3<u32>, %vy:vec3<u32>):void {
+  $B2: {
+    %7:ptr<immediate, u32, read> = access %tint_immediate_data, 1u
+    %8:u32 = load %7
+    %9:vec3<u32> = construct %8, %8, %8
+    %10:u32 = or %x, %8
+    %11:u32 = div %10, %y
+    %sd:u32 = let %11
+    %13:u32 = or %x, %8
+    %14:u32 = mod %13, %y
+    %sm:u32 = let %14
+    %16:vec3<u32> = or %vx, %9
+    %17:vec3<u32> = div %16, %vy
+    %vd:vec3<u32> = let %17
+    %19:vec3<u32> = or %vx, %9
+    %20:vec3<u32> = mod %19, %vy
+    %vm:vec3<u32> = let %20
+    ret
+  }
+}
+)";
+
+    RunTransform({.u32_div_mod_lhs_operands = true});
+
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_GuardOperandsAndResultsTest, UnsignedDivMod_SkipsSignedFloatAndOtherOps) {
+    auto* i1 = b.FunctionParam<i32>("i1");
+    auto* i2 = b.FunctionParam<i32>("i2");
+    auto* f1 = b.FunctionParam<f32>("f1");
+    auto* f2 = b.FunctionParam<f32>("f2");
+    auto* u1 = b.FunctionParam<u32>("u1");
+    auto* u2 = b.FunctionParam<u32>("u2");
+    auto* func = b.Function("foo", ty.void_());
+    func->SetParams({i1, i2, f1, f2, u1, u2});
+    b.Append(func->Block(), [&] {
+        b.Let("id", b.Divide(i1, i2));
+        b.Let("im", b.Modulo(i1, i2));
+        b.Let("fd", b.Divide(f1, f2));
+        b.Let("fm", b.Modulo(f1, f2));
+        b.Let("ua", b.Add(u1, u2));
+        b.Let("um", b.Multiply(u1, u2));
+        b.Return(func);
+    });
+
+    auto* src = R"(
+%foo = func(%i1:i32, %i2:i32, %f1:f32, %f2:f32, %u1:u32, %u2:u32):void {
+  $B1: {
+    %8:i32 = div %i1, %i2
+    %id:i32 = let %8
+    %10:i32 = mod %i1, %i2
+    %im:i32 = let %10
+    %12:f32 = div %f1, %f2
+    %fd:f32 = let %12
+    %14:f32 = mod %f1, %f2
+    %fm:f32 = let %14
+    %16:u32 = add %u1, %u2
+    %ua:u32 = let %16
+    %18:u32 = mul %u1, %u2
+    %um:u32 = let %18
+    ret
+  }
+}
+)";
+    EXPECT_EQ(src, str());
+
+    auto* expect = R"(
+tint_immediate_data_struct = struct @align(4), @block {
+  a:f32 @offset(0)
+  tint_non_constant_zero:u32 @offset(8)
+  b:f32 @offset(16)
+}
+
+$B1: {  # root
+  %tint_immediate_data:ptr<immediate, tint_immediate_data_struct, read> = var
+}
+
+%foo = func(%i1:i32, %i2:i32, %f1:f32, %f2:f32, %u1:u32, %u2:u32):void {
+  $B2: {
+    %9:i32 = div %i1, %i2
+    %id:i32 = let %9
+    %11:i32 = mod %i1, %i2
+    %im:i32 = let %11
+    %13:f32 = div %f1, %f2
+    %fd:f32 = let %13
+    %15:f32 = mod %f1, %f2
+    %fm:f32 = let %15
+    %17:u32 = add %u1, %u2
+    %ua:u32 = let %17
+    %19:u32 = mul %u1, %u2
+    %um:u32 = let %19
+    ret
+  }
+}
+)";
+
+    RunTransform({.u32_div_mod_lhs_operands = true});
 
     EXPECT_EQ(expect, str());
 }
