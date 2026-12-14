@@ -43,7 +43,7 @@ BufferMock::BufferMock(DeviceMock* device,
     mAllocatedSize = allocatedSizeOverride.value_or(GetSize());
     DAWN_ASSERT(mAllocatedSize >= GetSize());
     // SAFETY: Test-only code.
-    mBackingData = DAWN_UNSAFE_BUFFERS(HeapArray<std::byte>::Uninit(mAllocatedSize.value()));
+    mBackingData = DAWN_UNSAFE_BUFFERS(HeapArray<std::byte>::Uninit(mAllocatedSize));
 
     ON_CALL(*this, DestroyImpl).WillByDefault([this](DestroyReason reason) {
         this->BufferBase::DestroyImpl(reason);

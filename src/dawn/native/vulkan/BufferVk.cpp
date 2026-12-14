@@ -277,7 +277,7 @@ MaybeError Buffer::Initialize(bool mappedAtCreation) {
     // VkmemoryRequirements. See https://gitlab.khronos.org/vulkan/vulkan/issues/1904
     // Any size with one of two top bits of VkDeviceSize set is a HUGE allocation and we can
     // safely return an OOM error.
-    if (mAllocatedSize.value() & (uint64_t{3} << uint64_t{62})) {
+    if (mAllocatedSize & (uint64_t{3} << uint64_t{62})) {
         return DAWN_OUT_OF_MEMORY_ERROR("Buffer size is HUGE and could cause overflows");
     }
 
@@ -285,7 +285,7 @@ MaybeError Buffer::Initialize(bool mappedAtCreation) {
     createInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     createInfo.pNext = nullptr;
     createInfo.flags = 0;
-    createInfo.size = mAllocatedSize.value();
+    createInfo.size = mAllocatedSize;
     // Add CopyDst for non-mappable buffer initialization with mappedAtCreation
     // and robust resource initialization.
     createInfo.usage = VulkanBufferUsage(GetInternalUsage() | wgpu::BufferUsage::CopyDst);
@@ -332,7 +332,7 @@ MaybeError Buffer::Initialize(bool mappedAtCreation) {
             // interferes with using the UploadData() fast path.
             if (device->IsToggleEnabled(Toggle::NonzeroClearResourcesOnCreationForTesting)) {
                 DAWN_TRY(MapMemoryAndPerformOperation(
-                    0, checked_cast<size_t>(mAllocatedSize.value()),
+                    0, checked_cast<size_t>(mAllocatedSize),
                     [](Span<std::byte> mapped) { mapped.FillBytes(std::byte(0x01)); }));
             }
             if (device->IsToggleEnabled(Toggle::LazyClearResourceOnFirstUse) &&
@@ -379,7 +379,7 @@ MaybeError Buffer::InitializeHostMapped(const BufferHostMappedPointer* hostMappe
     createInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     createInfo.pNext = &externalMemoryCreateInfo;
     createInfo.flags = 0;
-    createInfo.size = mAllocatedSize.value();
+    createInfo.size = mAllocatedSize;
     createInfo.usage = VulkanBufferUsage(GetInternalUsage());
     createInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     createInfo.queueFamilyIndexCount = 0;
@@ -428,7 +428,7 @@ MaybeError Buffer::InitializeHostMapped(const BufferHostMappedPointer* hostMappe
     VkMemoryAllocateInfo allocateInfo;
     allocateInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
     allocateInfo.pNext = nullptr;
-    allocateInfo.allocationSize = mAllocatedSize.value();
+    allocateInfo.allocationSize = mAllocatedSize;
     allocateInfo.memoryTypeIndex = memoryTypeIndex;
 
     VkImportMemoryHostPointerInfoEXT importMemoryHostPointerInfo;
@@ -675,7 +675,7 @@ MaybeError Buffer::UploadData(uint64_t bufferOffset, Span<const std::byte> data)
 
     // If the buffer needs initialization request the full buffer is mapped.
     bool needsZeroInitialization = NeedsInitialization() && data.size() < GetSize();
-    uint64_t mapSize = needsZeroInitialization ? mAllocatedSize.value() : data.size();
+    uint64_t mapSize = needsZeroInitialization ? mAllocatedSize : data.size();
     uint64_t mapOffset = needsZeroInitialization ? 0 : bufferOffset;
 
     return MapMemoryAndPerformOperation(  //
@@ -717,7 +717,7 @@ MaybeError Buffer::MapMemoryAndPerformOperation(size_t requestedOffset,
         // TODO(crbug.com/dawn/774): Persistently map frequently updated buffers instead of
         // mapping/unmapping each time.
         VkDeviceSize offset = mMemoryAllocation.GetOffset();
-        VkDeviceSize mapSize = mAllocatedSize.value();
+        VkDeviceSize mapSize = mAllocatedSize;
         if (mHostCoherent) {
             // We can map only the part of the buffer we need to upload the data.
             // We avoid this for non-coherent memory as the mapping needs to be aligned to
@@ -741,7 +741,7 @@ MaybeError Buffer::MapMemoryAndPerformOperation(size_t requestedOffset,
     mappedMemoryRange.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
     mappedMemoryRange.memory = deviceMemory;
     mappedMemoryRange.offset = mMemoryAllocation.GetOffset();
-    mappedMemoryRange.size = mAllocatedSize.value();
+    mappedMemoryRange.size = mAllocatedSize;
     if (!mHostCoherent) {
         // For non-coherent memory we need to explicitly invalidate the memory range to make
         // available GPU writes visible.

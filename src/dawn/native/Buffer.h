@@ -235,7 +235,7 @@ class BufferBase : public SharedResource, public WeakRefSupport<BufferBase>, pub
     size_t MapOffset() const;
     size_t MapSize() const;
 
-    std::optional<uint64_t> mAllocatedSize{};
+    uint64_t mAllocatedSize = 0;
 
   private:
     class MapAsyncEvent;

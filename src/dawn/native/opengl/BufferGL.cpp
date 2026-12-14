@@ -74,7 +74,7 @@ ResultOrError<Ref<Buffer>> Buffer::Create(Device* device,
         DAWN_GL_TRY(gl, GenBuffers(1, &buffer->mBuffer));
         DAWN_GL_TRY(gl, BindBuffer(GL_ARRAY_BUFFER, buffer->mBuffer));
 
-        auto allocatedSize = buffer->mAllocatedSize.value();
+        auto allocatedSize = buffer->mAllocatedSize;
         if (clear) {
             std::vector<uint8_t> clearValues(checked_cast<size_t>(allocatedSize), 1u);
             DAWN_GL_TRY_ALWAYS_CHECK(

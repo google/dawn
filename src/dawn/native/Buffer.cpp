@@ -598,7 +598,8 @@ uint64_t BufferBase::GetSize() const {
 
 uint64_t BufferBase::GetAllocatedSize() const {
     // The backend must initialize this value.
-    return mAllocatedSize.value();
+    DAWN_ASSERT(mAllocatedSize >= mSize);
+    return mAllocatedSize;
 }
 
 wgpu::BufferUsage BufferBase::GetInternalUsage() const {
