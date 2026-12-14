@@ -305,6 +305,10 @@ MaybeError Texture::InitializeAsInternalTexture() {
         device->AllocateMemory(resourceHeapKind, resourceDescriptor, D3D12_RESOURCE_STATE_COMMON,
                                bytesPerBlock, forceAllocateAsCommittedResource));
 
+    // The allocator may have padded the resource with extra array slices (see
+    // Toggle::D3D12AllocateExtraMemoryFor2DArrayColorTexture), so record the real size.
+    mAllocatedSize.depthOrArrayLayers = GetD3D12Resource()->GetDesc().DepthOrArraySize;
+
     SetLabelImpl();
 
     if (applyForceClearCopyableDepthStencilTextureOnCreationToggle ||
@@ -344,7 +348,9 @@ MaybeError Texture::InitializeAsSwapChainTexture(ComPtr<ID3D12Resource> d3d12Tex
 }
 
 Texture::Texture(Device* device, const UnpackedPtr<TextureDescriptor>& descriptor)
-    : Base(device, descriptor), mSubresourceStateAndDecay(InitialSubresourceStateAndDecay()) {}
+    : Base(device, descriptor),
+      mAllocatedSize(descriptor->size),
+      mSubresourceStateAndDecay(InitialSubresourceStateAndDecay()) {}
 
 Texture::~Texture() = default;
 
@@ -366,6 +372,10 @@ ID3D12Resource* Texture::GetD3D12Resource() const {
 
 D3D12_RESOURCE_FLAGS Texture::GetD3D12ResourceFlags() const {
     return mD3D12ResourceFlags;
+}
+
+const Extent3D& Texture::GetAllocatedSize() const {
+    return mAllocatedSize;
 }
 
 DXGI_FORMAT Texture::GetD3D12CopyableSubresourceFormat(Aspect aspect) const {
@@ -604,13 +614,17 @@ void Texture::TransitionSubresourceRange(std::vector<D3D12_RESOURCE_BARRIER>* ba
     barrier.Transition.StateBefore = lastState;
     barrier.Transition.StateAfter = newState;
 
+    // If the allocation is padded, ALL_SUBRESOURCES would also transition the extra array slices,
+    // which must never be accessed.
+    const bool isPadded = GetAllocatedSize().depthOrArrayLayers != GetBaseSize().depthOrArrayLayers;
     // Currently Stencil8 is implemented with DXGI_FORMAT_D24_UNORM_S8_UINT, while we can only
     // choose the stencil aspect for Stencil8 textures, so actually we cannot select the full
     // subresource range on the Stencil8 textures.
-    bool isFullRange =
-        range.baseArrayLayer == 0 && range.baseMipLevel == 0 &&
-        range.layerCount == GetArrayLayers() && range.levelCount == GetNumMipLevels() &&
-        range.aspects == GetFormat().aspects && GetFormat().format != wgpu::TextureFormat::Stencil8;
+    bool isFullRange = range.baseArrayLayer == 0 && range.baseMipLevel == 0 &&
+                       range.layerCount == GetArrayLayers() &&
+                       range.levelCount == GetNumMipLevels() &&
+                       range.aspects == GetFormat().aspects &&
+                       GetFormat().format != wgpu::TextureFormat::Stencil8 && !isPadded;
 
     // Use a single transition for all subresources if possible.
     if (isFullRange) {

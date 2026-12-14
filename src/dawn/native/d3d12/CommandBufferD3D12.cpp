@@ -103,6 +103,16 @@ bool CanUseCopyResource(const TextureCopy& src,
     const TexelExtent3D& srcSize = src.texture->GetSize(src.aspect);
     const TexelExtent3D& dstSize = dst.texture->GetSize(dst.aspect);
 
+    // A padded allocation has extra array slices that must never be accessed. CopyResource copies
+    // every physical subresource, so it cannot be used when either resource is padded.
+    auto IsPadded = [](const auto& texture) {
+        return texture->GetAllocatedSize().depthOrArrayLayers !=
+               texture->GetBaseSize().depthOrArrayLayers;
+    };
+    if (IsPadded(ToBackend(src.texture)) || IsPadded(ToBackend(dst.texture))) {
+        return false;
+    }
+
     // https://docs.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12graphicscommandlist-copyresource
     // In order to use D3D12's copy resource, the textures must be the same dimensions, and
     // the copy must be of the entire resource.
