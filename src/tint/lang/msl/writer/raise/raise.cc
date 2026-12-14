@@ -40,6 +40,7 @@
 #include "src/tint/lang/core/ir/transform/collapse_subgroup_min_max.h"
 #include "src/tint/lang/core/ir/transform/conversion_polyfill.h"
 #include "src/tint/lang/core/ir/transform/demote_to_helper.h"
+#include "src/tint/lang/core/ir/transform/guard_operands_and_results.h"
 #include "src/tint/lang/core/ir/transform/multiplanar_external_texture.h"
 #include "src/tint/lang/core/ir/transform/polyfill_bool_vector_dynamic_loads.h"
 #include "src/tint/lang/core/ir/transform/polyfill_bool_vector_dynamic_stores.h"
@@ -73,7 +74,6 @@
 #include "src/tint/lang/msl/writer/raise/cooperative_tensors.h"
 #include "src/tint/lang/msl/writer/raise/decompose_buffer.h"
 #include "src/tint/lang/msl/writer/raise/fix_type_layout.h"
-#include "src/tint/lang/msl/writer/raise/fix_u32_div_mod.h"
 #include "src/tint/lang/msl/writer/raise/module_constant.h"
 #include "src/tint/lang/msl/writer/raise/module_scope_vars.h"
 #include "src/tint/lang/msl/writer/raise/resource_table_helper.h"
@@ -288,11 +288,12 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
         TINT_CHECK_RESULT(raise::ArgumentBuffers(module, cfg));
     }
 
-    if (options.workarounds.fix_u32_div_mod) {
-        raise::FixU32DivModConfig config{
+    if (options.workarounds.guard_u32_div_mod) {
+        core::ir::transform::GuardOperandsAndResultsConfig guard_config{
             .immediate_data_layout = immediate_data_layout,
+            .u32_div_mod_lhs_operands = true,
         };
-        TINT_CHECK_RESULT(raise::FixU32DivMod(module, config));
+        TINT_CHECK_RESULT(core::ir::transform::GuardOperandsAndResults(module, guard_config));
     }
 
     // ChangeImmediateToUniform must come before ModuleScopeVars

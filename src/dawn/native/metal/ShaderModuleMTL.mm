@@ -337,7 +337,7 @@ ResultOrUnknownError<CacheResult<MslCompilation>> TranslateToMSL(
         device->IsToggleEnabled(Toggle::MetalReplaceWorkgroupBoolWithU32);
     req.tintOptions.workarounds.collapse_subgroup_min_max =
         device->IsToggleEnabled(Toggle::CollapseSubgroupMinMax);
-    req.tintOptions.workarounds.fix_u32_div_mod = device->IsToggleEnabled(Toggle::GuardU32DivMod);
+    req.tintOptions.workarounds.guard_u32_div_mod = device->IsToggleEnabled(Toggle::GuardU32DivMod);
     req.tintOptions.workarounds.polyfill_bool_vec_dynamic_load =
         device->IsToggleEnabled(Toggle::PolyfillBoolVecDynamicLoad);
     req.tintOptions.workarounds.polyfill_bool_vec_dynamic_store =
