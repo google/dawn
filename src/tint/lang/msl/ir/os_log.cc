@@ -45,7 +45,7 @@ OsLog::~OsLog() = default;
 
 OsLog* OsLog::Clone(core::ir::CloneContext& ctx) {
     auto* new_result = ctx.Clone(Result());
-    auto new_args = ctx.Clone<OsLog::kDefaultNumOperands>(Args());
+    auto new_args = ctx.Remap<OsLog::kDefaultNumOperands>(Args());
     return ctx.ir.CreateInstruction<OsLog>(new_result, new_args);
 }
 
