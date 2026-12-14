@@ -32,9 +32,7 @@ void main() {
       v2b[i] = true;
       v3b[i] = true;
       v4b[i] = true;
-      {
-        i = asint((asuint(i) + 1u));
-      }
+      i = asint((asuint(i) + 1u));
     }
   }
 }

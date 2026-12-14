@@ -54,23 +54,21 @@ void main() {
       } else {
         break;
       }
-      {
-        uint tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-        int v_10 = idx4();
-        int v_11 = idx5();
-        uint v_12 = 0u;
-        buffer.GetDimensions(v_12);
-        uint v_13 = ((v_12 / 64u) - 1u);
-        uint v_14 = min(uint(v_10), v_13);
-        uint v_15 = (v_14 * 64u);
-        uint v_16 = (min(uint(v_11), 3u) * 16u);
-        int v_17 = idx6();
-        int v_18 = asint((asuint(asint(buffer.Load((((0u + v_15) + v_16) + (min(uint(v_17), 3u) * 4u))))) - 1u));
-        buffer.Store((((0u + v_15) + v_16) + (min(uint(v_17), 3u) * 4u)), asuint(v_18));
-      }
+      uint tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      int v_10 = idx4();
+      int v_11 = idx5();
+      uint v_12 = 0u;
+      buffer.GetDimensions(v_12);
+      uint v_13 = ((v_12 / 64u) - 1u);
+      uint v_14 = min(uint(v_10), v_13);
+      uint v_15 = (v_14 * 64u);
+      uint v_16 = (min(uint(v_11), 3u) * 16u);
+      int v_17 = idx6();
+      int v_18 = asint((asuint(asint(buffer.Load((((0u + v_15) + v_16) + (min(uint(v_17), 3u) * 4u))))) - 1u));
+      buffer.Store((((0u + v_15) + v_16) + (min(uint(v_17), 3u) * 4u)), asuint(v_18));
     }
   }
 }

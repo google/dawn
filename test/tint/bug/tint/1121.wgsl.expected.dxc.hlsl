@@ -123,9 +123,7 @@ void main_inner(uint3 GlobalInvocationID) {
               float4 v_20 = p;
               uint v_21 = i;
               dp = (v_19 + min(0.0f, dot(v_20, frustumPlanes[v_21])));
-              {
-                i = (i + 1u);
-              }
+              i = (i + 1u);
             }
           }
           if ((dp >= 0.0f)) {
@@ -164,13 +162,11 @@ void main_inner(uint3 GlobalInvocationID) {
           x = asint((asuint(x) + 1u));
         }
       }
-      {
-        uint tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-        y = asint((asuint(y) + 1u));
-      }
+      uint tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      y = asint((asuint(y) + 1u));
     }
   }
 }

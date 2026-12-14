@@ -113,13 +113,13 @@ void _skslMain(FSIn _stageIn, inout FSOut _stageOut) {
             float4 v_12 = _71_g;
             float4 v_13 = float4((_skTemp13).xxxx);
             _71_g = (((uint4((uint(v_11)).xxxx) == uint4(0u, 1u, 2u, 3u))) ? (v_13) : (v_12));
-            {
-              uint tint_low_inc_1 = (tint_loop_idx_1.x - 1u);
-              tint_loop_idx_1.x = tint_low_inc_1;
-              uint tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
-              tint_loop_idx_1.y = (tint_loop_idx_1.y - tint_carry_1);
-              _72_h = asint((asuint(_72_h) + 1u));
-              if ((_72_h >= int(4))) { break; }
+            uint tint_low_inc_1 = (tint_loop_idx_1.x - 1u);
+            tint_loop_idx_1.x = tint_low_inc_1;
+            uint tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
+            tint_loop_idx_1.y = (tint_loop_idx_1.y - tint_carry_1);
+            _72_h = asint((asuint(_72_h) + 1u));
+            if ((_72_h >= int(4))) {
+              break;
             }
           }
         }
@@ -135,13 +135,11 @@ void _skslMain(FSIn _stageIn, inout FSOut _stageOut) {
       } else {
         break;
       }
-      {
-        uint tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-        _61_o = asint((asuint(_61_o) + 1u));
-      }
+      uint tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      _61_o = asint((asuint(_61_o) + 1u));
     }
   }
   if ((_56_d == int(0))) {

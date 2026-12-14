@@ -14,9 +14,7 @@ ivec4[4] v_1(uint start_byte_offset) {
         break;
       }
       a[v_2] = ivec4(v.inner[((start_byte_offset + (v_2 * 16u)) / 16u)]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   return a;

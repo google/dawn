@@ -279,9 +279,7 @@ void main_inner(uint tint_local_index) {
         break;
       }
       a[v] = 0u;
-      {
-        idx = (idx + 64u);
-      }
+      idx = (idx + 64u);
     }
   }
   barrier();

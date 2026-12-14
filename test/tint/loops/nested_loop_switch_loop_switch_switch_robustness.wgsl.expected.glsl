@@ -62,22 +62,18 @@ void main() {
                 }
               }
               if (tint_continue_1) {
-                {
-                  uint tint_low_inc_1 = (tint_loop_idx_1.x - 1u);
-                  tint_loop_idx_1.x = tint_low_inc_1;
-                  uint tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
-                  tint_loop_idx_1.y = (tint_loop_idx_1.y - tint_carry_1);
-                  j = int((uint(j) + 2u));
-                }
-                continue;
-              }
-              {
                 uint tint_low_inc_1 = (tint_loop_idx_1.x - 1u);
                 tint_loop_idx_1.x = tint_low_inc_1;
                 uint tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
                 tint_loop_idx_1.y = (tint_loop_idx_1.y - tint_carry_1);
                 j = int((uint(j) + 2u));
+                continue;
               }
+              uint tint_low_inc_1 = (tint_loop_idx_1.x - 1u);
+              tint_loop_idx_1.x = tint_low_inc_1;
+              uint tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
+              tint_loop_idx_1.y = (tint_loop_idx_1.y - tint_carry_1);
+              j = int((uint(j) + 2u));
             }
           }
           tint_continue = true;
@@ -89,22 +85,18 @@ void main() {
         }
       }
       if (tint_continue) {
-        {
-          uint tint_low_inc = (tint_loop_idx.x - 1u);
-          tint_loop_idx.x = tint_low_inc;
-          uint tint_carry = uint((tint_low_inc == 4294967295u));
-          tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-          i = int((uint(i) + 2u));
-        }
-        continue;
-      }
-      {
         uint tint_low_inc = (tint_loop_idx.x - 1u);
         tint_loop_idx.x = tint_low_inc;
         uint tint_carry = uint((tint_low_inc == 4294967295u));
         tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
         i = int((uint(i) + 2u));
+        continue;
       }
+      uint tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      i = int((uint(i) + 2u));
     }
   }
 }

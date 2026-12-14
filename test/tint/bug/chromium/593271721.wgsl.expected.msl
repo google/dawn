@@ -41,9 +41,7 @@ void main_inner(uint li, tint_module_vars_struct tint_module_vars) {
       }
       thread float4* const v_4 = (&t[tint_mod_u32(((j * 5u) + li), 64u)]);
       (*v_4) = t[tint_mod_u32((j + li), 64u)];
-      {
-        j = (j + 1u);
-      }
+      j = (j + 1u);
     }
   }
   acc = (acc + t[63u].w);

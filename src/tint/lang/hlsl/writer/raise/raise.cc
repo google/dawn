@@ -51,6 +51,7 @@
 #include "src/tint/lang/core/ir/transform/remove_terminator_args.h"
 #include "src/tint/lang/core/ir/transform/rename_conflicts.h"
 #include "src/tint/lang/core/ir/transform/replace_array_and_buffer_length.h"
+#include "src/tint/lang/core/ir/transform/replicate_continue_target.h"
 #include "src/tint/lang/core/ir/transform/resource_table.h"
 #include "src/tint/lang/core/ir/transform/robustness.h"
 #include "src/tint/lang/core/ir/transform/signed_integer_polyfill.h"
@@ -77,7 +78,6 @@
 #include "src/tint/lang/hlsl/writer/raise/replace_default_only_switch.h"
 #include "src/tint/lang/hlsl/writer/raise/replace_non_indexable_mat_vec_stores.h"
 #include "src/tint/lang/hlsl/writer/raise/replace_subgroup_matrix_init.h"
-#include "src/tint/lang/hlsl/writer/raise/replicate_continue_target.h"
 #include "src/tint/lang/hlsl/writer/raise/resource_table_helper.h"
 #include "src/tint/lang/hlsl/writer/raise/shader_io.h"
 #include "src/tint/lang/hlsl/writer/raise/split_workgroup_atomics.h"
@@ -416,9 +416,9 @@ Result<RaiseResult> Raise(core::ir::Module& module, const Options& options) {
     // as the HLSL printer, and before RenameConflicts and ValidateFxcLimits so cloned continuing
     // declarations get unique names and are counted against FXC scalar limits.
     {
-        raise::ReplicateContinueTargetConfig cfg;
+        core::ir::transform::ReplicateContinueTargetConfig cfg;
         cfg.preserve_for_loop_update = (options.compiler == Options::Compiler::kFXC);
-        TINT_CHECK_RESULT(raise::ReplicateContinueTarget(module, cfg));
+        TINT_CHECK_RESULT(core::ir::transform::ReplicateContinueTarget(module, cfg));
     }
 
     TINT_CHECK_RESULT(core::ir::transform::RenameConflicts(module));

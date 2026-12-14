@@ -12,12 +12,10 @@ void f() {
       } else {
         break;
       }
-      {
-        uint tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-      }
+      uint tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
     }
   }
   {
@@ -31,12 +29,10 @@ void f() {
       } else {
         break;
       }
-      {
-        uint tint_low_inc_1 = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc_1;
-        uint tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry_1);
-      }
+      uint tint_low_inc_1 = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc_1;
+      uint tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry_1);
     }
   }
   {
@@ -50,12 +46,10 @@ void f() {
       } else {
         break;
       }
-      {
-        uint tint_low_inc_2 = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc_2;
-        uint tint_carry_2 = uint((tint_low_inc_2 == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry_2);
-      }
+      uint tint_low_inc_2 = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc_2;
+      uint tint_carry_2 = uint((tint_low_inc_2 == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry_2);
     }
   }
   {
@@ -69,12 +63,10 @@ void f() {
       } else {
         break;
       }
-      {
-        uint tint_low_inc_3 = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc_3;
-        uint tint_carry_3 = uint((tint_low_inc_3 == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry_3);
-      }
+      uint tint_low_inc_3 = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc_3;
+      uint tint_carry_3 = uint((tint_low_inc_3 == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry_3);
     }
   }
   {
@@ -88,12 +80,10 @@ void f() {
       } else {
         break;
       }
-      {
-        uint tint_low_inc_4 = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc_4;
-        uint tint_carry_4 = uint((tint_low_inc_4 == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry_4);
-      }
+      uint tint_low_inc_4 = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc_4;
+      uint tint_carry_4 = uint((tint_low_inc_4 == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry_4);
     }
   }
   {
@@ -107,12 +97,10 @@ void f() {
       } else {
         break;
       }
-      {
-        uint tint_low_inc_5 = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc_5;
-        uint tint_carry_5 = uint((tint_low_inc_5 == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry_5);
-      }
+      uint tint_low_inc_5 = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc_5;
+      uint tint_carry_5 = uint((tint_low_inc_5 == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry_5);
     }
   }
   {
@@ -126,12 +114,10 @@ void f() {
       } else {
         break;
       }
-      {
-        uint tint_low_inc_6 = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc_6;
-        uint tint_carry_6 = uint((tint_low_inc_6 == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry_6);
-      }
+      uint tint_low_inc_6 = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc_6;
+      uint tint_carry_6 = uint((tint_low_inc_6 == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry_6);
     }
   }
   {
@@ -145,12 +131,10 @@ void f() {
       } else {
         break;
       }
-      {
-        uint tint_low_inc_7 = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc_7;
-        uint tint_carry_7 = uint((tint_low_inc_7 == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry_7);
-      }
+      uint tint_low_inc_7 = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc_7;
+      uint tint_carry_7 = uint((tint_low_inc_7 == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry_7);
     }
   }
 }

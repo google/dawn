@@ -37,9 +37,7 @@ mat2[4] v_8(uint start_byte_offset) {
         break;
       }
       a_2[v_9] = v_3((start_byte_offset + (v_9 * 16u)));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   return a_2;

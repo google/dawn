@@ -38,9 +38,7 @@ void v_1(uint offset, float3x3 obj[1]) {
         break;
       }
       v((offset + (v_2 * 48u)), obj[v_2]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -60,9 +58,7 @@ void v_5(uint offset, S2 obj[1]) {
       }
       S2 v_7 = obj[v_6];
       v_3((offset + (v_6 * 48u)), v_7);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -87,9 +83,7 @@ void v_10(uint offset, S obj[1]) {
       }
       S v_12 = obj[v_11];
       v_9((offset + (v_11 * 48u)), v_12);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -109,9 +103,7 @@ void v_14(uint offset, float3x3 obj[1]) {
         break;
       }
       v_13((offset + (v_15 * 48u)), obj[v_15]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -136,9 +128,7 @@ void v_18(uint offset, S obj[1]) {
       }
       S v_20 = obj[v_19];
       v_17((offset + (v_19 * 48u)), v_20);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -178,9 +168,7 @@ void v_28(uint offset, float3x3 obj[1]) {
         break;
       }
       v_27((offset + (v_29 * 48u)), obj[v_29]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }

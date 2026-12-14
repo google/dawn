@@ -55,9 +55,7 @@ void tint_store_and_preserve_padding(device array<S_packed_vec3, 4>* const targe
         break;
       }
       (tint_store_and_preserve_padding_1((&(*target)[v_3]), value_param[v_3]));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }

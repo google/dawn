@@ -20,9 +20,7 @@ void foo(tint_module_vars_struct tint_module_vars) {
       (*tint_module_vars.v3i)[i] = 1;
       (*tint_module_vars.v4u)[i] = 1u;
       (*tint_module_vars.v2b)[i] = true;
-      {
-        i = as_type<int>((as_type<uint>(i) + 1u));
-      }
+      i = as_type<int>((as_type<uint>(i) + 1u));
     }
   }
 }
@@ -42,9 +40,7 @@ kernel void v() {
         break;
       }
       (foo(tint_module_vars));
-      {
-        i = as_type<int>((as_type<uint>(i) + 1u));
-      }
+      i = as_type<int>((as_type<uint>(i) + 1u));
     }
   }
 }

@@ -19,9 +19,7 @@ void tint_store_and_preserve_padding_4(uint target_indices[1], vec3 value_param[
         break;
       }
       v.inner.b[target_indices[0u]][v_1] = value_param[v_1];
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -34,9 +32,7 @@ void tint_store_and_preserve_padding_3(vec3 value_param[3][3]) {
         break;
       }
       tint_store_and_preserve_padding_4(uint[1](v_2), value_param[v_2]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -54,9 +50,7 @@ void tint_store_and_preserve_padding_1(mat3 value_param[3]) {
         break;
       }
       tint_store_and_preserve_padding_2(uint[1](v_3), value_param[v_3]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }

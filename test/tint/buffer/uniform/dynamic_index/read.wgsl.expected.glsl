@@ -21,9 +21,7 @@ vec3[2] v_2(uint start_byte_offset) {
         break;
       }
       a[v_3] = uintBitsToFloat(v.inner[((start_byte_offset + (v_3 * 16u)) / 16u)].xyz);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   return a;

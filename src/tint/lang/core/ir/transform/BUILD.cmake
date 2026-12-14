@@ -98,6 +98,8 @@ tint_add_target(tint_lang_core_ir_transform lib
   lang/core/ir/transform/rename_conflicts.h
   lang/core/ir/transform/replace_array_and_buffer_length.cc
   lang/core/ir/transform/replace_array_and_buffer_length.h
+  lang/core/ir/transform/replicate_continue_target.cc
+  lang/core/ir/transform/replicate_continue_target.h
   lang/core/ir/transform/resource_table.cc
   lang/core/ir/transform/resource_table.h
   lang/core/ir/transform/resource_table_helper.cc
@@ -185,6 +187,7 @@ tint_add_target(tint_lang_core_ir_transform_test test
   lang/core/ir/transform/remove_uniform_vector_component_loads_test.cc
   lang/core/ir/transform/rename_conflicts_test.cc
   lang/core/ir/transform/replace_array_and_buffer_length_test.cc
+  lang/core/ir/transform/replicate_continue_target_test.cc
   lang/core/ir/transform/resource_table_test.cc
   lang/core/ir/transform/robustness_test.cc
   lang/core/ir/transform/signed_integer_polyfill_test.cc

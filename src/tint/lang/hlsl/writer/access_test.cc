@@ -393,9 +393,7 @@ ary_ret v_1(uint offset) {
         break;
       }
       a[v_2] = asfloat(v.Load3((offset + (v_2 * 16u))));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   float3 v_3[5] = a;
@@ -508,9 +506,7 @@ ary_ret v_1(uint offset) {
         break;
       }
       a[v_2] = asfloat(v.Load3((offset + (v_2 * 16u))));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   float3 v_3[5] = a;
@@ -1313,9 +1309,7 @@ ary_ret v_1(uint start_byte_offset) {
         break;
       }
       a[v_2] = asfloat(v[((start_byte_offset + (v_2 * 16u)) / 16u)].xyz);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   float3 v_3[5] = a;
@@ -1367,9 +1361,7 @@ ary_ret v_2(uint start_byte_offset) {
       uint v_4 = (start_byte_offset + (v_3 * 8u));
       uint4 v_5 = v[(v_4 / 16u)];
       a[v_3] = tint_bitcast_to_f16(select((((v_4 & 15u) >> 2u) == 2u), v_5.zw, v_5.xy)).xyz;
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   vector<float16_t, 3> v_6[5] = a;
@@ -1413,9 +1405,7 @@ ary_ret v_1(uint start_byte_offset) {
         break;
       }
       a[v_2] = asfloat(v[((start_byte_offset + (v_2 * 16u)) / 16u)].xyz);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   float3 v_3[42] = a;
@@ -1582,9 +1572,7 @@ ary_ret v_1(uint start_byte_offset) {
         break;
       }
       a[v_2] = asfloat(v[((start_byte_offset + (v_2 * 16u)) / 16u)].xyz);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   float3 v_3[5] = a;
@@ -1975,9 +1963,7 @@ void v_1(uint offset, float3 obj[5]) {
         break;
       }
       v.Store3((offset + (v_2 * 16u)), asuint(obj[v_2]));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -2206,9 +2192,7 @@ void v_1(uint offset, float3 obj[5]) {
         break;
       }
       v.Store3((offset + (v_2 * 16u)), asuint(obj[v_2]));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }

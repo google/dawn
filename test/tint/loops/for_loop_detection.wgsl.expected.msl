@@ -36,9 +36,7 @@ void main_inner(uint3 lid, uint tint_local_index, tint_module_vars_struct tint_m
       } else {
         break;
       }
-      {
-        S = as_type<int>((as_type<uint>(S) + 8u));
-      }
+      S = as_type<int>((as_type<uint>(S) + 8u));
     }
   }
   {
@@ -53,9 +51,7 @@ void main_inner(uint3 lid, uint tint_local_index, tint_module_vars_struct tint_m
       uint4 result = (*tint_module_vars.outputs)[lid.z][lid.x];
       uint2 const v = uint2(uint((*tint_module_vars.U).i3.x));
       (tint_module_vars.dst_image2d.write(result, v));
-      {
-        s_group = as_type<int>((as_type<uint>(s_group) + 8u));
-      }
+      s_group = as_type<int>((as_type<uint>(s_group) + 8u));
     }
   }
 }

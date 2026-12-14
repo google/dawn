@@ -29,9 +29,7 @@ void tint_store_and_preserve_padding_4(device array<tint_packed_vec3_f32_array_e
         break;
       }
       (*target)[v].packed = packed_float3(value_param[v]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -45,9 +43,7 @@ void tint_store_and_preserve_padding_3(device array<array<tint_packed_vec3_f32_a
         break;
       }
       (tint_store_and_preserve_padding_4((&(*target)[v_1]), value_param[v_1]));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -67,9 +63,7 @@ void tint_store_and_preserve_padding_1(device array<array<tint_packed_vec3_f32_a
         break;
       }
       (tint_store_and_preserve_padding_2((&(*target)[v_2]), value_param[v_2]));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }

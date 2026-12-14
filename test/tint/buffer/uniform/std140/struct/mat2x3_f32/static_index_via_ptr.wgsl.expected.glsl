@@ -29,9 +29,7 @@ Inner[4] v_3(uint start_byte_offset) {
         break;
       }
       a[v_4] = v_2((start_byte_offset + (v_4 * 64u)));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   return a;
@@ -49,9 +47,7 @@ Outer[4] v_6(uint start_byte_offset) {
         break;
       }
       a[v_7] = v_5((start_byte_offset + (v_7 * 256u)));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   return a;

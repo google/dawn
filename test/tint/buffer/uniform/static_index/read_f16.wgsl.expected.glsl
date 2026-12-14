@@ -44,9 +44,7 @@ Inner[4] v_9(uint start_byte_offset) {
         break;
       }
       a[v_10] = v_2((start_byte_offset + (v_10 * 16u)));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   return a;
@@ -70,9 +68,7 @@ f16mat4x2[2] v_18(uint start_byte_offset) {
         break;
       }
       a[v_19] = v_11((start_byte_offset + (v_19 * 16u)));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   return a;
@@ -87,9 +83,7 @@ vec3[2] v_20(uint start_byte_offset) {
         break;
       }
       a[v_21] = uintBitsToFloat(v.inner[((start_byte_offset + (v_21 * 16u)) / 16u)].xyz);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   return a;

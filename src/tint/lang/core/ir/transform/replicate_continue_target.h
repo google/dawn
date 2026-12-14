@@ -25,8 +25,8 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-#ifndef SRC_TINT_LANG_HLSL_WRITER_RAISE_REPLICATE_CONTINUE_TARGET_H_
-#define SRC_TINT_LANG_HLSL_WRITER_RAISE_REPLICATE_CONTINUE_TARGET_H_
+#ifndef SRC_TINT_LANG_CORE_IR_TRANSFORM_REPLICATE_CONTINUE_TARGET_H_
+#define SRC_TINT_LANG_CORE_IR_TRANSFORM_REPLICATE_CONTINUE_TARGET_H_
 
 #include "src/tint/utils/reflection/reflection.h"
 #include "src/tint/utils/result.h"
@@ -36,7 +36,7 @@ namespace tint::core::ir {
 class Module;
 }  // namespace tint::core::ir
 
-namespace tint::hlsl::writer::raise {
+namespace tint::core::ir::transform {
 
 /// Configuration for ReplicateContinueTarget transform.
 struct ReplicateContinueTargetConfig {
@@ -49,18 +49,17 @@ struct ReplicateContinueTargetConfig {
 };
 
 /// ReplicateContinueTarget clones a loop's continuing block inline before every `continue`
-/// targeting that loop when the loop has multiple `continue` statements, lowers `break_if`
-/// terminators into `if (cond) { exit_loop }`, and clears the loop's continuing block. Loops with
-/// zero or one inbound `continue` are left untouched to minimize generated-code churn.
+/// targeting that loop, lowers `break_if` terminators into `if (cond) { exit_loop }`, and clears
+/// the loop's continuing block.
 ///
 /// Note: Replicating the continue target at each `continue` site is potentially exponential in the
 /// nesting depth of loops (`(M + 1)^K` for `K` nested continuing loops with `M` conditional
-/// continues plus fallthrough). Performing this replication in an IR raise pass rather than only in
-/// the HLSL printer ensures downstream passes (such as `RenameConflicts` and `ValidateFxcLimits`)
-/// observe the exact replicated declarations.
+/// continues plus fallthrough). Performing this replication in an IR transform ensures downstream
+/// passes (such as `RenameConflicts` and `ValidateFxcLimits`) observe the exact replicated
+/// declarations.
 ///
-/// Supports `continuing` block parameters by substituting each `continue`'s arguments. Assumes
-/// `loop->Body()->Params()` is empty (e.g. `RemoveTerminatorArgs` has already run).
+/// Assumes `RemoveTerminatorArgs` has already run so loop body/continuing parameters and loop
+/// results are empty.
 ///
 /// @param module the module to transform
 /// @param config the transform configuration
@@ -68,6 +67,6 @@ struct ReplicateContinueTargetConfig {
 Result<SuccessType> ReplicateContinueTarget(core::ir::Module& module,
                                             const ReplicateContinueTargetConfig& config);
 
-}  // namespace tint::hlsl::writer::raise
+}  // namespace tint::core::ir::transform
 
-#endif  // SRC_TINT_LANG_HLSL_WRITER_RAISE_REPLICATE_CONTINUE_TARGET_H_
+#endif  // SRC_TINT_LANG_CORE_IR_TRANSFORM_REPLICATE_CONTINUE_TARGET_H_

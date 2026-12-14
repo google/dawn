@@ -51,6 +51,7 @@
 #include "src/tint/lang/core/ir/transform/remove_terminator_args.h"
 #include "src/tint/lang/core/ir/transform/rename_conflicts.h"
 #include "src/tint/lang/core/ir/transform/replace_array_and_buffer_length.h"
+#include "src/tint/lang/core/ir/transform/replicate_continue_target.h"
 #include "src/tint/lang/core/ir/transform/robustness.h"
 #include "src/tint/lang/core/ir/transform/signed_integer_polyfill.h"
 #include "src/tint/lang/core/ir/transform/single_entry_point.h"
@@ -346,6 +347,7 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
     // These transforms need to be run last as various transforms introduce terminator arguments,
     // naming conflicts, and expressions that need to be explicitly not inlined.
     TINT_CHECK_RESULT(core::ir::transform::RemoveTerminatorArgs(module));
+    TINT_CHECK_RESULT(core::ir::transform::ReplicateContinueTarget(module, {}));
     TINT_CHECK_RESULT(core::ir::transform::RenameConflicts(module));
     {
         core::ir::transform::ValueToLetConfig cfg;

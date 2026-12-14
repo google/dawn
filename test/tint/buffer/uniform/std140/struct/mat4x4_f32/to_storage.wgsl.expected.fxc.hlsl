@@ -44,9 +44,7 @@ void v_8(uint offset, S obj[4]) {
       }
       S v_10 = obj[v_9];
       v_2((offset + (v_9 * 192u)), v_10);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -63,9 +61,7 @@ ary_ret v_11(uint start_byte_offset) {
       }
       S v_13 = v_3((start_byte_offset + (v_12 * 192u)));
       a[v_12] = v_13;
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   S v_14[4] = a;

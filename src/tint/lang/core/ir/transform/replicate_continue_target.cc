@@ -25,7 +25,7 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-#include "src/tint/lang/hlsl/writer/raise/replicate_continue_target.h"
+#include "src/tint/lang/core/ir/transform/replicate_continue_target.h"
 
 #include "src/tint/lang/core/ir/analysis/for_loop_analysis.h"
 #include "src/tint/lang/core/ir/block.h"
@@ -47,7 +47,7 @@
 #include "src/tint/utils/ice/ice.h"
 #include "src/tint/utils/rtti/switch.h"
 
-namespace tint::hlsl::writer::raise {
+namespace tint::core::ir::transform {
 namespace {
 
 /// PIMPL state for the ReplicateContinueTarget transform.
@@ -74,20 +74,15 @@ struct State {
         }
     }
 
-    /// Replicates @p loop's continuing block inline before each `continue` targeting @p loop when
-    /// multiple `continue` statements target it.
+    /// Replicates @p loop's continuing block inline before each `continue` targeting @p loop.
     ///
     /// Note: Replicating the continue target is potentially exponential in the nesting depth of
     /// loops (`(M + 1)^K` for `K` nested continuing loops with `M` conditional continues plus
-    /// fallthrough). Doing this in a Tint IR raise pass ensures downstream passes (like
+    /// fallthrough). Doing this in a Tint IR transform ensures downstream passes (like
     /// `RenameConflicts` and `ValidateFxcLimits`) see the exact replicated declarations.
     void ProcessLoop(core::ir::Loop* loop) {
         auto* continue_block = loop->Continuing();
         if (continue_block->IsEmpty()) {
-            return;
-        }
-
-        if (continue_block->InboundSiblingBranches().Length() <= 1) {
             return;
         }
 
@@ -136,6 +131,9 @@ struct State {
             auto results_out = cloned->Results();
             TINT_IR_ASSERT(ir, results_in.Length() == results_out.Length());
             for (size_t i = 0; i < results_in.Length(); ++i) {
+                if (auto name = ir.NameOf(results_in[i]); name && !ir.NameOf(results_out[i])) {
+                    ir.SetName(results_out[i], name.Name());
+                }
                 ctx.Replace(results_in[i], results_out[i]);
             }
             cloned->InsertBefore(cont);
@@ -165,11 +163,11 @@ struct State {
 
 Result<SuccessType> ReplicateContinueTarget(core::ir::Module& module,
                                             const ReplicateContinueTargetConfig& config) {
-    core::ir::AssertValid(module, "before hlsl.ReplicateContinueTarget");
+    core::ir::AssertValid(module, "before core.ReplicateContinueTarget");
 
     State{module, config}.Process();
 
     return Success;
 }
 
-}  // namespace tint::hlsl::writer::raise
+}  // namespace tint::core::ir::transform

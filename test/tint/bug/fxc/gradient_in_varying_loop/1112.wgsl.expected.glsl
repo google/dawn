@@ -39,22 +39,18 @@ vec4 main_inner(vec2 vUV) {
       }
       if (v_2) {
         i = int((uint(i) + 1u));
-        {
-          uint tint_low_inc = (tint_loop_idx.x - 1u);
-          tint_loop_idx.x = tint_low_inc;
-          uint tint_carry = uint((tint_low_inc == 4294967295u));
-          tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-        }
-        continue;
-      }
-      float sampleDepth = 0.0f;
-      i = int((uint(i) + 1u));
-      {
         uint tint_low_inc = (tint_loop_idx.x - 1u);
         tint_loop_idx.x = tint_low_inc;
         uint tint_carry = uint((tint_low_inc == 4294967295u));
         tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+        continue;
       }
+      float sampleDepth = 0.0f;
+      i = int((uint(i) + 1u));
+      uint tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
     }
   }
   return vec4(1.0f);

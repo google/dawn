@@ -44,7 +44,6 @@
 #include "src/tint/lang/core/ir/access.h"
 #include "src/tint/lang/core/ir/analysis/for_loop_analysis.h"
 #include "src/tint/lang/core/ir/block.h"
-#include "src/tint/lang/core/ir/break_if.h"
 #include "src/tint/lang/core/ir/call.h"
 #include "src/tint/lang/core/ir/constant.h"
 #include "src/tint/lang/core/ir/construct.h"
@@ -215,9 +214,6 @@ class Printer : public tint::TextGenerator {
     /// The current block being emitted
     const core::ir::Block* current_block_ = nullptr;
 
-    /// Block to emit for a continuing
-    std::vector<std::unique_ptr<std::function<void()>>> emit_continuing_;
-
     /// `true` if the linalg.h header has been included.
     bool linalg_included = false;
 
@@ -354,7 +350,6 @@ class Printer : public tint::TextGenerator {
                 [&](const core::ir::Discard*) { EmitDiscard(); },              //
                 [&](const core::ir::TerminateInvocation*) { EmitDiscard(); },  //
 
-                [&](const core::ir::BreakIf* i) { EmitBreakIf(i); },                        //
                 [&](const core::ir::Call* i) { EmitCallStmt(i); },                          //
                 [&](const core::ir::Continue* c) { EmitContinue(c); },                      //
                 [&](const core::ir::ExitLoop*) { EmitExitLoop(); },                         //
@@ -534,10 +529,6 @@ class Printer : public tint::TextGenerator {
     }
 
     void EmitContinue(const core::ir::Continue* c) {
-        if (!emit_continuing_.empty()) {
-            auto fn = emit_continuing_.back().get();
-            (*fn)();
-        }
         if (c->Block() != c->Loop()->Body()) {
             Line() << "continue;";
         }
@@ -545,24 +536,7 @@ class Printer : public tint::TextGenerator {
 
     void EmitExitLoop() { Line() << "break;"; }
 
-    void EmitBreakIf(const core::ir::BreakIf* b) {
-        auto out = Line();
-        out << "if (";
-        EmitValue(out, b->Condition());
-        out << ") { break; }";
-    }
-
     void EmitLoop(const core::ir::Loop* l) {
-        // Note, we can't just emit the continuing inside a conditional at the top of the loop
-        // because any variable declared in the block must be visible to the continuing.
-        //
-        // loop {
-        //   var a = 3;
-        //   continue {
-        //     let y = a;
-        //   }
-        // }
-
         // Analysis to detect loop condition. FXC appears to require this to do its own uniformity
         // analysis for expressions that include shader uniforms.
         // See crbug.com/429187478 why this specific workaround exists.
@@ -599,19 +573,9 @@ class Printer : public tint::TextGenerator {
                 Line() << "while(true) {";
             }
 
-            {
-                emit_continuing_.push_back(std::make_unique<std::function<void()>>([&] {
-                    if (uses_for_loop_update || l->Continuing()->IsEmpty()) {
-                        return;
-                    }
-                    Line() << "{";
-                    {
-                        const ScopedIndent si(current_buffer_);
-                        EmitBlock(l->Continuing());
-                    }
-                    Line() << "}";
-                }));
+            TINT_IR_ASSERT(ir_, uses_for_loop_update || l->Continuing()->IsEmpty());
 
+            {
                 const ScopedIndent si(current_buffer_);
                 if (has_loop_condition) {
                     EmitBlock(l->Body(), [&analysis](const core::ir::Instruction* inst) {
@@ -620,8 +584,6 @@ class Printer : public tint::TextGenerator {
                 } else {
                     EmitBlock(l->Body());
                 }
-
-                emit_continuing_.pop_back();
             }
             Line() << "}";
         }

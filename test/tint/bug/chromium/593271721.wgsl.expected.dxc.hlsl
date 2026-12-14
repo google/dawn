@@ -30,9 +30,7 @@ void main_inner(uint li) {
       uint v_5 = tint_mod_u32(((j * 5u) + li), 64u);
       uint v_6 = tint_mod_u32((j + li), 64u);
       t[v_5] = t[v_6];
-      {
-        j = (j + 1u);
-      }
+      j = (j + 1u);
     }
   }
   acc = (acc + t[63u].w);

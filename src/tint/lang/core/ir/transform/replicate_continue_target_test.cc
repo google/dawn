@@ -25,25 +25,21 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-#include "src/tint/lang/hlsl/writer/raise/replicate_continue_target.h"
+#include "src/tint/lang/core/ir/transform/replicate_continue_target.h"
 
 #include "gtest/gtest.h"
 #include "src/tint/lang/core/ir/transform/helper_test.h"
-#include "src/tint/lang/hlsl/builtin_fn.h"
-#include "src/tint/lang/hlsl/ir/builtin_call.h"
-#include "src/tint/lang/hlsl/ir/member_builtin_call.h"
-#include "src/tint/lang/hlsl/type/byte_address_buffer.h"
 
 using namespace tint::core::fluent_types;     // NOLINT
 using namespace tint::core::number_suffixes;  // NOLINT
 
-namespace tint::hlsl::writer::raise {
+namespace tint::core::ir::transform {
 namespace {
 
-using HlslWriterReplicateContinueTargetTest = core::ir::transform::TransformTest;
+using IR_ReplicateContinueTargetTest = TransformTest;
 
 // 1. Empty continuing block (no-op).
-TEST_F(HlslWriterReplicateContinueTargetTest, EmptyContinuing_NoOp) {
+TEST_F(IR_ReplicateContinueTargetTest, EmptyContinuing_NoOp) {
     auto* func = b.Function("foo", ty.void_());
     b.Append(func->Block(), [&] {
         auto* loop = b.Loop();
@@ -73,8 +69,8 @@ TEST_F(HlslWriterReplicateContinueTargetTest, EmptyContinuing_NoOp) {
     EXPECT_EQ(expect, str());
 }
 
-// 2. Continuing block with 0 inbound continues is left untouched.
-TEST_F(HlslWriterReplicateContinueTargetTest, DeadContinuing_NoOp) {
+// 2. Continuing block with 0 inbound continues is destroyed.
+TEST_F(IR_ReplicateContinueTargetTest, DeadContinuing_Destroyed) {
     auto* func = b.Function("foo", ty.void_());
     b.Append(func->Block(), [&] {
         auto* i = b.Var("i", 0_i);
@@ -89,28 +85,19 @@ TEST_F(HlslWriterReplicateContinueTargetTest, DeadContinuing_NoOp) {
         b.Return(func);
     });
 
-    auto* src = R"(
+    auto* expect = R"(
 %foo = func():void {
   $B1: {
     %i:ptr<function, i32, read_write> = var 0i
-    loop [b: $B2, c: $B3] {  # loop_1
+    loop [b: $B2] {  # loop_1
       $B2: {  # body
         exit_loop  # loop_1
-      }
-      $B3: {  # continuing
-        %3:i32 = load %i
-        %4:i32 = add %3, 1i
-        store %i, %4
-        next_iteration  # -> $B2
       }
     }
     ret
   }
 }
 )";
-    EXPECT_EQ(src, str());
-
-    auto* expect = src;
 
     ReplicateContinueTargetConfig cfg{};
     Run(ReplicateContinueTarget, cfg);
@@ -118,8 +105,8 @@ TEST_F(HlslWriterReplicateContinueTargetTest, DeadContinuing_NoOp) {
     EXPECT_EQ(expect, str());
 }
 
-// 3. Single continue targeting a loop is left untouched.
-TEST_F(HlslWriterReplicateContinueTargetTest, SingleContinue_NoOp) {
+// 3. Single continue targeting a loop replicates the continuing block inline.
+TEST_F(IR_ReplicateContinueTargetTest, SingleContinue_Replicated) {
     auto* func = b.Function("foo", ty.void_());
     auto* cond = b.FunctionParam("cond", ty.bool_());
     func->SetParams({cond});
@@ -140,33 +127,27 @@ TEST_F(HlslWriterReplicateContinueTargetTest, SingleContinue_NoOp) {
         b.Return(func);
     });
 
-    auto* src = R"(
+    auto* expect = R"(
 %foo = func(%cond:bool):void {
   $B1: {
     %i:ptr<function, i32, read_write> = var 0i
-    loop [b: $B2, c: $B3] {  # loop_1
+    loop [b: $B2] {  # loop_1
       $B2: {  # body
-        if %cond [t: $B4] {  # if_1
-          $B4: {  # true
+        if %cond [t: $B3] {  # if_1
+          $B3: {  # true
             exit_loop  # loop_1
           }
         }
-        continue  # -> $B3
-      }
-      $B3: {  # continuing
         %4:i32 = load %i
         %5:i32 = add %4, 1i
         store %i, %5
-        next_iteration  # -> $B2
+        continue  # -> $B4
       }
     }
     ret
   }
 }
 )";
-    EXPECT_EQ(src, str());
-
-    auto* expect = src;
 
     ReplicateContinueTargetConfig cfg{};
     Run(ReplicateContinueTarget, cfg);
@@ -175,7 +156,7 @@ TEST_F(HlslWriterReplicateContinueTargetTest, SingleContinue_NoOp) {
 }
 
 // 4. Multiple conditional continues (inside if branches) + fallthrough continue.
-TEST_F(HlslWriterReplicateContinueTargetTest, MultipleContinues_ReplicatedAtEverySite) {
+TEST_F(IR_ReplicateContinueTargetTest, MultipleContinues_ReplicatedAtEverySite) {
     auto* func = b.Function("foo", ty.void_());
     auto* c1 = b.FunctionParam("c1", ty.bool_());
     auto* c2 = b.FunctionParam("c2", ty.bool_());
@@ -244,7 +225,7 @@ TEST_F(HlslWriterReplicateContinueTargetTest, MultipleContinues_ReplicatedAtEver
 
 // 5. break_if in continuing block lowered to `if (cond) { exit_loop }` + `continue`
 //    (both at loop body end and inside an if branch).
-TEST_F(HlslWriterReplicateContinueTargetTest, BreakIf_LoweredToIfExitLoop) {
+TEST_F(IR_ReplicateContinueTargetTest, BreakIf_LoweredToIfExitLoop) {
     auto* func = b.Function("foo", ty.void_());
     auto* c = b.FunctionParam("c", ty.bool_());
     func->SetParams({c});
@@ -311,7 +292,7 @@ TEST_F(HlslWriterReplicateContinueTargetTest, BreakIf_LoweredToIfExitLoop) {
 
 // 6. Nested continuing loops (loop inside outer loop's Continuing() block) — verifies bottom-up
 //    replication and multiplicative cloning.
-TEST_F(HlslWriterReplicateContinueTargetTest, NestedLoopInContinuing_BottomUpMultiplicative) {
+TEST_F(IR_ReplicateContinueTargetTest, NestedLoopInContinuing_BottomUpMultiplicative) {
     auto* func = b.Function("foo", ty.void_());
     auto* c1 = b.FunctionParam("c1", ty.bool_());
     auto* c2 = b.FunctionParam("c2", ty.bool_());
@@ -417,16 +398,11 @@ TEST_F(HlslWriterReplicateContinueTargetTest, NestedLoopInContinuing_BottomUpMul
     EXPECT_EQ(expect, str());
 }
 
-// 7. Continuing block referencing values defined in loop->Body(), func->Block(), and
-//    FunctionParams (including var initializers, hlsl::ir::BuiltinCall, and
-//    hlsl::ir::MemberBuiltinCall).
-TEST_F(HlslWriterReplicateContinueTargetTest, ContinuingReferencesExternalValuesAndHlslBuiltins) {
-    mod.properties.Add(core::ir::Property::kAllowNonCoreTypes);
-
-    auto* buf_ty = ty.Get<hlsl::type::ByteAddressBuffer>(core::Access::kRead);
-    auto* buf_var = b.Var("buf", buf_ty);
-    buf_var->SetBindingPoint(0, 0);
-    mod.root_block->Append(buf_var);
+// 7. Continuing block referencing values defined in loop->Body(), func->Block(), module root,
+//    and FunctionParams (including var initializers and core builtin calls).
+TEST_F(IR_ReplicateContinueTargetTest, ContinuingReferencesExternalValues) {
+    auto* global_var = b.Var("g", ty.ptr<private_, u32>());
+    mod.root_block->Append(global_var);
 
     auto* func = b.Function("foo", ty.void_());
     auto* p = b.FunctionParam("p", ty.f32());
@@ -447,11 +423,12 @@ TEST_F(HlslWriterReplicateContinueTargetTest, ContinuingReferencesExternalValues
             x->SetInitializer(body_val->Result());
             auto* y = b.Var("y", ty.ptr<function, f32>());
             y->SetInitializer(p);
-            auto* packed = b.Call<hlsl::ir::BuiltinCall>(ty.u32(), BuiltinFn::kF32Tof16, p);
-            auto* loaded = b.MemberCall<hlsl::ir::MemberBuiltinCall>(ty.u32(), BuiltinFn::kLoad,
-                                                                     buf_var, fn_val->Result());
-            auto* sum = b.Add(packed, loaded);
-            auto* done = b.Equal(sum, 0_u);
+            auto* abs_p = b.Call(ty.f32(), core::BuiltinFn::kAbs, p);
+            auto* loaded = b.Load(global_var);
+            auto* sum = b.Add(loaded, fn_val->Result());
+            auto* eq_abs = b.Equal(abs_p, 0_f);
+            auto* eq_sum = b.Equal(sum, 0_u);
+            auto* done = b.And(eq_abs, eq_sum);
             b.BreakIf(loop, done);
         });
         b.Return(func);
@@ -459,7 +436,7 @@ TEST_F(HlslWriterReplicateContinueTargetTest, ContinuingReferencesExternalValues
 
     auto* expect = R"(
 $B1: {  # root
-  %buf:hlsl.byte_address_buffer<read> = var @binding_point(0, 0)
+  %g:ptr<private, u32, read_write> = var
 }
 
 %foo = func(%p:f32, %cond:bool):void {
@@ -472,11 +449,13 @@ $B1: {  # root
           $B4: {  # true
             %x:ptr<function, f32, read_write> = var %body_val
             %y:ptr<function, f32, read_write> = var %p
-            %9:u32 = hlsl.f32tof16 %p
-            %10:u32 = %buf.Load %fn_val
-            %11:u32 = add %9, %10
-            %12:bool = eq %11, 0u
-            if %12 [t: $B5] {  # if_2
+            %9:f32 = abs %p
+            %10:u32 = load %g
+            %11:u32 = add %10, %fn_val
+            %12:bool = eq %9, 0.0f
+            %13:bool = eq %11, 0u
+            %14:bool = and %12, %13
+            if %14 [t: $B5] {  # if_2
               $B5: {  # true
                 exit_loop  # loop_1
               }
@@ -486,11 +465,13 @@ $B1: {  # root
         }
         %x_1:ptr<function, f32, read_write> = var %body_val  # %x_1: 'x'
         %y_1:ptr<function, f32, read_write> = var %p  # %y_1: 'y'
-        %15:u32 = hlsl.f32tof16 %p
-        %16:u32 = %buf.Load %fn_val
-        %17:u32 = add %15, %16
-        %18:bool = eq %17, 0u
-        if %18 [t: $B7] {  # if_3
+        %17:f32 = abs %p
+        %18:u32 = load %g
+        %19:u32 = add %18, %fn_val
+        %20:bool = eq %17, 0.0f
+        %21:bool = eq %19, 0u
+        %22:bool = and %20, %21
+        if %22 [t: $B7] {  # if_3
           $B7: {  # true
             exit_loop  # loop_1
           }
@@ -511,7 +492,7 @@ $B1: {  # root
 
 // 8a. preserve_for_loop_update = true: simple for-loop with multiple continues (ForLoopAnalysis
 //     matches if_cond + continuing_update_store) is skipped (continuing block preserved).
-TEST_F(HlslWriterReplicateContinueTargetTest, PreserveForLoopUpdate_SimpleForLoopSkipped) {
+TEST_F(IR_ReplicateContinueTargetTest, PreserveForLoopUpdate_SimpleForLoopSkipped) {
     auto* func = b.Function("foo", ty.void_());
     auto* skip = b.FunctionParam("skip", ty.bool_());
     func->SetParams({skip});
@@ -589,7 +570,7 @@ TEST_F(HlslWriterReplicateContinueTargetTest, PreserveForLoopUpdate_SimpleForLoo
 
 // 8b. preserve_for_loop_update = true: loop with if_cond only (no simple update store, e.g.,
 //     while loop with var in continuing) and multiple continues IS replicated.
-TEST_F(HlslWriterReplicateContinueTargetTest, PreserveForLoopUpdate_ComplexContinuingReplicated) {
+TEST_F(IR_ReplicateContinueTargetTest, PreserveForLoopUpdate_ComplexContinuingReplicated) {
     auto* func = b.Function("foo", ty.void_());
     auto* skip = b.FunctionParam("skip", ty.bool_());
     func->SetParams({skip});
@@ -671,7 +652,7 @@ TEST_F(HlslWriterReplicateContinueTargetTest, PreserveForLoopUpdate_ComplexConti
 
 // 9. preserve_for_loop_update = false: simple for-loop with multiple continues IS replicated
 //    (DXC behavior).
-TEST_F(HlslWriterReplicateContinueTargetTest, DoNotPreserveForLoopUpdate_SimpleForLoopReplicated) {
+TEST_F(IR_ReplicateContinueTargetTest, DoNotPreserveForLoopUpdate_SimpleForLoopReplicated) {
     auto* func = b.Function("foo", ty.void_());
     auto* skip = b.FunctionParam("skip", ty.bool_());
     func->SetParams({skip});
@@ -745,4 +726,4 @@ TEST_F(HlslWriterReplicateContinueTargetTest, DoNotPreserveForLoopUpdate_SimpleF
 }
 
 }  // namespace
-}  // namespace tint::hlsl::writer::raise
+}  // namespace tint::core::ir::transform

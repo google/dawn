@@ -20,9 +20,7 @@ void v_1(uint offset, matrix<float16_t, 4, 2> obj[2]) {
         break;
       }
       v((offset + (v_2 * 16u)), obj[v_2]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -36,9 +34,7 @@ void v_3(uint offset, float3 obj[2]) {
         break;
       }
       sb.Store3((offset + (v_4 * 16u)), asuint(obj[v_4]));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }

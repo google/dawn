@@ -69,9 +69,7 @@ ary_ret v_17(uint start_byte_offset) {
       }
       S v_19 = v_12((start_byte_offset + (v_18 * 128u)));
       a_2[v_18] = v_19;
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   S v_20[4] = a_2;
