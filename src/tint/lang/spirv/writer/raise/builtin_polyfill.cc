@@ -1522,7 +1522,11 @@ struct State {
 
     // WGSL specifies stride in array elements and, usually, so does Vulkan. However, some Mali
     // drivers interpret stride in terms of matrix elements. Adjust the stride in that case.
-    // adjusted_stride = stride * (ele_ty->Size() / sm_ty->Type()->Size())
+    // If ele_ty->Size() < sm_ty->Type()->Size()
+    //   adjusted_stride = stride / (sm_ty->Type()->Size() / ele_ty->Size())
+    //
+    // If ele_ty->Size() > sm_ty->Type()->Size()
+    //   adjusted_stride = stride * (ele_ty->Size() / sm_ty->Type()->Size())
     //
     // Note: Mali seems to capture the vectorization of the array, just not the element.
     // Note: must be called from inside an insertion.
@@ -1532,9 +1536,16 @@ struct State {
     core::ir::Value* AdjustSubgroupMatrixStride(core::ir::Value* stride,
                                                 const core::type::SubgroupMatrix* sm_ty,
                                                 const core::type::Type* ele_ty) {
-        auto* adjust = b.Divide(u32(ele_ty->Size()), u32(sm_ty->Type()->Size()));
+        if (ele_ty->Size() == sm_ty->Type()->Size()) {
+            return stride;
+        }
+
         stride = b.InsertBitcastIfNeeded(ty.u32(), stride);
-        return b.Multiply(stride, adjust);
+        if (ele_ty->Size() < sm_ty->Type()->Size()) {
+            return b.Divide(stride, u32(sm_ty->Type()->Size() / ele_ty->Size()));
+        } else {
+            return b.Multiply(stride, u32(ele_ty->Size() / sm_ty->Type()->Size()));
+        }
     }
 
     /// Replace a subgroupMatrixLoad builtin.

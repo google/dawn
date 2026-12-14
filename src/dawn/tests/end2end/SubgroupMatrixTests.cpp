@@ -1523,7 +1523,7 @@ class SubgroupMatrix_MatrixStoreTest : public SubgroupMatrixTestBase<MatrixStore
     static bool NeedsF16(const wgpu::SubgroupMatrixConfig& config, uint32_t array_bytes) {
         return config.componentType == wgpu::SubgroupMatrixComponentType::F16 ||
                config.resultComponentType == wgpu::SubgroupMatrixComponentType::F16 ||
-               array_bytes == 2;
+               array_bytes == 2 || array_bytes == 4;
     }
 
     wgpu::ComputePipeline GetComputePipelineFromSubgroupMatrixConfig(
@@ -1541,7 +1541,7 @@ class SubgroupMatrix_MatrixStoreTest : public SubgroupMatrixTestBase<MatrixStore
                 array_type = "f16";
                 break;
             case 4:
-                array_type = "u32";
+                array_type = "vec2h";
                 break;
             case 8:
                 array_type = "vec2u";
