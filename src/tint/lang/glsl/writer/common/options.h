@@ -176,6 +176,11 @@ struct Options {
         /// compiler bug in Qualcomm's proprietary Adreno driver.
         bool split_entry_block_for_large_arrays = false;
 
+        /// Set to `true` to guard conversions, pack/unpack/quantize/bitCount builtins, and
+        /// int->float / f16->int bitcasts with a non-constant zero immediate to work around
+        /// Mali `fold_combiners` and `transform_bitwise_cast` bugs.
+        bool guard_conversions_and_bitcasts = false;
+
         /// Reflect the fields of this class so that it can be used by tint::ForeachField()
         TINT_REFLECT(Workarounds,
                      hoist_constant_array_initializers,
@@ -184,7 +189,8 @@ struct Options {
                      limit_member_key_length,
                      polyfill_pow,
                      guard_control_flow_conditions,
-                     split_entry_block_for_large_arrays);
+                     split_entry_block_for_large_arrays,
+                     guard_conversions_and_bitcasts);
         TINT_REFLECT_HASH_CODE(Workarounds);
 
         bool operator==(const Workarounds&) const = default;

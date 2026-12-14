@@ -41,6 +41,7 @@
 #include "src/tint/lang/core/ir/transform/demote_to_helper.h"
 #include "src/tint/lang/core/ir/transform/direct_variable_access.h"
 #include "src/tint/lang/core/ir/transform/guard_control_flow_conditions.h"
+#include "src/tint/lang/core/ir/transform/guard_operands_and_results.h"
 #include "src/tint/lang/core/ir/transform/multiplanar_external_texture.h"
 #include "src/tint/lang/core/ir/transform/polyfill_bool_vector_dynamic_loads.h"
 #include "src/tint/lang/core/ir/transform/prepare_immediate_data.h"
@@ -129,17 +130,20 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
             core::InternalImmediate::kFragDepthMax, options.depth_range_offsets.value().max,
             module.symbols.New("tint_frag_depth_max"), module.Types().f32()));
     }
-    if (options.workarounds.guard_control_flow_conditions ||
-        options.workarounds.split_entry_block_for_large_arrays) {
-        if (!options.non_constant_zero_offset.has_value()) {
-            return Failure(options.workarounds.guard_control_flow_conditions
-                               ? "guard_control_flow_conditions requires non_constant_zero_offset"
-                               : "split_entry_block_for_large_arrays requires "
-                                 "non_constant_zero_offset");
-        }
+    if (options.non_constant_zero_offset.has_value()) {
         TINT_CHECK_RESULT(immediate_data_config.AddInternalImmediateData(
             core::InternalImmediate::kNonConstantZero, options.non_constant_zero_offset.value(),
             module.symbols.New("tint_non_constant_zero"), module.Types().u32()));
+    } else {
+        if (options.workarounds.guard_control_flow_conditions) {
+            return Failure("guard_control_flow_conditions requires non_constant_zero_offset");
+        }
+        if (options.workarounds.split_entry_block_for_large_arrays) {
+            return Failure("split_entry_block_for_large_arrays requires non_constant_zero_offset");
+        }
+        if (options.workarounds.guard_conversions_and_bitcasts) {
+            return Failure("guard_conversions_and_bitcasts requires non_constant_zero_offset");
+        }
     }
     TINT_CHECK_RESULT_UNWRAP(immediate_data_layout, core::ir::transform::PrepareImmediateData(
                                                         module, immediate_data_config));
@@ -263,6 +267,21 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
     // clamped index, and before BuiltinPolyfill.
     if (options.workarounds.polyfill_bool_vec_dynamic_load) {
         TINT_CHECK_RESULT(core::ir::transform::PolyfillBoolVectorDynamicLoads(module));
+    }
+
+    // GuardOperandsAndResults runs after core polyfills and before GLSL dialect lowering (so
+    // core builtins like countOneBits and quantizeToF16 are still core IR) and before
+    // DecomposeAccess decomposes the immediate block and BitcastPolyfill lowers core bitcasts.
+    if (options.workarounds.guard_conversions_and_bitcasts) {
+        core::ir::transform::GuardOperandsAndResultsConfig guard_config{
+            .immediate_data_layout = immediate_data_layout,
+            .nontrivial_numeric_convert_results = true,
+            .int_to_float_bitcast_operands = true,
+            .f16_to_int_bitcast_results = true,
+            .pack_unpack_and_quantize_results = true,
+            .count_one_bits_results = true,
+        };
+        TINT_CHECK_RESULT(core::ir::transform::GuardOperandsAndResults(module, guard_config));
     }
 
     TINT_CHECK_RESULT(raise::BinaryPolyfill(module));

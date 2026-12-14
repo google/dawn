@@ -403,7 +403,8 @@ MaybeUnknownError RenderPipeline::InitializeImpl() {
     }
     if (GetDevice()->IsToggleEnabled(Toggle::GuardControlFlowConditions) ||
         GetDevice()->IsToggleEnabled(Toggle::VulkanSplitLargeBlocks) ||
-        GetDevice()->IsToggleEnabled(Toggle::SplitEntryBlockForLargeArrays)) {
+        GetDevice()->IsToggleEnabled(Toggle::SplitEntryBlockForLargeArrays) ||
+        GetDevice()->IsToggleEnabled(Toggle::GuardConversionsAndBitcasts)) {
         mImmediateMask |= GetImmediateBlockBits(offsetof(RenderImmediates, nonConstantZero),
                                                 sizeof(NonConstantZero));
     }

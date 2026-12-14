@@ -264,6 +264,7 @@ enum class Toggle {
     SplitEntryBlockForLargeArrays,
     UseUserDefinedDebugMarkersInBackend,
     VulkanGuardSubgroupFragmentShaders,
+    GuardConversionsAndBitcasts,
 
     EnumCount,
     InvalidEnum = EnumCount,

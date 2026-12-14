@@ -1150,6 +1150,12 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
       "fragment position to work around a shader compiler crash in Qualcomm's proprietary Adreno "
       "Vulkan driver.",
       "https://crbug.com/594317281", ToggleStage::Device}},
+    {Toggle::GuardConversionsAndBitcasts,
+     {"guard_conversions_and_bitcasts",
+      "Mix a non-constant zero immediate into type conversions, pack/unpack/quantize builtins, "
+      "and int->float / f16->int bitcasts to work around Mali fold_combiners and "
+      "transform_bitwise_cast bugs.",
+      "https://crbug.com/592786300", ToggleStage::Device}},
 
     // Comment to separate the }} so it is clearer what to copy-paste to add a toggle.
 }};

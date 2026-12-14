@@ -1233,6 +1233,12 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         // values of a PHI fold to zero.
         // TODO(https://crbug.com/589368929): Limit this to old drivers once there's a driver fix.
         deviceToggles->Default(Toggle::GuardControlFlowConditions, true);
+
+        // crbug.com/592786300, crbug.com/592782546, crbug.com/593169617: Mix a non-constant zero
+        // immediate into type conversions, pack/unpack/quantize builtins, and int->float / f16->int
+        // bitcasts to work around Mali's fold_combiners and transform_bitwise_cast bugs.
+        // TODO(https://crbug.com/592786300): Limit this to old drivers once there's a driver fix.
+        deviceToggles->Default(Toggle::GuardConversionsAndBitcasts, true);
     }
 
     if (IsAndroidSamsung() || IsAndroidQualcomm() || IsAndroidHuawei()) {

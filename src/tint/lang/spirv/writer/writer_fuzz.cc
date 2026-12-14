@@ -103,6 +103,7 @@ struct FuzzedOptions {
     bool split_large_blocks;
     bool polyfill_bool_vec_construct;
     bool split_entry_block_for_large_arrays;
+    bool guard_conversions_and_bitcasts;
 
     /// Reflect the fields of this class so that it can be used by tint::ForeachField()
     TINT_REFLECT(FuzzedOptions,
@@ -151,7 +152,8 @@ struct FuzzedOptions {
                  disguise_transpose_matrix_multiply,
                  split_large_blocks,
                  polyfill_bool_vec_construct,
-                 split_entry_block_for_large_arrays);
+                 split_entry_block_for_large_arrays,
+                 guard_conversions_and_bitcasts);
     TINT_REFLECT_HASH_CODE(FuzzedOptions);
 };
 
@@ -441,11 +443,14 @@ Result<SuccessType> IRFuzzer(core::ir::Module& module,
     options.workarounds.polyfill_bool_vec_construct = fuzzed_options.polyfill_bool_vec_construct;
     options.workarounds.split_entry_block_for_large_arrays =
         fuzzed_options.split_entry_block_for_large_arrays;
+    options.workarounds.guard_conversions_and_bitcasts =
+        fuzzed_options.guard_conversions_and_bitcasts;
     options.multisampled_framebuffer_fetch = fuzzed_options.multisampled_framebuffer_fetch;
 
     // Find the next available immediate offset for the non-constant zero value if needed.
     if (fuzzed_options.guard_control_flow_conditions || fuzzed_options.split_large_blocks ||
-        fuzzed_options.split_entry_block_for_large_arrays) {
+        fuzzed_options.split_entry_block_for_large_arrays ||
+        fuzzed_options.guard_conversions_and_bitcasts) {
         uint64_t offset = 0;
         for (auto* inst : *module.root_block) {
             if (auto* var = inst->As<core::ir::Var>()) {

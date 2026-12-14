@@ -5054,6 +5054,850 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
     EXPECT_BUFFER_U32_EQ(216u, buffer, sizeof(uint32_t));
 }
 
+// Regression test for crbug.com/592786300 where Mali's fold_combiners optimization selects a
+// converted f16 vector constant without checking its conversion, copying raw f16 bits at f32
+// lane width instead of converting to f32.
+TEST_P(ShaderTests, VectorCombineConvertedF16Constant) {
+    DAWN_TEST_UNSUPPORTED_IF(!device.HasFeature(wgpu::FeatureName::ShaderF16));
+
+    std::string shader = R"(
+enable f16;
+
+struct B {
+    h : vec4<f16>,
+    u : vec4<u32>,
+    r : vec4<f32>,
+}
+
+@group(0) @binding(0) var<storage, read_write> b : B;
+
+@compute @workgroup_size(1)
+fn main() {
+    var v : vec4<f16> = vec4<f16>(1.0h, 2.0h, 3.0h, 4.0h);
+    v.x = b.h.x;
+    let e = vec2<f32>(v.xy);
+    let m = select(vec4<f32>(10.0, 11.0, 12.0, 13.0), vec4<f32>(20.0, 21.0, 22.0, 23.0),
+                   b.u > vec4<u32>(5u));
+    b.r = vec4<f32>(e, m.z, 77.0);
+}
+)";
+
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(shader, "main");
+
+    struct BufferData {
+        uint16_t h[4];
+        uint16_t pad[4];
+        uint32_t u[4];
+        float r[4];
+    };
+    static_assert(sizeof(BufferData) == 48);
+    static_assert(offsetof(BufferData, u) == 16);
+    static_assert(offsetof(BufferData, r) == 32);
+
+    BufferData init = {};
+    init.h[0] = 0x3E00;  // 1.5h
+    init.u[0] = 9u;
+    init.u[1] = 9u;
+    init.u[2] = 9u;
+    init.u[3] = 9u;
+
+    wgpu::Buffer buffer = utils::CreateBufferFromData(
+        device, &init, sizeof(init), wgpu::BufferUsage::Storage | wgpu::BufferUsage::CopySrc);
+
+    wgpu::BindGroup bindGroup =
+        utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0), {{0, buffer}});
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+    pass.SetPipeline(pipeline);
+    pass.SetBindGroup(0, bindGroup);
+    pass.DispatchWorkgroups(1);
+    pass.End();
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    std::vector<float> expected = {1.5f, 2.0f, 22.0f, 77.0f};
+    EXPECT_BUFFER_FLOAT_RANGE_EQ(expected.data(), buffer, offsetof(BufferData, r), expected.size());
+}
+
+// Regression test for crbug.com/592786300: converted i32 vector constant in Mali's
+// fold_combiners optimization drops the i32-to-f32 conversion.
+TEST_P(ShaderTests, VectorCombineConvertedI32Constant) {
+    std::string shader = R"(
+struct B {
+    i : vec4<i32>,
+    u : vec4<u32>,
+    r : vec4<f32>,
+}
+
+@group(0) @binding(0) var<storage, read_write> b : B;
+
+@compute @workgroup_size(1)
+fn main() {
+    var v : vec4<i32> = vec4<i32>(1, 2, 3, 4);
+    v.x = b.i.x;
+    let e = vec2<f32>(v.xz);
+    let m = select(vec4<f32>(10.0, 11.0, 12.0, 13.0), vec4<f32>(20.0, 21.0, 22.0, 23.0),
+                   b.u > vec4<u32>(5u));
+    b.r = vec4<f32>(e, m.z, 77.0);
+}
+)";
+
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(shader, "main");
+
+    struct BufferData {
+        int32_t i[4];
+        uint32_t u[4];
+        float r[4];
+    };
+    static_assert(sizeof(BufferData) == 48);
+    static_assert(offsetof(BufferData, u) == 16);
+    static_assert(offsetof(BufferData, r) == 32);
+
+    BufferData init = {};
+    init.i[0] = 7;
+    init.u[0] = 9u;
+    init.u[1] = 9u;
+    init.u[2] = 9u;
+    init.u[3] = 9u;
+
+    wgpu::Buffer buffer = utils::CreateBufferFromData(
+        device, &init, sizeof(init), wgpu::BufferUsage::Storage | wgpu::BufferUsage::CopySrc);
+
+    wgpu::BindGroup bindGroup =
+        utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0), {{0, buffer}});
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+    pass.SetPipeline(pipeline);
+    pass.SetBindGroup(0, bindGroup);
+    pass.DispatchWorkgroups(1);
+    pass.End();
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    std::vector<float> expected = {7.0f, 3.0f, 22.0f, 77.0f};
+    EXPECT_BUFFER_FLOAT_RANGE_EQ(expected.data(), buffer, offsetof(BufferData, r), expected.size());
+}
+
+// Regression test for crbug.com/592786300: in GLES, bitCount() has fixed lowp precision (16-bit
+// lanes in Mali's GLSL frontend). Constructing a vector inline from bitCount() and untyped literals
+// stays 16-bit, so combining its swizzled lanes into a highp vec4 introduces an implicit widening
+// conversion that hits Mali's fold_combiners OOB read.
+TEST_P(ShaderTests, VectorCombineConvertedCountOneBits) {
+    std::string shader = R"(
+struct B {
+    i : vec4<i32>,
+    u : vec4<u32>,
+    r_xy : vec4<i32>,
+    r_xz : vec4<i32>,
+    r_xw : vec4<i32>,
+}
+
+@group(0) @binding(0) var<storage, read_write> b : B;
+
+@compute @workgroup_size(1)
+fn main() {
+    let m = select(vec4<i32>(10, 11, 12, 13), vec4<i32>(20, 21, 22, 23),
+                   b.u > vec4<u32>(5u));
+    b.r_xy = vec4<i32>(vec4<i32>(countOneBits(b.i.x), 2, 3, 4).xy, m.z, 77);
+    b.r_xz = vec4<i32>(vec4<i32>(countOneBits(b.i.x), 2, 3, 4).xz, m.z, 77);
+    b.r_xw = vec4<i32>(vec4<i32>(countOneBits(b.i.x), 2, 3, 4).xw, m.z, 77);
+}
+)";
+
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(shader, "main");
+
+    struct BufferData {
+        int32_t i[4];
+        uint32_t u[4];
+        int32_t r_xy[4];
+        int32_t r_xz[4];
+        int32_t r_xw[4];
+    };
+    static_assert(sizeof(BufferData) == 80);
+    static_assert(offsetof(BufferData, u) == 16);
+    static_assert(offsetof(BufferData, r_xy) == 32);
+    static_assert(offsetof(BufferData, r_xz) == 48);
+    static_assert(offsetof(BufferData, r_xw) == 64);
+
+    BufferData init = {};
+    init.i[0] = 7;  // countOneBits(7) == 3
+    init.u[0] = 9u;
+    init.u[1] = 9u;
+    init.u[2] = 9u;
+    init.u[3] = 9u;
+
+    wgpu::Buffer buffer = utils::CreateBufferFromData(
+        device, &init, sizeof(init), wgpu::BufferUsage::Storage | wgpu::BufferUsage::CopySrc);
+
+    wgpu::BindGroup bindGroup =
+        utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0), {{0, buffer}});
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+    pass.SetPipeline(pipeline);
+    pass.SetBindGroup(0, bindGroup);
+    pass.DispatchWorkgroups(1);
+    pass.End();
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    std::vector<int32_t> expectedXY = {3, 2, 22, 77};
+    std::vector<int32_t> expectedXZ = {3, 3, 22, 77};
+    std::vector<int32_t> expectedXW = {3, 4, 22, 77};
+    EXPECT_BUFFER_U32_RANGE_EQ(reinterpret_cast<const uint32_t*>(expectedXY.data()), buffer,
+                               offsetof(BufferData, r_xy), expectedXY.size());
+    EXPECT_BUFFER_U32_RANGE_EQ(reinterpret_cast<const uint32_t*>(expectedXZ.data()), buffer,
+                               offsetof(BufferData, r_xz), expectedXZ.size());
+    EXPECT_BUFFER_U32_RANGE_EQ(reinterpret_cast<const uint32_t*>(expectedXW.data()), buffer,
+                               offsetof(BufferData, r_xw), expectedXW.size());
+}
+
+// Regression test for crbug.com/592786300: lanes z and w of a converted vec4<f16> constant read
+// past the 8-byte constant data in Mali's fold_combiners optimization.
+TEST_P(ShaderTests, VectorCombineConvertedF16Constant_OutOfBounds) {
+    DAWN_TEST_UNSUPPORTED_IF(!device.HasFeature(wgpu::FeatureName::ShaderF16));
+
+    constexpr uint32_t kGroups = 11;
+    constexpr uint32_t kBase = 17;
+
+    std::string shader = R"(
+enable f16;
+struct B {
+    h : vec4<f16>,
+    u : vec4<u32>,
+    r : array<vec4<f32>, 11>,
+    s : array<vec4<f32>, 11>,
+    n : f32,
+}
+@group(0) @binding(0) var<storage, read_write> b : B;
+@compute @workgroup_size(1) fn main() {
+    b.n = b.n * 1.5 + 1.25;
+    b.n = b.n + 1.125;
+    b.n = b.n + 2.125;
+    b.h = b.h + vec4<f16>(1.0h, 1.0h, 2.0h, 3.0h);
+    b.h = b.h + vec4<f16>(2.0h, 1.0h, 2.0h, 3.0h);
+    b.u = b.u + vec4<u32>(1u, 1u, 2u, 3u);
+    b.u = b.u + vec4<u32>(2u, 1u, 2u, 3u);
+    b.u = b.u + vec4<u32>(3u, 1u, 2u, 3u);
+    b.n = b.n * b.n;
+    b.n = b.n * b.n;
+    b.n = b.n * b.n;
+    let m = select(vec4<f32>(10.0, 11.0, 12.0, 13.0), vec4<f32>(20.0, 21.0, 22.0, 23.0),
+                   b.u > vec4<u32>(5u));
+)";
+
+    for (uint32_t g = 0; g < kGroups; ++g) {
+        std::string gs = std::to_string(g);
+        for (uint32_t k = 0; k < 2; ++k) {
+            std::string jname = "j" + gs + "_" + std::to_string(k);
+            shader += "    var " + jname + " : vec4<f16> = vec4<f16>(" + std::to_string(k + 1) +
+                      ".0h, " + std::to_string(g + 1) + ".0h, 5.0h, 6.0h);\n";
+            shader += "    b.h = b.h + (" + jname + " + " + jname + ");\n";
+        }
+        uint32_t cBase = kBase + 4 * g;
+        shader += "    var k" + gs + " : vec4<f16> = vec4<f16>(" + std::to_string(cBase + 1) +
+                  ".0h, " + std::to_string(cBase + 2) + ".0h, " + std::to_string(cBase + 3) +
+                  ".0h, " + std::to_string(cBase + 4) + ".0h);\n";
+        shader += "    var v" + gs + " : vec4<f16> = k" + gs + " + k" + gs + ";\n";
+        shader += "    v" + gs + ".x = b.h.x;\n";
+        shader += "    b.r[" + gs + "] = vec4<f32>(vec2<f32>(v" + gs + ".xz), m.z, 77.0);\n";
+        shader += "    b.s[" + gs + "] = vec4<f32>(vec2<f32>(v" + gs + ".xw), m.w, 78.0);\n";
+    }
+    shader += R"(    b.n = 100000.0;
+}
+)";
+
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(shader, "main");
+
+    struct BufferData {
+        uint16_t h[4];
+        uint16_t pad[4];
+        uint32_t u[4];
+        float r[kGroups][4];
+        float s[kGroups][4];
+        float n;
+        uint32_t tailPad[3];
+    };
+    static_assert(sizeof(BufferData) == 48 + 32 * kGroups);
+    static_assert(offsetof(BufferData, u) == 16);
+    static_assert(offsetof(BufferData, r) == 32);
+    static_assert(offsetof(BufferData, s) == 32 + 16 * kGroups);
+
+    BufferData init = {};
+    init.h[0] = 0x3E00;  // 1.5h
+    init.u[0] = 9u;
+    init.u[1] = 9u;
+    init.u[2] = 9u;
+    init.u[3] = 9u;
+
+    wgpu::Buffer buffer = utils::CreateBufferFromData(
+        device, &init, sizeof(init), wgpu::BufferUsage::Storage | wgpu::BufferUsage::CopySrc);
+
+    wgpu::BindGroup bindGroup =
+        utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0), {{0, buffer}});
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+    pass.SetPipeline(pipeline);
+    pass.SetBindGroup(0, bindGroup);
+    pass.DispatchWorkgroups(1);
+    pass.End();
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    std::vector<float> expectedR;
+    std::vector<float> expectedS;
+    expectedR.reserve(kGroups * 4);
+    expectedS.reserve(kGroups * 4);
+    for (uint32_t g = 0; g < kGroups; ++g) {
+        float hx = 4.5f + 6.0f * static_cast<float>(g + 1);
+        uint32_t cBase = kBase + 4 * g;
+        expectedR.push_back(hx);
+        expectedR.push_back(static_cast<float>(2 * (cBase + 3)));
+        expectedR.push_back(22.0f);
+        expectedR.push_back(77.0f);
+
+        expectedS.push_back(hx);
+        expectedS.push_back(static_cast<float>(2 * (cBase + 4)));
+        expectedS.push_back(23.0f);
+        expectedS.push_back(78.0f);
+    }
+
+    EXPECT_BUFFER_FLOAT_RANGE_EQ(expectedR.data(), buffer, offsetof(BufferData, r),
+                                 expectedR.size());
+    EXPECT_BUFFER_FLOAT_RANGE_EQ(expectedS.data(), buffer, offsetof(BufferData, s),
+                                 expectedS.size());
+}
+
+// Regression test for crbug.com/592786300: unpack2x16float(bitcast<u32>(v.x*)) creates an FPEXT
+// over a vec4<f16> constant without a explicit convert instruction (canceling bitcasts in Mali).
+TEST_P(ShaderTests, VectorCombineConvertedF16Constant_Unpack2x16Float) {
+    DAWN_TEST_UNSUPPORTED_IF(!device.HasFeature(wgpu::FeatureName::ShaderF16));
+
+    std::string shader = R"(
+enable f16;
+
+struct B {
+    h : vec4<f16>,
+    u : vec4<u32>,
+    r : vec4<f32>,
+    s : vec4<f32>,
+    t : vec4<f32>,
+}
+
+@group(0) @binding(0) var<storage, read_write> b : B;
+
+@compute @workgroup_size(1)
+fn main() {
+    var k : vec4<f16> = vec4<f16>(1.0h, 2.0h, 3.0h, 4.0h);
+    var v : vec4<f16> = k + k;
+    v.x = b.h.x;
+    let m = select(vec4<f32>(10.0, 11.0, 12.0, 13.0), vec4<f32>(20.0, 21.0, 22.0, 23.0),
+                   b.u > vec4<u32>(5u));
+    b.r = vec4<f32>(unpack2x16float(bitcast<u32>(v.xy)), m.z, 77.0);
+    b.s = vec4<f32>(unpack2x16float(bitcast<u32>(v.xz)), m.z, 78.0);
+    b.t = vec4<f32>(unpack2x16float(bitcast<u32>(v.xw)), m.w, 79.0);
+}
+)";
+
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(shader, "main");
+
+    struct BufferData {
+        uint16_t h[4];
+        uint16_t pad[4];
+        uint32_t u[4];
+        float r[4];
+        float s[4];
+        float t[4];
+    };
+    static_assert(sizeof(BufferData) == 80);
+    static_assert(offsetof(BufferData, u) == 16);
+    static_assert(offsetof(BufferData, r) == 32);
+    static_assert(offsetof(BufferData, s) == 48);
+    static_assert(offsetof(BufferData, t) == 64);
+
+    BufferData init = {};
+    init.h[0] = 0x3E00;  // 1.5h
+    init.u[0] = 9u;
+    init.u[1] = 9u;
+    init.u[2] = 9u;
+    init.u[3] = 9u;
+
+    wgpu::Buffer buffer = utils::CreateBufferFromData(
+        device, &init, sizeof(init), wgpu::BufferUsage::Storage | wgpu::BufferUsage::CopySrc);
+
+    wgpu::BindGroup bindGroup =
+        utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0), {{0, buffer}});
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+    pass.SetPipeline(pipeline);
+    pass.SetBindGroup(0, bindGroup);
+    pass.DispatchWorkgroups(1);
+    pass.End();
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    std::vector<float> expectedR = {1.5f, 4.0f, 22.0f, 77.0f};
+    std::vector<float> expectedS = {1.5f, 6.0f, 22.0f, 78.0f};
+    std::vector<float> expectedT = {1.5f, 8.0f, 23.0f, 79.0f};
+    EXPECT_BUFFER_FLOAT_RANGE_EQ(expectedR.data(), buffer, offsetof(BufferData, r),
+                                 expectedR.size());
+    EXPECT_BUFFER_FLOAT_RANGE_EQ(expectedS.data(), buffer, offsetof(BufferData, s),
+                                 expectedS.size());
+    EXPECT_BUFFER_FLOAT_RANGE_EQ(expectedT.data(), buffer, offsetof(BufferData, t),
+                                 expectedT.size());
+}
+
+// Regression test for crbug.com/592782546 where Mali's transform_bitwise_cast builds an ill-typed
+// vec2<f32> FABS node over a vec4<f16> splat, causing cmpbep_constant_fold_SWIZZLE to read 32-bit
+// lanes from an 8-byte f16 constant (in-bounds for x/y, out-of-bounds for z/w).
+TEST_P(ShaderTests, BitcastMaskToFabs_F16_NoLoop) {
+    DAWN_TEST_UNSUPPORTED_IF(!device.HasFeature(wgpu::FeatureName::ShaderF16));
+
+    // TODO(crbug.com/594448821): Fails on Mac AMD Metal.
+    DAWN_SUPPRESS_TEST_IF(IsMetal() && IsAMD());
+
+    std::string shader = R"(
+enable f16;
+
+struct B {
+    h : vec4<f16>,
+    q : vec2<f32>,
+    r : vec2<f32>,
+    s : vec2<f32>,
+    t : vec2<f32>,
+}
+
+@group(0) @binding(0) var<storage, read_write> b : B;
+
+@compute @workgroup_size(1)
+fn main() {
+    var arr : array<vec4<f16>, 2>;
+    arr[0] = vec4<f16>(5.0h, 6.0h, 7.0h, 8.0h);
+    arr[1] = vec4<f16>(1.0h, 2.0h, 3.0h, 4.0h);
+    var a : u32 = 1u;
+    let idx = select(1u, 0u, a == 1u);
+    let x = arr[idx] + arr[idx];
+    b.q = bitcast<vec2<f32>>(bitcast<vec2<u32>>(x.xxxx) & vec2<u32>(0x7fffffffu));
+    b.r = bitcast<vec2<f32>>(bitcast<vec2<u32>>(x.yyyy) & vec2<u32>(0x7fffffffu));
+    b.s = bitcast<vec2<f32>>(bitcast<vec2<u32>>(x.zzzz) & vec2<u32>(0x7fffffffu));
+    b.t = bitcast<vec2<f32>>(bitcast<vec2<u32>>(x.wwww) & vec2<u32>(0x7fffffffu));
+    arr[0] = b.h;
+}
+)";
+
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(shader, "main");
+
+    struct BufferData {
+        uint16_t h[4];
+        uint32_t q[2];
+        uint32_t r[2];
+        uint32_t s[2];
+        uint32_t t[2];
+    };
+    static_assert(sizeof(BufferData) == 40);
+    static_assert(offsetof(BufferData, q) == 8);
+    static_assert(offsetof(BufferData, r) == 16);
+    static_assert(offsetof(BufferData, s) == 24);
+    static_assert(offsetof(BufferData, t) == 32);
+
+    BufferData init = {};
+    init.h[0] = init.h[1] = init.h[2] = init.h[3] = 0xBC00;  // -1.0h
+
+    wgpu::Buffer buffer = utils::CreateBufferFromData(
+        device, &init, sizeof(init), wgpu::BufferUsage::Storage | wgpu::BufferUsage::CopySrc);
+
+    wgpu::BindGroup bindGroup =
+        utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0), {{0, buffer}});
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+    pass.SetPipeline(pipeline);
+    pass.SetBindGroup(0, bindGroup);
+    pass.DispatchWorkgroups(1);
+    pass.End();
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    // x = (10.0h, 12.0h, 14.0h, 16.0h) -> 0x4900, 0x4A00, 0x4B00, 0x4C00
+    std::vector<uint32_t> expectedQ = {0x49004900u, 0x49004900u};
+    std::vector<uint32_t> expectedR = {0x4A004A00u, 0x4A004A00u};
+    std::vector<uint32_t> expectedS = {0x4B004B00u, 0x4B004B00u};
+    std::vector<uint32_t> expectedT = {0x4C004C00u, 0x4C004C00u};
+    EXPECT_BUFFER_U32_RANGE_EQ(expectedQ.data(), buffer, offsetof(BufferData, q), expectedQ.size());
+    EXPECT_BUFFER_U32_RANGE_EQ(expectedR.data(), buffer, offsetof(BufferData, r), expectedR.size());
+    EXPECT_BUFFER_U32_RANGE_EQ(expectedS.data(), buffer, offsetof(BufferData, s), expectedS.size());
+    EXPECT_BUFFER_U32_RANGE_EQ(expectedT.data(), buffer, offsetof(BufferData, t), expectedT.size());
+}
+
+// Regression test for crbug.com/592782546: pack2x16float/unpack2x16float lower to 16-bit float
+// bitcasts inside Mali's SPIR-V frontend and reach the same transform_bitwise_cast out-of-bounds
+// read (tested in both looped and loop-free select-indexed forms).
+TEST_P(ShaderTests, BitcastMaskToFabs_PackUnpack2x16Float) {
+    // TODO(crbug.com/594449452): Fails on Imagination (PowerVR) Vulkan and OpenGLES.
+    DAWN_SUPPRESS_TEST_IF(IsImgTec());
+
+    std::string shader = R"(
+struct B {
+    k : vec2<u32>,
+    q : array<vec2<f32>, 2>,
+    r : array<vec2<f32>, 2>,
+    s : array<vec2<f32>, 2>,
+    q_noloop : vec2<f32>,
+    r_noloop : vec2<f32>,
+    s_noloop : vec2<f32>,
+}
+
+@group(0) @binding(0) var<storage, read_write> b : B;
+
+@compute @workgroup_size(1)
+fn main() {
+    var arr : array<vec2<u32>, 2>;
+    arr[0] = vec2<u32>(0x20001e00u, 0x22002100u);
+    arr[1] = vec2<u32>(0x23002280u, 0x24002380u);
+    for (var i = 0u; i < 2u; i++) {
+        let u = arr[i] + arr[i];
+        let hy = unpack2x16float(u.y);
+        let hx = unpack2x16float(u.x);
+        let p3 = pack2x16float(hy.yy);
+        let p2 = pack2x16float(hy.xx);
+        let p0 = pack2x16float(hx.xx);
+        b.q[i] = bitcast<vec2<f32>>(vec2<u32>(p3, p3).xx & vec2<u32>(0x7fffffffu));
+        b.r[i] = bitcast<vec2<f32>>(vec2<u32>(p2, p2).xx & vec2<u32>(0x7fffffffu));
+        b.s[i] = bitcast<vec2<f32>>(vec2<u32>(p0, p0).xx & vec2<u32>(0x7fffffffu));
+    }
+    var a : u32 = 1u;
+    let idx = select(1u, 0u, a == 1u);
+    let u0 = arr[idx] + arr[idx];
+    let hy0 = unpack2x16float(u0.y);
+    let hx0 = unpack2x16float(u0.x);
+    let p3_0 = pack2x16float(hy0.yy);
+    let p2_0 = pack2x16float(hy0.xx);
+    let p0_0 = pack2x16float(hx0.xx);
+    b.q_noloop = bitcast<vec2<f32>>(vec2<u32>(p3_0, p3_0).xx & vec2<u32>(0x7fffffffu));
+    b.r_noloop = bitcast<vec2<f32>>(vec2<u32>(p2_0, p2_0).xx & vec2<u32>(0x7fffffffu));
+    b.s_noloop = bitcast<vec2<f32>>(vec2<u32>(p0_0, p0_0).xx & vec2<u32>(0x7fffffffu));
+    arr[0] = b.k;
+}
+)";
+
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(shader, "main");
+
+    struct BufferData {
+        uint32_t k[2];
+        uint32_t q[4];
+        uint32_t r[4];
+        uint32_t s[4];
+        uint32_t q_noloop[2];
+        uint32_t r_noloop[2];
+        uint32_t s_noloop[2];
+    };
+    static_assert(sizeof(BufferData) == 80);
+    static_assert(offsetof(BufferData, q) == 8);
+    static_assert(offsetof(BufferData, r) == 24);
+    static_assert(offsetof(BufferData, s) == 40);
+    static_assert(offsetof(BufferData, q_noloop) == 56);
+    static_assert(offsetof(BufferData, r_noloop) == 64);
+    static_assert(offsetof(BufferData, s_noloop) == 72);
+
+    BufferData init = {};
+    init.k[0] = 0x12345678u;
+    init.k[1] = 0x87654321u;
+
+    wgpu::Buffer buffer = utils::CreateBufferFromData(
+        device, &init, sizeof(init), wgpu::BufferUsage::Storage | wgpu::BufferUsage::CopySrc);
+
+    wgpu::BindGroup bindGroup =
+        utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0), {{0, buffer}});
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+    pass.SetPipeline(pipeline);
+    pass.SetBindGroup(0, bindGroup);
+    pass.DispatchWorkgroups(1);
+    pass.End();
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    std::vector<uint32_t> expectedQ = {0x44004400u, 0x44004400u, 0x48004800u, 0x48004800u};
+    std::vector<uint32_t> expectedR = {0x42004200u, 0x42004200u, 0x47004700u, 0x47004700u};
+    std::vector<uint32_t> expectedS = {0x3C003C00u, 0x3C003C00u, 0x45004500u, 0x45004500u};
+    EXPECT_BUFFER_U32_RANGE_EQ(expectedQ.data(), buffer, offsetof(BufferData, q), expectedQ.size());
+    EXPECT_BUFFER_U32_RANGE_EQ(expectedR.data(), buffer, offsetof(BufferData, r), expectedR.size());
+    EXPECT_BUFFER_U32_RANGE_EQ(expectedS.data(), buffer, offsetof(BufferData, s), expectedS.size());
+    EXPECT_BUFFER_U32_RANGE_EQ(expectedQ.data(), buffer, offsetof(BufferData, q_noloop), 2);
+    EXPECT_BUFFER_U32_RANGE_EQ(expectedR.data(), buffer, offsetof(BufferData, r_noloop), 2);
+    EXPECT_BUFFER_U32_RANGE_EQ(expectedS.data(), buffer, offsetof(BufferData, s_noloop), 2);
+}
+
+// Regression test for crbug.com/593169617: chained f16 bitcasts and vec4 constructors cause
+// Mali's shader compiler to build vector types wider than 16 lanes and read past a 16-entry
+// stack table in cmpbep_combine_swizzles.
+TEST_P(ShaderTests, BitcastF16SwizzleChain) {
+    DAWN_TEST_UNSUPPORTED_IF(!device.HasFeature(wgpu::FeatureName::ShaderF16));
+
+    std::string shader = R"(
+enable f16;
+struct Buf {
+    v : vec4<f32>,
+    q1 : vec4<f32>,
+    q2 : vec4<f32>,
+    q3 : vec4<f32>,
+    q4 : vec4<f32>,
+    s : f32,
+    tag : f32,
+}
+@group(0) @binding(0) var<storage, read_write> b : Buf;
+
+@compute @workgroup_size(1)
+fn main() {
+    let x = b.v;
+    let f1 = f32(bitcast<vec4<f16>>(x.zw).y);
+    let r1 = vec4<f32>(f1, f1, f1, f1);
+    let f2 = f32(bitcast<vec2<f16>>(r1.x).y);
+    let r2 = vec4<f32>(f2, f2, f2, f2);
+    let f3 = f32(bitcast<vec2<f16>>(r2.x).y);
+    let r3 = vec4<f32>(f3, f3, f3, f3);
+    let f4 = f32(bitcast<vec2<f16>>(r3.x).y);
+    b.q2 = r2;
+    b.s = f4;
+    b.tag = 123456.0;
+}
+)";
+
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(shader, "main");
+
+    std::vector<uint32_t> data(24, 0xC0E00000u);
+    data[0] = 0x49004880u;
+    data[1] = 0x4A004980u;
+    data[2] = 0x5FFF4A80u;
+    data[3] = 0x4B804B00u;
+    data[22] = 0u;
+    data[23] = 0u;
+    wgpu::Buffer buffer = CreateBuffer(data);
+
+    wgpu::BindGroup bindGroup =
+        utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0), {{0, buffer}});
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+    pass.SetPipeline(pipeline);
+    pass.SetBindGroup(0, bindGroup);
+    pass.DispatchWorkgroups(1);
+    pass.End();
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    std::vector<uint32_t> expectedQ2 = {0x407FE000u, 0x407FE000u, 0x407FE000u, 0x407FE000u};
+    EXPECT_BUFFER_U32_RANGE_EQ(expectedQ2.data(), buffer, 8 * sizeof(uint32_t), expectedQ2.size());
+    std::vector<uint32_t> expectedSTag = {0x4001E000u, 0x47F12000u};
+    EXPECT_BUFFER_U32_RANGE_EQ(expectedSTag.data(), buffer, 20 * sizeof(uint32_t),
+                               expectedSTag.size());
+}
+
+// Regression test for crbug.com/593169617 (core pack2x16float / unpack2x16float variant, no
+// shader-f16 required).
+TEST_P(ShaderTests, PackUnpack2x16FloatSwizzleChain) {
+    std::string shader = R"(
+struct Buf {
+    v : vec4<f32>,
+    q1 : vec4<f32>,
+    q2 : vec4<f32>,
+    q3 : vec4<f32>,
+    q4 : vec4<f32>,
+    s : f32,
+    tag : f32,
+}
+@group(0) @binding(0) var<storage, read_write> b : Buf;
+
+@compute @workgroup_size(1)
+fn main() {
+    let x = b.v;
+    let ua1 = bitcast<u32>(x.z);
+    let ha1 = unpack2x16float(ua1);
+    let pk1 = pack2x16float(ha1.yx);
+    let f1 = unpack2x16float(pk1).x;
+    let r1 = vec4<f32>(f1, f1, f1, f1);
+
+    let ua2 = bitcast<u32>(r1.x);
+    let ha2 = unpack2x16float(ua2);
+    let pk2 = pack2x16float(ha2.yx);
+    let f2 = unpack2x16float(pk2).x;
+    let r2 = vec4<f32>(f2, f2, f2, f2);
+
+    let ua3 = bitcast<u32>(r2.x);
+    let ha3 = unpack2x16float(ua3);
+    let pk3 = pack2x16float(ha3.yx);
+    let f3 = unpack2x16float(pk3).x;
+    let r3 = vec4<f32>(f3, f3, f3, f3);
+
+    let ua4 = bitcast<u32>(r3.x);
+    let ha4 = unpack2x16float(ua4);
+    let pk4 = pack2x16float(ha4.yx);
+    let f4 = unpack2x16float(pk4).x;
+
+    b.q2 = r2;
+    b.s = f4;
+    b.tag = 123456.0;
+}
+)";
+
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(shader, "main");
+
+    std::vector<uint32_t> data(24, 0xC0E00000u);
+    data[0] = 0x49004880u;
+    data[1] = 0x4A004980u;
+    data[2] = 0x5FFF4A80u;
+    data[3] = 0x4B804B00u;
+    data[22] = 0u;
+    data[23] = 0u;
+    wgpu::Buffer buffer = CreateBuffer(data);
+
+    wgpu::BindGroup bindGroup =
+        utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0), {{0, buffer}});
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+    pass.SetPipeline(pipeline);
+    pass.SetBindGroup(0, bindGroup);
+    pass.DispatchWorkgroups(1);
+    pass.End();
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    std::vector<uint32_t> expectedQ2 = {0x407FE000u, 0x407FE000u, 0x407FE000u, 0x407FE000u};
+    EXPECT_BUFFER_U32_RANGE_EQ(expectedQ2.data(), buffer, 8 * sizeof(uint32_t), expectedQ2.size());
+    std::vector<uint32_t> expectedSTag = {0x4001E000u, 0x47F12000u};
+    EXPECT_BUFFER_U32_RANGE_EQ(expectedSTag.data(), buffer, 20 * sizeof(uint32_t),
+                               expectedSTag.size());
+}
+
+// Regression test for crbug.com/593169617 (core unpack2x16unorm variant, no shader-f16 required).
+TEST_P(ShaderTests, Unpack2x16UnormSwizzleChain) {
+    std::string shader = R"(
+struct Buf {
+    v : vec4<f32>,
+    q1 : vec4<f32>,
+    q2 : vec4<f32>,
+    q3 : vec4<f32>,
+    q4 : vec4<f32>,
+    s : f32,
+    tag : f32,
+}
+@group(0) @binding(0) var<storage, read_write> b : Buf;
+
+@compute @workgroup_size(1)
+fn main() {
+    let x = b.v;
+    let dead = (bitcast<u32>(b.tag) & 0u) != 0u;
+    var acc = vec4<f32>(0.0, 0.0, 0.0, 0.0);
+
+    let t1 = unpack2x16unorm(bitcast<u32>(x.z)) * vec2<f32>(65535.0, 65535.0);
+    let c1 = vec4<f32>(t1.y, t1.x, t1.y, t1.x);
+    let f1 = c1.x;
+    var ha1 = f1;
+    var hb1 = f1;
+    if (dead) { ha1 = 2.0; hb1 = 3.0; }
+    var r1 = vec4<f32>(ha1, hb1, ha1, hb1);
+    if (dead) { r1 = x; }
+    let v1 = r1;
+    acc = acc + v1;
+
+    let t2 = unpack2x16unorm(bitcast<u32>(v1.x)) * vec2<f32>(65535.0, 65535.0);
+    let c2 = vec4<f32>(t2.y, t2.x, t2.y, t2.x);
+    let f2 = c2.x;
+    var ha2 = f2;
+    var hb2 = f2;
+    if (dead) { ha2 = 2.0; hb2 = 3.0; }
+    var r2 = vec4<f32>(ha2, hb2, ha2, hb2);
+    if (dead) { r2 = x; }
+    let v2 = r2;
+    acc = acc + v2;
+
+    let t3 = unpack2x16unorm(bitcast<u32>(v2.x)) * vec2<f32>(65535.0, 65535.0);
+    let c3 = vec4<f32>(t3.y, t3.x, t3.y, t3.x);
+    let f3 = c3.x;
+    var ha3 = f3;
+    var hb3 = f3;
+    if (dead) { ha3 = 2.0; hb3 = 3.0; }
+    var r3 = vec4<f32>(ha3, hb3, ha3, hb3);
+    if (dead) { r3 = x; }
+    let v3 = r3;
+    acc = acc + v3;
+
+    let t4 = unpack2x16unorm(bitcast<u32>(v3.x)) * vec2<f32>(65535.0, 65535.0);
+    let c4 = vec4<f32>(t4.y, t4.x, t4.y, t4.x);
+    let f4 = c4.x;
+    var ha4 = f4;
+    var hb4 = f4;
+    if (dead) { ha4 = 2.0; hb4 = 3.0; }
+    var r4 = vec4<f32>(ha4, hb4, ha4, hb4);
+    if (dead) { r4 = x; }
+    let v4 = r4;
+    acc = acc + v4;
+
+    let t5 = unpack2x16unorm(bitcast<u32>(v4.x)) * vec2<f32>(65535.0, 65535.0);
+    let c5 = vec4<f32>(t5.y, t5.x, t5.y, t5.x);
+    let f5 = c5.x;
+    var ha5 = f5;
+    var hb5 = f5;
+    if (dead) { ha5 = 2.0; hb5 = 3.0; }
+    var r5 = vec4<f32>(ha5, hb5, ha5, hb5);
+    if (dead) { r5 = x; }
+    let v5 = r5;
+    acc = acc + v5;
+
+    let t6 = unpack2x16unorm(bitcast<u32>(v5.x)) * vec2<f32>(65535.0, 65535.0);
+    let c6 = vec4<f32>(t6.y, t6.x, t6.y, t6.x);
+    let f6 = c6.x;
+    var ha6 = f6;
+    var hb6 = f6;
+    if (dead) { ha6 = 2.0; hb6 = 3.0; }
+    var r6 = vec4<f32>(ha6, hb6, ha6, hb6);
+    if (dead) { r6 = x; }
+    let v6 = r6;
+    acc = acc + v6;
+
+    b.q2 = acc;
+    b.s = f6;
+    b.tag = 123456.0;
+}
+)";
+
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(shader, "main");
+
+    std::vector<uint32_t> data(24, 0xC0E00000u);
+    data[0] = 0x49004880u;
+    data[1] = 0x4A004980u;
+    data[2] = 0x5FFF4A80u;
+    data[3] = 0x4B804B00u;
+    data[22] = 0u;
+    data[23] = 0u;
+    wgpu::Buffer buffer = CreateBuffer(data);
+
+    wgpu::BindGroup bindGroup =
+        utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0), {{0, buffer}});
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+    pass.SetPipeline(pipeline);
+    pass.SetBindGroup(0, bindGroup);
+    pass.DispatchWorkgroups(1);
+    pass.End();
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    std::vector<float> expectedQ2 = {114930.0f, 114930.0f, 114930.0f, 114930.0f};
+    EXPECT_BUFFER_FLOAT_RANGE_TOLERANCE_EQ(expectedQ2.data(), buffer, 8 * sizeof(uint32_t),
+                                           expectedQ2.size(), 1.0f);
+    std::vector<float> expectedSTag = {18061.0f, 123456.0f};
+    EXPECT_BUFFER_FLOAT_RANGE_TOLERANCE_EQ(expectedSTag.data(), buffer, 20 * sizeof(uint32_t),
+                                           expectedSTag.size(), 1.0f);
+}
+
 DAWN_INSTANTIATE_TEST(ShaderTests,
                       D3D11Backend(),
                       D3D12Backend(),

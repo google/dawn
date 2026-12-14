@@ -195,6 +195,11 @@ struct Options {
         /// compiler bug in Qualcomm's proprietary Adreno driver.
         bool split_entry_block_for_large_arrays = false;
 
+        /// Set to `true` to mix a non-constant zero immediate into type conversions,
+        /// pack/unpack/quantize builtins, and int->float / f16->int bitcasts. Works around Mali
+        /// fold_combiners and transform_bitwise_cast bugs.
+        bool guard_conversions_and_bitcasts = false;
+
         TINT_REFLECT(Workarounds,
                      polyfill_case_switch,
                      scalarize_max_min_clamp,
@@ -221,7 +226,8 @@ struct Options {
                      disguise_transpose_matrix_multiply,
                      split_large_blocks,
                      polyfill_bool_vec_construct,
-                     split_entry_block_for_large_arrays);
+                     split_entry_block_for_large_arrays,
+                     guard_conversions_and_bitcasts);
     };
 
     /// Any options which are controlled by the presence/absence of a vulkan extension.

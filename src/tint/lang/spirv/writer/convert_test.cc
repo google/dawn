@@ -643,5 +643,27 @@ TEST_F(SpirvWriterTest, Convert_F16_to_U32_Vec4) {
 )");
 }
 
+TEST_F(SpirvWriterTest, Convert_U32_to_U16) {
+    mod.properties.Add(core::ir::Property::kAllow16BitIntegers);
+    auto* func = b.Function("foo", ty.u16());
+    func->SetParams({b.FunctionParam("arg", ty.u32())});
+    b.Append(func->Block(), [&] {
+        auto* result = b.Convert(ty.u16(), func->Params()[0]);
+        b.Return(func, result);
+        mod.SetName(result, "result");
+    });
+
+    auto* eb = b.ComputeFunction("main");
+    b.Append(eb->Block(), [&] {
+        b.Let("x", b.Call(func, b.Zero(ty.u32())));
+        b.Return(eb);
+    });
+
+    auto result = Generate();
+    ASSERT_EQ(result, Success) << result.Failure() << output_;
+    EXPECT_INST("OpCapability Int16");
+    EXPECT_INST("%result = OpUConvert %ushort %arg");
+}
+
 }  // namespace
 }  // namespace tint::spirv::writer

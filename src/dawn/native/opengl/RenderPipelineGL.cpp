@@ -240,7 +240,8 @@ MaybeUnknownError RenderPipeline::InitializeImpl() {
                                                 sizeof(ClampFragDepthArgs));
     }
     if (GetDevice()->IsToggleEnabled(Toggle::GuardControlFlowConditions) ||
-        GetDevice()->IsToggleEnabled(Toggle::SplitEntryBlockForLargeArrays)) {
+        GetDevice()->IsToggleEnabled(Toggle::SplitEntryBlockForLargeArrays) ||
+        GetDevice()->IsToggleEnabled(Toggle::GuardConversionsAndBitcasts)) {
         mImmediateMask |= GetImmediateBlockBits(offsetof(RenderImmediates, nonConstantZero),
                                                 sizeof(NonConstantZero));
     }

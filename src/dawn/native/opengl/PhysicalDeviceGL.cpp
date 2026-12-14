@@ -583,6 +583,12 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         Toggle::GuardControlFlowConditions,
         mVendorId == gpu_info::kVendorID_ImgTec || gpu_info::IsQualcommPCI(mVendorId));
 
+    // crbug.com/592786300, crbug.com/592782546, crbug.com/593169617: Mix a non-constant zero
+    // immediate into type conversions, pack/unpack/quantize/bitCount builtins, and int->float /
+    // f16->int bitcasts to work around Mali's fold_combiners and transform_bitwise_cast bugs.
+    // TODO(https://crbug.com/592786300): Limit this to old drivers once there's a driver fix.
+    deviceToggles->Default(Toggle::GuardConversionsAndBitcasts, gpu_info::IsARM(mVendorId));
+
     // crbug.com/587337006: Qualcomm's shader compiler fails on some dynamically indexed reads of
     // boolean vectors.
     // TODO(crbug.com/587337006): Gate this on driver version once a fixed driver is available.

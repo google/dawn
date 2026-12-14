@@ -1037,5 +1037,131 @@ TEST_F(GlslWriterTest, SplitEntryBlockForLargeArrays_MissingOffsetFails) {
               "split_entry_block_for_large_arrays requires non_constant_zero_offset");
 }
 
+TEST_F(GlslWriterTest, GuardConversionsAndBitcasts_ConvertPackUnpackBitcastAndBitCount) {
+    auto* buf_ty = ty.Struct(mod.symbols.New("Buf"), {
+                                                         {mod.symbols.Register("u"), ty.u32()},
+                                                         {mod.symbols.Register("i"), ty.vec2i()},
+                                                         {mod.symbols.Register("f"), ty.vec2f()},
+                                                         {mod.symbols.Register("c"), ty.u32()},
+                                                     });
+    auto* buf = b.Var("buf", ty.ptr<storage, read_write>(buf_ty));
+    buf->SetBindingPoint(0, 0);
+    mod.root_block->Append(buf);
+
+    auto* func = b.ComputeFunction("main");
+    b.Append(func->Block(), [&] {
+        auto* u = b.Load(b.Access<ptr<storage, u32, read_write>>(buf, 0_u));
+        auto* i = b.Load(b.Access<ptr<storage, vec2<i32>, read_write>>(buf, 1_u));
+        auto* unpacked = b.Call<vec2<f32>>(core::BuiltinFn::kUnpack2X16Float, u);
+        auto* packed = b.Call<u32>(core::BuiltinFn::kPack2X16Float, unpacked);
+        auto* masked =
+            b.And(b.Construct<vec2<u32>>(packed, packed), b.Splat<vec2<u32>>(0x7fffffff_u));
+        auto* bitcasted = b.Bitcast<vec2<f32>>(masked);
+        auto* converted = b.Convert<vec2<f32>>(i);
+        auto* bits = b.Call<u32>(core::BuiltinFn::kCountOneBits, u);
+        b.Store(b.Access<ptr<storage, vec2<f32>, read_write>>(buf, 2_u),
+                b.Add(bitcasted, converted));
+        b.Store(b.Access<ptr<storage, u32, read_write>>(buf, 3_u), bits);
+        b.Return(func);
+    });
+
+    Options options;
+    options.workarounds.guard_conversions_and_bitcasts = true;
+    options.non_constant_zero_offset = 0;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure().reason;
+    EXPECT_EQ(output_.glsl, GlslHeader() + R"(
+
+struct Buf {
+  uint u;
+  uint tint_pad_0;
+  ivec2 i;
+  vec2 f;
+  uint c;
+  uint tint_pad_1;
+};
+
+layout(binding = 0, std430)
+buffer buf_block_1_ssbo {
+  Buf inner;
+} v;
+layout(location = 0) uniform uint tint_immediates[1];
+layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
+void main() {
+  uint v_1 = tint_immediates[0u];
+  uvec2 v_2 = uvec2(v_1, v_1);
+  uint v_3 = v.inner.u;
+  ivec2 v_4 = v.inner.i;
+  uint v_5 = (packHalf2x16(uintBitsToFloat((floatBitsToUint(unpackHalf2x16(v_3)) | v_2))) | v_1);
+  vec2 v_6 = uintBitsToFloat(((uvec2(v_5, v_5) & uvec2(2147483647u)) | v_2));
+  vec2 v_7 = uintBitsToFloat((floatBitsToUint(vec2(v_4)) | v_2));
+  uint v_8 = (uint(bitCount(v_3)) | v_1);
+  v.inner.f = (v_6 + v_7);
+  v.inner.c = v_8;
+}
+)");
+}
+
+TEST_F(GlslWriterTest, GuardConversionsAndBitcasts_F16) {
+    auto* buf_ty = ty.Struct(mod.symbols.New("Buf"), {
+                                                         {mod.symbols.Register("f"), ty.vec3f()},
+                                                         {mod.symbols.Register("h"), ty.vec3h()},
+                                                     });
+    auto* buf = b.Var("buf", ty.ptr<storage, read_write>(buf_ty));
+    buf->SetBindingPoint(0, 0);
+    mod.root_block->Append(buf);
+
+    auto* func = b.ComputeFunction("main");
+    b.Append(func->Block(), [&] {
+        auto* f = b.Load(b.Access<ptr<storage, vec3<f32>, read_write>>(buf, 0_u));
+        auto* h = b.Convert<vec3<f16>>(f);
+        b.Store(b.Access<ptr<storage, vec3<f16>, read_write>>(buf, 1_u), h);
+        b.Return(func);
+    });
+
+    Options options;
+    options.workarounds.guard_conversions_and_bitcasts = true;
+    options.non_constant_zero_offset = 0;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure().reason;
+    EXPECT_EQ(output_.glsl, GlslHeader() + R"(#extension GL_AMD_gpu_shader_half_float: require
+#extension GL_AMD_gpu_shader_int16: require
+
+
+struct Buf {
+  vec3 f;
+  uint tint_pad_0;
+  f16vec3 h;
+  float16_t tint_pad_1;
+  uint tint_pad_2;
+  uint tint_pad_3;
+};
+
+layout(binding = 0, std430)
+buffer buf_block_1_ssbo {
+  Buf inner;
+} v;
+layout(location = 0) uniform uint tint_immediates[1];
+layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
+void main() {
+  uint16_t v_1 = uint16_t(tint_immediates[0u]);
+  u16vec3 v_2 = u16vec3(v_1, v_1, v_1);
+  v.inner.h = uint16BitsToFloat16((float16BitsToUint16(f16vec3(v.inner.f)) | v_2));
+}
+)");
+}
+
+TEST_F(GlslWriterTest, GuardConversionsAndBitcasts_MissingOffsetFails) {
+    auto* func = b.ComputeFunction("main");
+    b.Append(func->Block(), [&] { b.Return(func); });
+
+    Options options;
+    options.workarounds.guard_conversions_and_bitcasts = true;
+    auto result = Generate(options);
+    ASSERT_NE(result, Success);
+    EXPECT_EQ(result.Failure().reason,
+              "guard_conversions_and_bitcasts requires non_constant_zero_offset");
+}
+
 }  // namespace
 }  // namespace tint::glsl::writer
