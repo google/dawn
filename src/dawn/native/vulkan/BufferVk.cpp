@@ -587,6 +587,26 @@ MaybeError Buffer::MapAsyncImpl(wgpu::MapMode mode, size_t offset, size_t size) 
 MaybeError Buffer::FinalizeMapImpl(BufferState newState) {
     Device* device = ToBackend(GetDevice());
 
+    // Invalidate before any lazy zero initialization below. Invalidating a range that contains
+    // unflushed host writes makes its contents undefined, which could discard the zeros.
+    if (!mHostCoherent) {
+        // Map reads always require invalidation. Map writes only require invalidation if the buffer
+        // contents could have been modified by the GPU previously, eg. it's not being mapped on
+        // creation and the buffer is GPU writable.
+        if (MapMode() == wgpu::MapMode::Read ||
+            (newState != BufferState::MappedAtCreation &&
+             !IsSubset(GetInternalUsage(), kReadOnlyBufferUsages | wgpu::BufferUsage::MapWrite))) {
+            VkDeviceSize nonCoherentAtomSize =
+                device->GetDeviceInfo().properties.limits.nonCoherentAtomSize;
+
+            VkMappedMemoryRange range =
+                GetMappedMemoryRange(mMemoryAllocation, MapOffset(), MapSize(),
+                                     checked_cast<size_t>(nonCoherentAtomSize));
+
+            device->fn.InvalidateMappedMemoryRanges(device->GetVkDevice(), 1, &range);
+        }
+    }
+
     // The real mapped pointer is never returned for zero sized buffers. MappedAtCreation buffers
     // are initialized in BufferBase already.
     if (NeedsInitialization() && GetSize() > 0 && newState == BufferState::Mapped) {
@@ -606,24 +626,6 @@ MaybeError Buffer::FinalizeMapImpl(BufferState newState) {
                                      checked_cast<size_t>(nonCoherentAtomSize));
 
             device->fn.FlushMappedMemoryRanges(device->GetVkDevice(), 1, &range);
-        }
-    }
-
-    if (!mHostCoherent) {
-        // Map reads always require invalidation. Map writes only require invalidation if the buffer
-        // contents could have been modified by the GPU previously, eg. it's not being mapped on
-        // creation and the buffer is GPU writable.
-        if (MapMode() == wgpu::MapMode::Read ||
-            (newState != BufferState::MappedAtCreation &&
-             !IsSubset(GetInternalUsage(), kReadOnlyBufferUsages | wgpu::BufferUsage::MapWrite))) {
-            VkDeviceSize nonCoherentAtomSize =
-                device->GetDeviceInfo().properties.limits.nonCoherentAtomSize;
-
-            VkMappedMemoryRange range =
-                GetMappedMemoryRange(mMemoryAllocation, MapOffset(), MapSize(),
-                                     checked_cast<size_t>(nonCoherentAtomSize));
-
-            device->fn.InvalidateMappedMemoryRanges(device->GetVkDevice(), 1, &range);
         }
     }
     return {};

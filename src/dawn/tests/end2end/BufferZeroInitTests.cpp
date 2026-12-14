@@ -76,6 +76,11 @@ class BufferZeroInitTest : public DawnTest {
         if (SupportsFeatures({wgpu::FeatureName::TimestampQuery})) {
             requiredFeatures.push_back(wgpu::FeatureName::TimestampQuery);
         }
+        if (SupportsFeatures({wgpu::FeatureName::BufferMapExtendedUsages})) {
+            requiredFeatures.push_back(wgpu::FeatureName::BufferMapExtendedUsages);
+        } else if (SupportsFeatures({wgpu::FeatureName::BufferMapWriteExtendedUsages})) {
+            requiredFeatures.push_back(wgpu::FeatureName::BufferMapWriteExtendedUsages);
+        }
         return requiredFeatures;
     }
 
@@ -789,6 +794,62 @@ TEST_P(BufferZeroInitTest, MapAsync_Write) {
         EXPECT_LAZY_CLEAR(
             0u, EXPECT_BUFFER_U32_RANGE_EQ(reinterpret_cast<const uint32_t*>(kExpectedData.data()),
                                            buffer, 0, kExpectedData.size()));
+    }
+}
+
+// Test that mapping an uninitialized buffer for write lazily zero-initializes it and preserves the
+// zeros across unmap even when only a subrange (or nothing) is written. Regression test for Vulkan
+// non-coherent memory where invalidating after lazy zero-init could discard unflushed zeros, which
+// is covered by combining MapWrite with GPU-writable usages (e.g. CopyDst or Storage). Without the
+// map extended usages features (e.g. on the wire) only the core MapWrite | CopySrc usage is tested.
+TEST_P(BufferZeroInitTest, MapAsync_Write_PreservesZerosAcrossUnmap) {
+    // TODO(crbug.com/473894293): [Capture] buffer mapping: replay doesn't add CopyDst to MapWrite
+    // buffers with extended usages (e.g. MapWrite | CopySrc | Storage) before WriteBuffer.
+    DAWN_SUPPRESS_TEST_IF(IsCaptureReplayCheckingEnabled());
+
+    constexpr uint32_t kBufferSize = 16u;
+    constexpr std::array<uint32_t, kBufferSize / sizeof(uint32_t)> kZeroData = {{0, 0, 0, 0}};
+    constexpr uint32_t kWrittenValue = 0x12345678u;
+    constexpr std::array<uint32_t, kBufferSize / sizeof(uint32_t)> kPartialWrittenData = {
+        {kWrittenValue, 0, 0, 0}};
+
+    std::vector<wgpu::BufferUsage> usages = {
+        wgpu::BufferUsage::MapWrite | wgpu::BufferUsage::CopySrc,
+    };
+    if (device.HasFeature(wgpu::FeatureName::BufferMapExtendedUsages) ||
+        device.HasFeature(wgpu::FeatureName::BufferMapWriteExtendedUsages)) {
+        usages.push_back(wgpu::BufferUsage::MapWrite | wgpu::BufferUsage::CopySrc |
+                         wgpu::BufferUsage::CopyDst);
+        usages.push_back(wgpu::BufferUsage::MapWrite | wgpu::BufferUsage::CopySrc |
+                         wgpu::BufferUsage::Storage);
+    }
+    if (device.HasFeature(wgpu::FeatureName::BufferMapExtendedUsages)) {
+        // Combining MapRead and MapWrite can select a non-coherent HOST_CACHED heap on Vulkan.
+        usages.push_back(wgpu::BufferUsage::MapRead | wgpu::BufferUsage::MapWrite |
+                         wgpu::BufferUsage::CopySrc | wgpu::BufferUsage::CopyDst);
+    }
+
+    for (wgpu::BufferUsage usage : usages) {
+        // Map the whole buffer for write, write nothing, and unmap.
+        {
+            wgpu::Buffer buffer = CreateBuffer(kBufferSize, usage);
+            EXPECT_LAZY_CLEAR(1u, MapAsyncAndWait(buffer, wgpu::MapMode::Write, 0, kBufferSize));
+            buffer.Unmap();
+
+            EXPECT_LAZY_CLEAR(
+                0u, EXPECT_BUFFER_U32_RANGE_EQ(kZeroData.data(), buffer, 0, kZeroData.size()));
+        }
+
+        // Map the whole buffer for write, write only a subrange, and unmap.
+        {
+            wgpu::Buffer buffer = CreateBuffer(kBufferSize, usage);
+            EXPECT_LAZY_CLEAR(1u, MapAsyncAndWait(buffer, wgpu::MapMode::Write, 0, kBufferSize));
+            memcpy(buffer.GetMappedRange(), &kWrittenValue, sizeof(kWrittenValue));
+            buffer.Unmap();
+
+            EXPECT_LAZY_CLEAR(0u, EXPECT_BUFFER_U32_RANGE_EQ(kPartialWrittenData.data(), buffer, 0,
+                                                             kPartialWrittenData.size()));
+        }
     }
 }
 
