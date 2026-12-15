@@ -78,7 +78,7 @@ vars = {
 
   # Version of Chromium the DEPS entries synced by scripts/roll_chromium_deps.py
   # were last synced to.
-  'chromium_revision': '7f621f9f6e931710adca419bb13c42e8bca0126c',
+  'chromium_revision': '96cb140a3d81930512181abbe214ca1d979afab0',
   # We never want to actually checkout Chromium, but we need a fake DEPS entry
   # in order for the Chromium -> Dawn DEPS autoroller to work.
   'checkout_placeholder_chromium': False,
@@ -142,7 +142,7 @@ deps = {
   },
 
   'third_party/depot_tools': {
-    'url': '{chromium_git}/chromium/tools/depot_tools.git@4befea0c69ec9a234b99a252c5839bd326ecfeee',
+    'url': '{chromium_git}/chromium/tools/depot_tools.git@6cd960f098bf518beda9848c4fc0b75ca5124f82',
     'condition': 'dawn_standalone',
   },
 
@@ -158,7 +158,7 @@ deps = {
 
   # Required by libc++
   'third_party/llvm-libc/src': {
-    'url': '{chromium_git}/external/github.com/llvm/llvm-project/libc.git@754f144b16c5952b51d95028f8e105e2cbfbc636',
+    'url': '{chromium_git}/external/github.com/llvm/llvm-project/libc.git@feef9bcd8d77f916a315e8a9b80e38669250fb1f',
     'condition': 'dawn_standalone',
   },
 
@@ -173,11 +173,11 @@ deps = {
   # The //build and //tools/* deps should all be updated in unison, as
   #  there are dependencies between them.
   'build': {
-  'url': '{chromium_git}/chromium/src/build@20e15064981677e8b44edc323f149369704089e2',
+  'url': '{chromium_git}/chromium/src/build@5af5891e3292872caa44136116cb51904cee7a13',
     'condition': 'dawn_standalone',
   },
   'tools/clang': {
-  'url': '{chromium_git}/chromium/src/tools/clang@c6376de3f67b1482171ccd3126496ae74b410154',
+  'url': '{chromium_git}/chromium/src/tools/clang@9797fe8731c77b6ffe2bf6d622267a4e97f7e846',
     'condition': 'dawn_standalone',
   },
   'tools/memory': {
@@ -199,7 +199,7 @@ deps = {
 
   # For run-tricium-clang-tidy.py
   'third_party/chromium-tools-build/src': {
-    'url': '{chromium_git}/chromium/tools/build@cbf6f918616a81999175c0e47b8f6c9d7a39d57a',
+    'url': '{chromium_git}/chromium/tools/build@a87c1748d4a5d40d7ed45cf83532c4312cd31735',
     'condition': 'dawn_standalone and checkout_clang_tidy',
   },
 
@@ -293,7 +293,7 @@ deps = {
 
   # Testing, GTest and GMock
   'testing': {
-    'url': '{chromium_git}/chromium/src/testing@cac0b0fb269fec21dcd0ef254bea7a3ae8a69115',
+    'url': '{chromium_git}/chromium/src/testing@168eb29057cdf38803a7b3394f99f08a90821819',
     'condition': 'dawn_standalone',
   },
   'third_party/libFuzzer/src': {
@@ -301,12 +301,12 @@ deps = {
     'condition': 'dawn_standalone',
   },
   'third_party/googletest/src': {
-    'url': '{chromium_git}/external/github.com/google/googletest@c502cb4da473fc2596097cd49317690171900688',
+    'url': '{chromium_git}/external/github.com/google/googletest@fcf5529f043a9f445af921815a8013577a69ed75',
     'condition': 'dawn_standalone',
   },
   # This is a dependency of //testing
   'third_party/catapult': {
-    'url': '{chromium_git}/catapult.git@a032bcc32586851c979ec1a444711d457b66cd57',
+    'url': '{chromium_git}/catapult.git@9dfa57e292b48fc5a1e1798635d24c7f7e07ad36',
     'condition': 'dawn_standalone',
   },
   'third_party/google_benchmark/src': {
@@ -314,7 +314,7 @@ deps = {
     'condition': 'dawn_standalone',
   },
   'third_party/perfetto': {
-    'url': '{chromium_git}/external/github.com/google/perfetto.git@e215c30a0c4a972ec28433b09690252a33f14820',
+    'url': '{chromium_git}/external/github.com/google/perfetto.git@9f8ad07b47360da22d4d41a6d78c0e5263382710',
     'condition': 'dawn_standalone',
   },
 
@@ -416,12 +416,12 @@ deps = {
   },
 
   'third_party/zlib': {
-    'url': '{chromium_git}/chromium/src/third_party/zlib@f1ca9daf96877c13fec30fff5cd4d2f5c9cb581b',
+    'url': '{chromium_git}/chromium/src/third_party/zlib@bd830471b977da9da42215ca6b2ded1bf0a044a6',
     'condition': 'dawn_standalone',
   },
 
   'third_party/minizip': {
-    'url': '{chromium_git}/chromium/src/third_party/minizip@261cfbe734241dd4837c9dff0638b6d1e4c0a40d',
+    'url': '{chromium_git}/chromium/src/third_party/minizip@b0a903839b9285066c09ea8c3f96b645bded79db',
     'condition': 'dawn_standalone',
   },
 
@@ -683,7 +683,7 @@ deps = {
 
   # Misc dependencies inherited from Tint
   'third_party/protobuf': {
-    'url': '{chromium_git}/chromium/src/third_party/protobuf@30483f11a6ecec9ea025874501a03013e7a32a08',
+    'url': '{chromium_git}/chromium/src/third_party/protobuf@3d654be66bfd49018b823e3c93a7660535175712',
     'condition': 'dawn_standalone',
   },
 
@@ -698,7 +698,7 @@ deps = {
   },
 
   'third_party/fuzztest/src': {
-    'url': '{chromium_git}/external/github.com/google/fuzztest.git@0cc105133e157e570a16fa87e76ffe925ff330b5',
+    'url': '{chromium_git}/external/github.com/google/fuzztest.git@921e56c54f6518386bfbbcc4d7bf426bc13e3738',
     'condition': 'dawn_standalone',
   },
 
