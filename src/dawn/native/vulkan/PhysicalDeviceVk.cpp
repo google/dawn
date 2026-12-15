@@ -1190,6 +1190,8 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         // immediate to work around an out-of-bounds read/write in PowerVR USC when removing an
         // unreachable switch default after merging duplicate successors.
         // TODO(https://crbug.com/594316115): Limit this to old drivers once there's a driver fix.
+        // TODO(https://crbug.com/520781435): This is also needed for another switch-case bug, so
+        // only remove this guard when both driver bugs are fixed.
         deviceToggles->Default(Toggle::GuardControlFlowConditions, true);
 
         // crbug.com/591193238 - Driver clears pending command buffer recording errors when

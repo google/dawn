@@ -880,6 +880,45 @@ TEST_F(SpirvWriterTest, GuardControlFlowConditions_DoesNotGuardDecomposeAccessLo
     EXPECT_EQ(output_.find("OpLogicalNotEqual"), std::string::npos) << output_;
 }
 
+TEST_F(SpirvWriterTest, GuardControlFlowConditions_GuardsPolyfillCaseSwitch) {
+    auto* u = b.Var("u", ty.ptr<uniform, u32>());
+    u->SetBindingPoint(0, 0);
+    mod.root_block->Append(u);
+
+    auto* out = b.Var("out", ty.ptr<storage, u32, read_write>());
+    out->SetBindingPoint(0, 1);
+    mod.root_block->Append(out);
+
+    auto* helper = b.Function("helper", ty.u32());
+    b.Append(helper->Block(), [&] {
+        auto* s = b.Switch(b.Load(u));
+        b.Append(b.Case(s, {b.Constant(0_u)}), [&] { b.ExitSwitch(s); });
+        b.Append(b.Case(s, {b.Constant(2147483647_u)}), [&] { b.Return(helper, 1_u); });
+        b.Append(b.DefaultCase(s), [&] { b.ExitSwitch(s); });
+        b.Return(helper, 2_u);
+    });
+
+    auto* ep = b.ComputeFunction("main", 1_u, 1_u, 1_u);
+    b.Append(ep->Block(), [&] {
+        b.Store(out, b.Call(helper));
+        b.Return(ep);
+    });
+
+    Options options;
+    options.workarounds.polyfill_case_switch = true;
+    options.workarounds.guard_control_flow_conditions = true;
+    options.non_constant_zero_offset = 0u;
+    options.minimum_immediate_size = 4u;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure() << output_;
+    EXPECT_INST("%42 = OpIEqual %bool %34 %uint_0");
+    EXPECT_INST("%43 = OpINotEqual %bool %30 %uint_0");
+    EXPECT_INST("%44 = OpLogicalNotEqual %bool %42 %43");
+    EXPECT_INST("%47 = OpIEqual %bool %34 %uint_2147483647");
+    EXPECT_INST("%49 = OpINotEqual %bool %30 %uint_0");
+    EXPECT_INST("%50 = OpLogicalNotEqual %bool %47 %49");
+}
+
 TEST_F(SpirvWriterTest, GuardControlFlowConditions_MissingOffsetFails) {
     auto* ep = b.ComputeFunction("main", 1_u, 1_u, 1_u);
     b.Append(ep->Block(), [&] { b.Return(ep); });

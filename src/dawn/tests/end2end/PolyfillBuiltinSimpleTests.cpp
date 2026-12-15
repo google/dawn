@@ -392,6 +392,112 @@ TEST_P(PolyfillBuiltinSimpleTests, CaseSwitchToIfComplex) {
     EXPECT_BUFFER_U32_RANGE_EQ(expected.data(), output, 0, expected.size());
 }
 
+// Regression test for crbug.com/520781435: PowerVR's shader compiler can crash in
+// ConvertSwitchToArrayLookup when compiling a switch with a large unsigned case range (even after
+// CaseSwitchToIfElse if the driver reconstructs a switch from the lowered if-else chain).
+TEST_P(PolyfillBuiltinSimpleTests, CaseSwitchToIfLargeUnsignedRange) {
+    std::string kShaderCode = R"(
+    @group(0) @binding(0) var<uniform> u : u32;
+    @group(0) @binding(1) var<storage, read_write> output : u32;
+
+    var<workgroup> wg : bool;
+
+    fn foo(arg : vec2<bool>) -> vec2<bool> {
+        switch u {
+            case 0u: {}
+            case 2147483647u: { return vec2<bool>(); }
+            default: { _ = wg; }
+        }
+        return !arg.xy;
+    }
+
+    @compute @workgroup_size(1u)
+    fn main() {
+        _ = foo(vec2<bool>());
+
+        var loop_stop = 0u;
+        while !foo(vec2<bool>(true, wg)).x {
+            if loop_stop >= 1u { break; }
+            loop_stop++;
+        }
+        output = loop_stop;
+    }
+    )";
+
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(kShaderCode);
+    wgpu::Buffer uniformBuffer = CreateBuffer(4, 0u, wgpu::BufferUsage::Uniform);
+    wgpu::Buffer output = CreateBuffer(1, 0u);
+    wgpu::BindGroup bindGroup = utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0),
+                                                     {{0, uniformBuffer}, {1, output}});
+
+    wgpu::CommandBuffer commands;
+    {
+        wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+        wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+        pass.SetPipeline(pipeline);
+        pass.SetBindGroup(0, bindGroup);
+        pass.DispatchWorkgroups(1);
+        pass.End();
+        commands = encoder.Finish();
+    }
+
+    queue.Submit(1, &commands);
+    EXPECT_BUFFER_U32_EQ(1u, output, 0);
+}
+
+// Variant of CaseSwitchToIfLargeUnsignedRange using an explicit if-else chain, which some drivers
+// fold back into a switch (crbug.com/520781435).
+TEST_P(PolyfillBuiltinSimpleTests, CaseSwitchToIfLargeUnsignedRangeIfElse) {
+    std::string kShaderCode = R"(
+    @group(0) @binding(0) var<uniform> u : u32;
+    @group(0) @binding(1) var<storage, read_write> output : u32;
+
+    var<workgroup> wg : bool;
+
+    fn foo(arg : vec2<bool>) -> vec2<bool> {
+        if (u == 0u) {
+        } else if (u == 2147483647u) {
+            return vec2<bool>();
+        } else {
+            _ = wg;
+        }
+        return !arg.xy;
+    }
+
+    @compute @workgroup_size(1u)
+    fn main() {
+        _ = foo(vec2<bool>());
+
+        var loop_stop = 0u;
+        while !foo(vec2<bool>(true, wg)).x {
+            if loop_stop >= 1u { break; }
+            loop_stop++;
+        }
+        output = loop_stop;
+    }
+    )";
+
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(kShaderCode);
+    wgpu::Buffer uniformBuffer = CreateBuffer(4, 0u, wgpu::BufferUsage::Uniform);
+    wgpu::Buffer output = CreateBuffer(1, 0u);
+    wgpu::BindGroup bindGroup = utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0),
+                                                     {{0, uniformBuffer}, {1, output}});
+
+    wgpu::CommandBuffer commands;
+    {
+        wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+        wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+        pass.SetPipeline(pipeline);
+        pass.SetBindGroup(0, bindGroup);
+        pass.DispatchWorkgroups(1);
+        pass.End();
+        commands = encoder.Finish();
+    }
+
+    queue.Submit(1, &commands);
+    EXPECT_BUFFER_U32_EQ(1u, output, 0);
+}
+
 // Test dynamic indexing into a boolean vector. This is a minimal reproducer for a suspected driver
 // bug on Intel Mac (crbug.com/540789158).
 TEST_P(PolyfillBuiltinSimpleTests, BoolVectorDynamicIndexStore) {

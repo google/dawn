@@ -148,6 +148,12 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
     TINT_CHECK_RESULT_UNWRAP(immediate_data_layout, core::ir::transform::PrepareImmediateData(
                                                         module, immediate_data_config));
 
+    // CaseSwitchToIfElse runs before GuardControlFlowConditions so that the if-else chain it
+    // produces is also guarded against downstream compilers reconstructing a switch.
+    if (options.workarounds.polyfill_case_switch) {
+        TINT_CHECK_RESULT(raise::CaseSwitchToIfElse(module));
+    }
+
     // GuardControlFlowConditions runs right after PrepareImmediateData so it guards user control
     // flow without guarding synthetic fixed-count loops introduced by later transforms such as
     // ZeroInitWorkgroupMemory, PreservePadding, and DecomposeAccess (which should remain
@@ -296,9 +302,6 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
     // kAllowAnyInputAttachmentIndexType required after ExpandImplicitSplats
     TINT_CHECK_RESULT(raise::HandleMatrixArithmetic(module));
     TINT_CHECK_RESULT(raise::MergeReturn(module));
-    if (options.workarounds.polyfill_case_switch) {
-        TINT_CHECK_RESULT(raise::CaseSwitchToIfElse(module));
-    }
     TINT_CHECK_RESULT(raise::RemoveUnreachableInLoopContinuing(module));
     TINT_CHECK_RESULT(raise::ShaderIO(
         module,
