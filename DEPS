@@ -361,7 +361,7 @@ deps = {
   },
 
   'third_party/angle': {
-    'url': '{chromium_git}/angle/angle@dbb8d2a8eb9fc8923b70cb429a78e2de07688f97',
+    'url': '{chromium_git}/angle/angle@d524b138dabaace68109faf2aa84fc4253c62f59',
     'condition': 'dawn_standalone',
   },
 
