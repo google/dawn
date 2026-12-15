@@ -1,7 +1,7 @@
 Name: V8
 URL: https://chromium.googlesource.com/v8/v8
 Version: N/A
-Revision: 78c0520d0c7652ca0f389ea7728801ede8e66819
+Revision: 8cdba073a49588c155d0c02a0e7839ba396fa972
 Update Mechanism: Autoroll
 License: BSD-3-Clause
 License File: LICENSE
