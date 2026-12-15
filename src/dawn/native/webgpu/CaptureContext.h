@@ -150,11 +150,6 @@ class CaptureContext {
     }
 
     template <typename T>
-    bool HasId(T* object) {
-        return mObjectIds.find(Ref<ApiObjectBase>(object)) != mObjectIds.end();
-    }
-
-    template <typename T>
     void CaptureSetLabel(T* object, const std::string& label) {
         auto result = AddResourceAndGetId(object);
         if (result.IsSuccess()) {
