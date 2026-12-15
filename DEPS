@@ -25,7 +25,7 @@ vars = {
   'dawn_wasm': False, # Also fetches dependencies required for building WebAssembly.
   'dawn_cmake_version': 'version:2@3.23.3',
   'dawn_cmake_win32_sha1': 'b106d66bcdc8a71ea2cdf5446091327bfdb1bcd7',
-  'dawn_gn_version': 'git_revision:8bd5f7a61c5b59296a1826b1a1062cd7d9eb78ae',
+  'dawn_gn_version': 'git_revision:16431d5a5a73417e5722db394afe4cc5d12b7892',
   # ninja CIPD package version.
   # https://chrome-infra-packages.appspot.com/p/infra/3pp/tools/ninja
   'dawn_ninja_version': 'version:3@1.12.1.chromium.4',
@@ -55,7 +55,7 @@ vars = {
   # different from the project used in 'rbe_instance'
   'rewrapper_cfg_project': '',
   # siso CIPD package version.
-  'siso_version': 'git_revision:96f37400f55b6eaacaba203b60abd92796e729e4',
+  'siso_version': 'git_revision:782973d21f2f503d7ba827fd5dfab40a726122d2',
 
   # CPython 3 CIPD package version for Siso hermetic toolchain.
   'cpython3_version': 'version:3@3.11.9.chromium.39',
@@ -78,7 +78,7 @@ vars = {
 
   # Version of Chromium the DEPS entries synced by scripts/roll_chromium_deps.py
   # were last synced to.
-  'chromium_revision': '96cb140a3d81930512181abbe214ca1d979afab0',
+  'chromium_revision': '9dc6183079bc2fd1e6f2bbf2596ff45eda353cb4',
   # We never want to actually checkout Chromium, but we need a fake DEPS entry
   # in order for the Chromium -> Dawn DEPS autoroller to work.
   'checkout_placeholder_chromium': False,
@@ -109,7 +109,7 @@ vars = {
 
 deps = {
   'buildtools': {
-    'url': '{chromium_git}/chromium/src/buildtools@4713b9cdc3c300a3ce5aed3d490574901ea2fd7f',
+    'url': '{chromium_git}/chromium/src/buildtools@0a2433965b45c89b0ac4d0b5c9910047e4d51389',
     'condition': 'dawn_standalone',
   },
   'third_party/clang-format/script': {
@@ -142,12 +142,12 @@ deps = {
   },
 
   'third_party/depot_tools': {
-    'url': '{chromium_git}/chromium/tools/depot_tools.git@6cd960f098bf518beda9848c4fc0b75ca5124f82',
+    'url': '{chromium_git}/chromium/tools/depot_tools.git@85d0a225084de9575bd1ae560bd94f313c6dc4db',
     'condition': 'dawn_standalone',
   },
 
   'third_party/libc++/src': {
-    'url': '{chromium_git}/external/github.com/llvm/llvm-project/libcxx.git@9eef546d253af069690a233e59cb7951cbd1a181',
+    'url': '{chromium_git}/external/github.com/llvm/llvm-project/libcxx.git@21f8f8ad426991333a478901f983ee778262a2bb',
     'condition': 'dawn_standalone',
   },
 
@@ -158,7 +158,7 @@ deps = {
 
   # Required by libc++
   'third_party/llvm-libc/src': {
-    'url': '{chromium_git}/external/github.com/llvm/llvm-project/libc.git@feef9bcd8d77f916a315e8a9b80e38669250fb1f',
+    'url': '{chromium_git}/external/github.com/llvm/llvm-project/libc.git@a2c6266803b7208fa36f443bac0fd40279ea35c8',
     'condition': 'dawn_standalone',
   },
 
@@ -173,7 +173,7 @@ deps = {
   # The //build and //tools/* deps should all be updated in unison, as
   #  there are dependencies between them.
   'build': {
-  'url': '{chromium_git}/chromium/src/build@5af5891e3292872caa44136116cb51904cee7a13',
+  'url': '{chromium_git}/chromium/src/build@32544e5ed99f31b1f37ccbc5111dc6b3911af4eb',
     'condition': 'dawn_standalone',
   },
   'tools/clang': {
@@ -181,7 +181,7 @@ deps = {
     'condition': 'dawn_standalone',
   },
   'tools/memory': {
-    'url': '{chromium_git}/chromium/src/tools/memory@4b2cb06cf192075250397b7c2855a280ecfeb8c9',
+    'url': '{chromium_git}/chromium/src/tools/memory@e33e0c9306aa858fb2ca49dbf73af7f236ba27fe',
     'condition': 'dawn_standalone',
   },
   'tools/valgrind': {
@@ -199,7 +199,7 @@ deps = {
 
   # For run-tricium-clang-tidy.py
   'third_party/chromium-tools-build/src': {
-    'url': '{chromium_git}/chromium/tools/build@a87c1748d4a5d40d7ed45cf83532c4312cd31735',
+    'url': '{chromium_git}/chromium/tools/build@a473e011afddedb89e2e3129451d264f1811010f',
     'condition': 'dawn_standalone and checkout_clang_tidy',
   },
 
@@ -293,7 +293,7 @@ deps = {
 
   # Testing, GTest and GMock
   'testing': {
-    'url': '{chromium_git}/chromium/src/testing@168eb29057cdf38803a7b3394f99f08a90821819',
+    'url': '{chromium_git}/chromium/src/testing@3e016261ccb6da0430fd328898839544d92b3048',
     'condition': 'dawn_standalone',
   },
   'third_party/libFuzzer/src': {
@@ -306,7 +306,7 @@ deps = {
   },
   # This is a dependency of //testing
   'third_party/catapult': {
-    'url': '{chromium_git}/catapult.git@9dfa57e292b48fc5a1e1798635d24c7f7e07ad36',
+    'url': '{chromium_git}/catapult.git@18be3f5ef1774e10dbb023d81b567da185ce34d5',
     'condition': 'dawn_standalone',
   },
   'third_party/google_benchmark/src': {
@@ -314,7 +314,7 @@ deps = {
     'condition': 'dawn_standalone',
   },
   'third_party/perfetto': {
-    'url': '{chromium_git}/external/github.com/google/perfetto.git@9f8ad07b47360da22d4d41a6d78c0e5263382710',
+    'url': '{chromium_git}/external/github.com/google/perfetto.git@4f502c4388b2a21c0f307fa87ae90f2fa2015b75',
     'condition': 'dawn_standalone',
   },
 
@@ -416,7 +416,7 @@ deps = {
   },
 
   'third_party/zlib': {
-    'url': '{chromium_git}/chromium/src/third_party/zlib@bd830471b977da9da42215ca6b2ded1bf0a044a6',
+    'url': '{chromium_git}/chromium/src/third_party/zlib@2bc27e9ae6db9657f61fe645a7b1c7c922ba195a',
     'condition': 'dawn_standalone',
   },
 
@@ -426,7 +426,7 @@ deps = {
   },
 
   'third_party/abseil-cpp': {
-    'url': '{chromium_git}/chromium/src/third_party/abseil-cpp@8abf0a55a13508f494b5a0233efd2121247d2c1a',
+    'url': '{chromium_git}/chromium/src/third_party/abseil-cpp@2ff965e713ee3f268495ae3f07e45611837d4810',
     'condition': 'dawn_standalone',
   },
 
@@ -698,7 +698,7 @@ deps = {
   },
 
   'third_party/fuzztest/src': {
-    'url': '{chromium_git}/external/github.com/google/fuzztest.git@921e56c54f6518386bfbbcc4d7bf426bc13e3738',
+    'url': '{chromium_git}/external/github.com/google/fuzztest.git@61384feee8266ff34c183e3f2ea15373c544aba7',
     'condition': 'dawn_standalone',
   },
 
