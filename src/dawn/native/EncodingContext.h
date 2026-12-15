@@ -70,7 +70,9 @@ class EncodingContext {
     template <CmdRefable T>
     RefedByCmd<T> KeepAlive(T* object) {
         DAWN_ASSERT(object != nullptr);
-        DAWN_ASSERT(object->GetDevice() == mDevice);
+        if constexpr (requires { object->GetDevice(); }) {
+            DAWN_ASSERT(object->GetDevice() == mDevice);
+        }
         return mReferences.KeepAlive(object);
     }
 

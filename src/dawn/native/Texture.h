@@ -355,7 +355,7 @@ ResultOrUnknownError<Ref<TextureViewBase>> TextureBase::GetOrCreateViewFromCache
     return mTextureViewCache->GetOrCreate(query, createFn);
 }
 
-class TextureViewBase : public ApiObjectBase {
+class TextureViewBase : public ApiObjectBase, public CmdRefed {
   public:
     TextureViewBase(TextureBase* texture, const UnpackedPtr<TextureViewDescriptor>& descriptor);
     ~TextureViewBase() override;

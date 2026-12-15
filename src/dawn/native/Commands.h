@@ -30,12 +30,11 @@
 
 #include <array>
 #include <bitset>
-#include <string>
+#include <string_view>
 #include <type_traits>
 #include <vector>
 
 #include "src/dawn/common/Constants.h"
-#include "src/dawn/common/Ref.h"
 #include "src/dawn/native/AttachmentState.h"
 #include "src/dawn/native/BindGroup.h"
 #include "src/dawn/native/BindingInfo.h"
@@ -108,11 +107,8 @@ struct TimestampWrites {
 };
 
 struct BeginComputePassCmd {
-    BeginComputePassCmd();
-    ~BeginComputePassCmd();
-
     TimestampWrites timestampWrites;
-    std::string label;
+    size_t labelLength = 0;
 };
 
 struct BeginOcclusionQueryCmd {
@@ -121,32 +117,23 @@ struct BeginOcclusionQueryCmd {
 };
 
 struct RenderPassColorAttachmentInfo {
-    RenderPassColorAttachmentInfo();
-    ~RenderPassColorAttachmentInfo();
-
-    Ref<TextureViewBase> view;
+    RefedByCmd<TextureViewBase> view;
     uint32_t depthSlice = 0;
-    Ref<TextureViewBase> resolveTarget;
+    RefedByCmd<TextureViewBase> resolveTarget;
     wgpu::LoadOp loadOp = wgpu::LoadOp::Undefined;
     wgpu::StoreOp storeOp = wgpu::StoreOp::Undefined;
     dawn::native::Color clearColor = {};
 };
 
 struct RenderPassStorageAttachmentInfo {
-    RenderPassStorageAttachmentInfo();
-    ~RenderPassStorageAttachmentInfo();
-
-    Ref<TextureViewBase> storage;
+    RefedByCmd<TextureViewBase> storage;
     wgpu::LoadOp loadOp = wgpu::LoadOp::Undefined;
     wgpu::StoreOp storeOp = wgpu::StoreOp::Undefined;
     dawn::native::Color clearColor = {};
 };
 
 struct RenderPassDepthStencilAttachmentInfo {
-    RenderPassDepthStencilAttachmentInfo();
-    ~RenderPassDepthStencilAttachmentInfo();
-
-    Ref<TextureViewBase> view;
+    RefedByCmd<TextureViewBase> view;
     wgpu::LoadOp depthLoadOp = wgpu::LoadOp::Undefined;
     wgpu::StoreOp depthStoreOp = wgpu::StoreOp::Undefined;
     wgpu::LoadOp stencilLoadOp = wgpu::LoadOp::Undefined;
@@ -179,10 +166,7 @@ struct RenderAreaRect {
 };
 
 struct BeginRenderPassCmd {
-    BeginRenderPassCmd();
-    ~BeginRenderPassCmd();
-
-    Ref<AttachmentState> attachmentState;
+    RefedByCmd<AttachmentState> attachmentState;
     PerColorAttachment<RenderPassColorAttachmentInfo> colorAttachments;
     RenderPassDepthStencilAttachmentInfo depthStencilAttachment;
 
@@ -204,7 +188,7 @@ struct BeginRenderPassCmd {
 
     RefedByCmd<QuerySetBase> occlusionQuerySet;
     TimestampWrites timestampWrites;
-    std::string label;
+    size_t labelLength = 0;
 };
 
 struct BufferCopyCmd {
@@ -418,7 +402,12 @@ struct WriteTimestampCmd {
 // TODO(crbug.com/491867541): Move this check into CommandAllocator::Allocate once all commands are
 // trivially destructible and FreeCommands is removed.
 static_assert(std::is_trivially_destructible_v<TimestampWrites>);
+static_assert(std::is_trivially_destructible_v<BeginComputePassCmd>);
 static_assert(std::is_trivially_destructible_v<BeginOcclusionQueryCmd>);
+static_assert(std::is_trivially_destructible_v<RenderPassColorAttachmentInfo>);
+static_assert(std::is_trivially_destructible_v<RenderPassStorageAttachmentInfo>);
+static_assert(std::is_trivially_destructible_v<RenderPassDepthStencilAttachmentInfo>);
+static_assert(std::is_trivially_destructible_v<BeginRenderPassCmd>);
 static_assert(std::is_trivially_destructible_v<BufferCopyCmd>);
 static_assert(std::is_trivially_destructible_v<TextureCopyCmd>);
 static_assert(std::is_trivially_destructible_v<CopyBufferToBufferCmd>);
@@ -456,11 +445,14 @@ void FreeCommands(CommandIterator* commands);
 // consuming the correct amount of data from the command iterator.
 void SkipCommand(CommandIterator* commands, Command type);
 
-// Helper function to copy a wgpu::StringView into the command stream, writing out its size.
+// Helper function to copy a std::string_view into the command stream as a null-terminated string,
+// writing out its stored byte length (0 if empty). Returns a view of the copied string excluding
+// the trailing null terminator (which is guaranteed to sit at data()[size()]).
 std::string_view AddNullTerminatedString(CommandAllocator* allocator,
                                          std::string_view s,
                                          size_t* length);
-// Mirror function that gets the same string back as a null-terminated string_view.
+// Mirror function that gets the same string back (null-terminated at data()[size()], with size()
+// excluding the null terminator). Returns "" when length is 0.
 std::string_view NextNullTerminatedString(CommandIterator* iterator, size_t length);
 
 }  // namespace dawn::native

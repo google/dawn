@@ -27,6 +27,8 @@
 
 #include "src/dawn/native/webgpu/CommandBufferWGPU.h"
 
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "src/dawn/common/StringViewUtils.h"
@@ -92,10 +94,11 @@ void RecordComputePass(const DawnProcTable& wgpu,
                        WGPUCommandEncoder innerEncoder,
                        CommandIterator& commands,
                        BeginComputePassCmd* computePassCmd,
+                       std::string_view passLabel,
                        const ComputePassResourceUsage& resourceUsages) {
     WGPUComputePassDescriptor passDescriptor{
         .nextInChain = nullptr,
-        .label = ToOutputStringView(computePassCmd->label),
+        .label = ToOutputStringView(passLabel),
         .timestampWrites = nullptr,
     };
     WGPUPassTimestampWrites timestampWrites;
@@ -211,7 +214,8 @@ void RecordComputePass(const DawnProcTable& wgpu,
 void RecordRenderPass(const Device* device,
                       WGPUCommandEncoder innerEncoder,
                       CommandIterator& commands,
-                      BeginRenderPassCmd* renderPassCmd) {
+                      BeginRenderPassCmd* renderPassCmd,
+                      std::string_view passLabel) {
     const DawnProcTable& wgpu = device->wgpu.get();
 
     PerColorAttachment<WGPURenderPassColorAttachment> colorAttachments = {};
@@ -225,7 +229,7 @@ void RecordRenderPass(const Device* device,
 
     WGPURenderPassDescriptor passDescriptor{
         .nextInChain = nullptr,
-        .label = ToOutputStringView(renderPassCmd->label),
+        .label = ToOutputStringView(passLabel),
         .colorAttachmentCount = colorAttachmentCount,
         .colorAttachments = colorAttachments.data(),
         .depthStencilAttachment = nullptr,
@@ -733,6 +737,7 @@ MaybeError CommandBuffer::AddReferenced(CaptureContext& captureContext) {
         switch (type) {
             case Command::BeginComputePass: {
                 const auto& cmd = *commands.NextCommand<BeginComputePassCmd>();
+                NextNullTerminatedString(&commands, cmd.labelLength);
                 if (cmd.timestampWrites.querySet != nullptr) {
                     DAWN_TRY(
                         captureContext.AddResource(ToBackend(cmd.timestampWrites.querySet.Get())));
@@ -743,6 +748,7 @@ MaybeError CommandBuffer::AddReferenced(CaptureContext& captureContext) {
             }
             case Command::BeginRenderPass: {
                 const auto& cmd = *commands.NextCommand<BeginRenderPassCmd>();
+                NextNullTerminatedString(&commands, cmd.labelLength);
                 for (const auto& attachment : cmd.colorAttachments) {
                     if (attachment.view != nullptr) {
                         DAWN_TRY(captureContext.AddResource(ToBackend(attachment.view.Get())));
@@ -931,9 +937,10 @@ MaybeError CommandBuffer::CaptureCreationParameters(CaptureContext& captureConte
             }
             case Command::BeginComputePass: {
                 const auto& cmd = *commands.NextCommand<BeginComputePassCmd>();
+                std::string_view label = NextNullTerminatedString(&commands, cmd.labelLength);
                 schema::CommandBufferCommandBeginComputePassCmd data{{
                     .data = {{
-                        .label = cmd.label,
+                        .label = std::string(label),
                         .timestampWrites = ToSchema(captureContext, cmd.timestampWrites),
                     }},
                 }};
@@ -944,6 +951,7 @@ MaybeError CommandBuffer::CaptureCreationParameters(CaptureContext& captureConte
             }
             case Command::BeginRenderPass: {
                 const auto& cmd = *commands.NextCommand<BeginRenderPassCmd>();
+                std::string_view label = NextNullTerminatedString(&commands, cmd.labelLength);
 
                 // The front end does not store the number of attachments but the API requires that
                 // we provide them for sparse attachments so we initialize colorAttachments with
@@ -971,7 +979,7 @@ MaybeError CommandBuffer::CaptureCreationParameters(CaptureContext& captureConte
 
                 schema::CommandBufferCommandBeginRenderPassCmd data{{
                     .data = {{
-                        .label = cmd.label,
+                        .label = std::string(label),
                         .colorAttachments = colorAttachments,
                         .depthStencilAttachment =
                             ToSchema(captureContext, cmd.depthStencilAttachment),
@@ -1030,13 +1038,15 @@ ResultOrError<WGPUCommandBuffer> CommandBuffer::RecordCommands() {
         switch (type) {
             case Command::BeginComputePass: {
                 BeginComputePassCmd* cmd = mCommands.NextCommand<BeginComputePassCmd>();
-                RecordComputePass(wgpu, innerEncoder, mCommands, cmd,
+                std::string_view label = NextNullTerminatedString(&mCommands, cmd->labelLength);
+                RecordComputePass(wgpu, innerEncoder, mCommands, cmd, label,
                                   GetResourceUsages().computePasses[nextComputePassNumber]);
                 ++nextComputePassNumber;
                 break;
             }
             case Command::BeginRenderPass: {
                 auto cmd = mCommands.NextCommand<BeginRenderPassCmd>();
+                std::string_view label = NextNullTerminatedString(&mCommands, cmd->labelLength);
 
                 // Call PrepareResourcesForSyncScope instead of manually set every texture with
                 // SetInitialized(true) to properly manage initialization state especially for
@@ -1052,7 +1062,7 @@ ResultOrError<WGPUCommandBuffer> CommandBuffer::RecordCommands() {
                         ToBackend(texture)->SetIsSubresourceContentInitialized(true, range);
                         return {};
                     }));
-                RecordRenderPass(ToBackend(GetDevice()), innerEncoder, mCommands, cmd);
+                RecordRenderPass(ToBackend(GetDevice()), innerEncoder, mCommands, cmd, label);
 
                 ++nextRenderPassNumber;
                 break;

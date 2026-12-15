@@ -75,9 +75,8 @@ MTLIndexType MTLIndexFormat(wgpu::IndexFormat format) {
 
 NSRef<NSString> NextNSString(CommandIterator* iter, size_t length) {
     std::string_view s = NextNullTerminatedString(iter, length);
-    DAWN_ASSERT(s[s.length() - 1] == '\0');
     return AcquireNSRef([[NSString alloc] initWithBytes:s.data()
-                                                 length:s.length() - 1
+                                                 length:s.length()
                                                encoding:NSUTF8StringEncoding]);
 }
 
@@ -572,15 +571,16 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* commandContext
     while (mCommands.NextCommandId(&type)) {
         switch (type) {
             case Command::BeginComputePass: {
-                DAWN_TRY(RecordBeginComputePass(commandContext,
-                                                mCommands.NextCommand<BeginComputePassCmd>(),
-                                                &nextComputePassNumber));
+                BeginComputePassCmd* cmd = mCommands.NextCommand<BeginComputePassCmd>();
+                std::string_view label = NextNullTerminatedString(&mCommands, cmd->labelLength);
+                DAWN_TRY(
+                    RecordBeginComputePass(commandContext, cmd, label, &nextComputePassNumber));
                 break;
             }
             case Command::BeginRenderPass: {
-                DAWN_TRY(RecordBeginRenderPass(commandContext,
-                                               mCommands.NextCommand<BeginRenderPassCmd>(),
-                                               &nextRenderPassNumber));
+                BeginRenderPassCmd* cmd = mCommands.NextCommand<BeginRenderPassCmd>();
+                std::string_view label = NextNullTerminatedString(&mCommands, cmd->labelLength);
+                DAWN_TRY(RecordBeginRenderPass(commandContext, cmd, label, &nextRenderPassNumber));
                 break;
             }
             case Command::CopyBufferToBuffer: {
@@ -659,6 +659,7 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* commandContext
 
 MaybeError CommandBuffer::RecordBeginComputePass(CommandRecordingContext* commandContext,
                                                  BeginComputePassCmd* cmd,
+                                                 std::string_view passLabel,
                                                  PassIndex* nextComputePassNumber) {
     const ComputePassResourceUsage& resourceUsage =
         GetResourceUsages().computePasses[*nextComputePassNumber];
@@ -680,7 +681,7 @@ MaybeError CommandBuffer::RecordBeginComputePass(CommandRecordingContext* comman
     }
     commandContext->EndBlit();
 
-    DAWN_TRY(RecordComputePass(commandContext, cmd, resourceUsage));
+    DAWN_TRY(RecordComputePass(commandContext, cmd, passLabel, resourceUsage));
 
     (*nextComputePassNumber)++;
     return {};
@@ -688,6 +689,7 @@ MaybeError CommandBuffer::RecordBeginComputePass(CommandRecordingContext* comman
 
 MaybeError CommandBuffer::RecordComputePass(CommandRecordingContext* commandContext,
                                             BeginComputePassCmd* computePassCmd,
+                                            std::string_view passLabel,
                                             const ComputePassResourceUsage& resourceUsage) {
     uint64_t currentDispatch = 0;
     ComputePipeline* lastPipeline = nullptr;
@@ -721,7 +723,7 @@ MaybeError CommandBuffer::RecordComputePass(CommandRecordingContext* commandCont
                                 withBarrier:YES];
         }
     }
-    SetDebugName(GetDevice(), encoder, "Dawn_ComputePassEncoder", computePassCmd->label);
+    SetDebugName(GetDevice(), encoder, "Dawn_ComputePassEncoder", passLabel);
 
     Command type;
     ImmediateTracker<ComputeImmediatesTracker, id<MTLComputeCommandEncoder>> immediates = {};
@@ -884,6 +886,7 @@ MaybeError CommandBuffer::RecordComputePass(CommandRecordingContext* commandCont
 
 MaybeError CommandBuffer::RecordBeginRenderPass(CommandRecordingContext* commandContext,
                                                 BeginRenderPassCmd* cmd,
+                                                std::string_view passLabel,
                                                 PassIndex* nextRenderPassNumber) {
     const RenderPassResourceUsage& resourceUsage =
         GetResourceUsages().renderPasses[*nextRenderPassNumber];
@@ -947,7 +950,7 @@ MaybeError CommandBuffer::RecordBeginRenderPass(CommandRecordingContext* command
         device, commandContext, &resourceUsage, descriptor.Get(), cmd->width, cmd->height,
         [&](id<MTLRenderCommandEncoder> encoder, BeginRenderPassCmd* cmd) -> MaybeError {
             return this->RecordRenderPass(
-                encoder, cmd,
+                encoder, cmd, passLabel,
                 device->IsToggleEnabled(Toggle::MetalFillEmptyOcclusionQueriesWithZero)
                     ? &emptyOcclusionQueries
                     : nullptr,
@@ -967,6 +970,7 @@ MaybeError CommandBuffer::RecordBeginRenderPass(CommandRecordingContext* command
 MaybeError CommandBuffer::RecordRenderPass(
     id<MTLRenderCommandEncoder> encoder,
     BeginRenderPassCmd* renderPassCmd,
+    std::string_view passLabel,
     EmptyOcclusionQueries* emptyOcclusionQueries,
     const std::vector<MultiDrawExecutionData>& multiDrawExecutions,
     PassIndex renderPassIndex) {
@@ -1001,7 +1005,7 @@ MaybeError CommandBuffer::RecordRenderPass(
                        withBarrier:YES];
     }
 
-    SetDebugName(GetDevice(), encoder, "Dawn_RenderPassEncoder", renderPassCmd->label);
+    SetDebugName(GetDevice(), encoder, "Dawn_RenderPassEncoder", passLabel);
 
     ImmediateTracker<RenderImmediatesTracker, id<MTLRenderCommandEncoder>> immediates = {};
 

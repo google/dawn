@@ -31,6 +31,7 @@
 #include <type_traits>
 #include <utility>
 
+#include "src/dawn/native/AttachmentState.h"
 #include "src/dawn/native/BindGroup.h"
 #include "src/dawn/native/Buffer.h"
 #include "src/dawn/native/ComputePipeline.h"

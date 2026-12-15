@@ -27,6 +27,8 @@
 
 #include "src/dawn/native/Commands.h"
 
+#include <algorithm>
+
 #include "src/dawn/native/Buffer.h"
 #include "src/dawn/native/CommandAllocator.h"
 #include "src/dawn/native/IntegerTypes.h"
@@ -44,6 +46,7 @@ void FreeCommands(CommandIterator* commands) {
         switch (type) {
             case Command::BeginComputePass: {
                 BeginComputePassCmd* begin = commands->NextCommand<BeginComputePassCmd>();
+                NextNullTerminatedString(commands, begin->labelLength);
                 begin->~BeginComputePassCmd();
                 break;
             }
@@ -54,6 +57,7 @@ void FreeCommands(CommandIterator* commands) {
             }
             case Command::BeginRenderPass: {
                 BeginRenderPassCmd* begin = commands->NextCommand<BeginRenderPassCmd>();
+                NextNullTerminatedString(commands, begin->labelLength);
                 begin->~BeginRenderPassCmd();
                 break;
             }
@@ -153,7 +157,7 @@ void FreeCommands(CommandIterator* commands) {
             }
             case Command::InsertDebugMarker: {
                 InsertDebugMarkerCmd* cmd = commands->NextCommand<InsertDebugMarkerCmd>();
-                commands->NextData<char>(cmd->length);
+                NextNullTerminatedString(commands, cmd->length);
                 cmd->~InsertDebugMarkerCmd();
                 break;
             }
@@ -164,7 +168,7 @@ void FreeCommands(CommandIterator* commands) {
             }
             case Command::PushDebugGroup: {
                 PushDebugGroupCmd* cmd = commands->NextCommand<PushDebugGroupCmd>();
-                commands->NextData<char>(cmd->length);
+                NextNullTerminatedString(commands, cmd->length);
                 cmd->~PushDebugGroupCmd();
                 break;
             }
@@ -256,17 +260,21 @@ void FreeCommands(CommandIterator* commands) {
 
 void SkipCommand(CommandIterator* commands, Command type) {
     switch (type) {
-        case Command::BeginComputePass:
-            commands->NextCommand<BeginComputePassCmd>();
+        case Command::BeginComputePass: {
+            BeginComputePassCmd* cmd = commands->NextCommand<BeginComputePassCmd>();
+            NextNullTerminatedString(commands, cmd->labelLength);
             break;
+        }
 
         case Command::BeginOcclusionQuery:
             commands->NextCommand<BeginOcclusionQueryCmd>();
             break;
 
-        case Command::BeginRenderPass:
-            commands->NextCommand<BeginRenderPassCmd>();
+        case Command::BeginRenderPass: {
+            BeginRenderPassCmd* cmd = commands->NextCommand<BeginRenderPassCmd>();
+            NextNullTerminatedString(commands, cmd->labelLength);
             break;
+        }
 
         case Command::CopyBufferToBuffer:
             commands->NextCommand<CopyBufferToBufferCmd>();
@@ -344,7 +352,7 @@ void SkipCommand(CommandIterator* commands, Command type) {
 
         case Command::InsertDebugMarker: {
             InsertDebugMarkerCmd* cmd = commands->NextCommand<InsertDebugMarkerCmd>();
-            commands->NextData<char>(cmd->length);
+            NextNullTerminatedString(commands, cmd->length);
             break;
         }
 
@@ -354,7 +362,7 @@ void SkipCommand(CommandIterator* commands, Command type) {
 
         case Command::PushDebugGroup: {
             PushDebugGroupCmd* cmd = commands->NextCommand<PushDebugGroupCmd>();
-            commands->NextData<char>(cmd->length);
+            NextNullTerminatedString(commands, cmd->length);
             break;
         }
 
@@ -436,6 +444,11 @@ void SkipCommand(CommandIterator* commands, Command type) {
 std::string_view AddNullTerminatedString(CommandAllocator* allocator,
                                          std::string_view s,
                                          size_t* length) {
+    if (s.empty()) {
+        *length = 0;
+        return "";
+    }
+
     *length = s.length() + 1;
 
     // Include extra null-terminator character. The string_view may not be null-terminated. It also
@@ -447,33 +460,26 @@ std::string_view AddNullTerminatedString(CommandAllocator* allocator,
     std::ranges::copy(s, out.begin());
     out[s.length()] = '\0';
 
-    return {out.begin(), out.end()};
+    std::string_view view(out.begin(), out.end());
+    view.remove_suffix(1);
+    return view;
 }
 
 std::string_view NextNullTerminatedString(CommandIterator* iterator, size_t length) {
+    if (length == 0) {
+        return "";
+    }
+
     Span<const char> data = iterator->NextData<char>(length);
     DAWN_ASSERT(data[data.size() - 1] == '\0');  // The string is null-terminated.
-    return {data.begin(), data.end()};
+    std::string_view view(data.begin(), data.end());
+    view.remove_suffix(1);
+    return view;
 }
-
-BeginComputePassCmd::BeginComputePassCmd() = default;
-BeginComputePassCmd::~BeginComputePassCmd() = default;
-
-RenderPassColorAttachmentInfo::RenderPassColorAttachmentInfo() = default;
-RenderPassColorAttachmentInfo::~RenderPassColorAttachmentInfo() = default;
-
-RenderPassStorageAttachmentInfo::RenderPassStorageAttachmentInfo() = default;
-RenderPassStorageAttachmentInfo::~RenderPassStorageAttachmentInfo() = default;
-
-RenderPassDepthStencilAttachmentInfo::RenderPassDepthStencilAttachmentInfo() = default;
-RenderPassDepthStencilAttachmentInfo::~RenderPassDepthStencilAttachmentInfo() = default;
 
 bool ResolveRect::HasValue() const {
     return updateWidth != 0 && updateHeight != 0;
 }
-
-BeginRenderPassCmd::BeginRenderPassCmd() = default;
-BeginRenderPassCmd::~BeginRenderPassCmd() = default;
 
 BufferCopy BufferCopyCmd::ToSpec() const {
     BufferCopy copy;

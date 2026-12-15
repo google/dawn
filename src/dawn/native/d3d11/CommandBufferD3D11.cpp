@@ -334,7 +334,8 @@ MaybeError CommandBuffer::RecordCommands(
     while (mCommands.NextCommandId(&type)) {
         switch (type) {
             case Command::BeginComputePass: {
-                mCommands.NextCommand<BeginComputePassCmd>();
+                auto* cmd = mCommands.NextCommand<BeginComputePassCmd>();
+                NextNullTerminatedString(&mCommands, cmd->labelLength);
                 for (const SyncScopeResourceUsage& scope :
                      GetResourceUsages().computePasses[nextComputePassNumber].dispatchUsages) {
                     for (TextureBase* texture : scope.textures) {
@@ -350,6 +351,7 @@ MaybeError CommandBuffer::RecordCommands(
 
             case Command::BeginRenderPass: {
                 auto* cmd = mCommands.NextCommand<BeginRenderPassCmd>();
+                NextNullTerminatedString(&mCommands, cmd->labelLength);
                 for (TextureBase* texture :
                      GetResourceUsages().renderPasses[nextRenderPassNumber].textures) {
                     DAWN_TRY(ToBackend(texture)->SynchronizeTextureBeforeUse(commandContext));
@@ -1049,7 +1051,7 @@ void CommandBuffer::HandleDebugCommands(
     switch (command) {
         case Command::InsertDebugMarker: {
             InsertDebugMarkerCmd* cmd = iter->NextCommand<InsertDebugMarkerCmd>();
-            std::wstring label = UTF8ToWStr(iter->NextData<char>(cmd->length).data());
+            std::wstring label = UTF8ToWStr(NextNullTerminatedString(iter, cmd->length).data());
             commandContext->GetD3DUserDefinedAnnotation()->SetMarker(label.c_str());
             break;
         }
@@ -1062,7 +1064,7 @@ void CommandBuffer::HandleDebugCommands(
 
         case Command::PushDebugGroup: {
             PushDebugGroupCmd* cmd = iter->NextCommand<PushDebugGroupCmd>();
-            std::wstring label = UTF8ToWStr(iter->NextData<char>(cmd->length).data());
+            std::wstring label = UTF8ToWStr(NextNullTerminatedString(iter, cmd->length).data());
             commandContext->GetD3DUserDefinedAnnotation()->BeginEvent(label.c_str());
             break;
         }

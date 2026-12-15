@@ -38,6 +38,7 @@
 #include "src/dawn/common/ityp_array.h"
 #include "src/dawn/common/ityp_bitset.h"
 #include "src/dawn/native/CachedObject.h"
+#include "src/dawn/native/CmdRefed.h"
 #include "src/dawn/native/IntegerTypes.h"
 #include "src/dawn/native/dawn_platform.h"
 
@@ -47,7 +48,8 @@ class DeviceBase;
 
 class AttachmentState final : public RefCounted,
                               public CachedObject,
-                              public ContentLessObjectCacheable<AttachmentState> {
+                              public ContentLessObjectCacheable<AttachmentState>,
+                              public CmdRefed {
   public:
     struct ExpandResolveInfo {
         // Mask indicates which attachments use `ExpandResolveTexture` load op.

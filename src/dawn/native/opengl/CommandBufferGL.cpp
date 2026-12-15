@@ -820,7 +820,8 @@ MaybeError CommandBuffer::RecordCommands(const OpenGLFunctions& gl) {
     while (mCommands.NextCommandId(&type)) {
         switch (type) {
             case Command::BeginComputePass: {
-                mCommands.NextCommand<BeginComputePassCmd>();
+                auto* cmd = mCommands.NextCommand<BeginComputePassCmd>();
+                NextNullTerminatedString(&mCommands, cmd->labelLength);
                 for (TextureBase* texture :
                      GetResourceUsages().computePasses[nextComputePassNumber].referencedTextures) {
                     DAWN_TRY(ToBackend(texture)->SynchronizeTextureBeforeUse());
@@ -837,6 +838,7 @@ MaybeError CommandBuffer::RecordCommands(const OpenGLFunctions& gl) {
 
             case Command::BeginRenderPass: {
                 auto* cmd = mCommands.NextCommand<BeginRenderPassCmd>();
+                NextNullTerminatedString(&mCommands, cmd->labelLength);
                 for (TextureBase* texture :
                      this->GetResourceUsages().renderPasses[nextRenderPassNumber].textures) {
                     DAWN_TRY(ToBackend(texture)->SynchronizeTextureBeforeUse());

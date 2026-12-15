@@ -1372,6 +1372,7 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* recordingConte
 
             case Command::BeginRenderPass: {
                 BeginRenderPassCmd* cmd = mCommands.NextCommand<BeginRenderPassCmd>();
+                NextNullTerminatedString(&mCommands, cmd->labelLength);
 
                 auto& usage = GetResourceUsages().renderPasses[nextRenderPassNumber];
                 DAWN_TRY(PrepareResourcesForRenderPass(device, recordingContext, usage));
@@ -1390,6 +1391,7 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* recordingConte
 
             case Command::BeginComputePass: {
                 BeginComputePassCmd* cmd = mCommands.NextCommand<BeginComputePassCmd>();
+                NextNullTerminatedString(&mCommands, cmd->labelLength);
 
                 // If required, split the command buffer any time a compute pass follows a render
                 // pass to work around a Qualcomm bug.

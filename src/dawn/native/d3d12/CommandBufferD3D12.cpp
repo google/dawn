@@ -1089,6 +1089,7 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* commandContext
         switch (type) {
             case Command::BeginComputePass: {
                 BeginComputePassCmd* cmd = mCommands.NextCommand<BeginComputePassCmd>();
+                NextNullTerminatedString(&mCommands, cmd->labelLength);
 
                 DAWN_TRY(RecordComputePass(
                     commandContext, descriptorHeapState.GetComputeBindingTracker(), cmd,
@@ -1101,6 +1102,7 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* commandContext
             case Command::BeginRenderPass: {
                 BeginRenderPassCmd* beginRenderPassCmd =
                     mCommands.NextCommand<BeginRenderPassCmd>();
+                NextNullTerminatedString(&mCommands, beginRenderPassCmd->labelLength);
 
                 DAWN_TRY(EnsureResolveTargetInitialized(commandContext, beginRenderPassCmd));
 

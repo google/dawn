@@ -1406,7 +1406,7 @@ Ref<ComputePassEncoder> CommandEncoder::BeginComputePass(const ComputePassDescri
             }
 
             if (!descriptor->label.IsUndefined()) {
-                cmd->label = std::string(descriptor->label);
+                AddNullTerminatedString(allocator, descriptor->label, &cmd->labelLength);
             }
 
             if (descriptor->timestampWrites != nullptr) {
@@ -1497,11 +1497,11 @@ Ref<RenderPassEncoder> CommandEncoder::BeginRenderPass(const RenderPassDescripto
                 allocator->Allocate<BeginRenderPassCmd>(Command::BeginRenderPass);
 
             if (!descriptor->label.IsUndefined()) {
-                cmd->label = std::string(descriptor->label);
+                AddNullTerminatedString(allocator, descriptor->label, &cmd->labelLength);
             }
 
-            cmd->attachmentState = device->GetOrCreateAttachmentState(descriptor);
-            attachmentState = cmd->attachmentState;
+            attachmentState = device->GetOrCreateAttachmentState(descriptor);
+            cmd->attachmentState = mEncodingContext.KeepAlive(attachmentState.Get());
 
             for (auto i : cmd->attachmentState->GetColorAttachmentsMask()) {
                 auto& descColorAttachment = descriptor->colorAttachments[i];
@@ -1513,7 +1513,7 @@ Ref<RenderPassEncoder> CommandEncoder::BeginRenderPass(const RenderPassDescripto
                 colorTarget = descColorAttachment.view;
                 resolveTarget = descColorAttachment.resolveTarget;
 
-                cmdColorAttachment.view = colorTarget;
+                cmdColorAttachment.view = mEncodingContext.KeepAlive(colorTarget);
                 // Explicitly set depthSlice to 0 if it's undefined. The
                 // wgpu::kDepthSliceUndefined is defined to differentiate between `undefined`
                 // and 0 for depthSlice, but we use it as 0 for 2d attachments in backends.
@@ -1526,13 +1526,13 @@ Ref<RenderPassEncoder> CommandEncoder::BeginRenderPass(const RenderPassDescripto
                 cmdColorAttachment.storeOp = ActualStoreOpIfUndefined(
                     device, colorTarget->GetInternalUsage(), descColorAttachment.storeOp);
 
-                cmdColorAttachment.resolveTarget = resolveTarget;
                 cmdColorAttachment.clearColor = ClampClearColorValueToLegalRange(
                     descColorAttachment.clearValue, colorTarget->GetFormat());
 
                 usageTracker.TextureViewUsedAs(colorTarget, wgpu::TextureUsage::RenderAttachment);
 
                 if (resolveTarget != nullptr) {
+                    cmdColorAttachment.resolveTarget = mEncodingContext.KeepAlive(resolveTarget);
                     usageTracker.TextureViewUsedAs(resolveTarget,
                                                    wgpu::TextureUsage::RenderAttachment);
                 } else if (colorTarget->GetTexture()->GetSampleCount() == 1 &&
@@ -1545,7 +1545,7 @@ Ref<RenderPassEncoder> CommandEncoder::BeginRenderPass(const RenderPassDescripto
             if (cmd->attachmentState->HasDepthStencilAttachment()) {
                 TextureViewBase* view = descriptor->depthStencilAttachment->view;
                 TextureBase* attachment = view->GetTexture();
-                cmd->depthStencilAttachment.view = view;
+                cmd->depthStencilAttachment.view = mEncodingContext.KeepAlive(view);
                 // Range that will be modified per aspect to track the usage.
                 SubresourceRange usageRange = view->GetSubresourceRange();
 
@@ -1679,7 +1679,7 @@ Ref<RenderPassEncoder> CommandEncoder::BeginRenderPass(const RenderPassDescripto
                         &cmd->storageAttachments[checked_cast<size_t>(attachment.offset /
                                                                       kPLSSlotByteSize)];
 
-                    attachmentInfo->storage = attachment.storage;
+                    attachmentInfo->storage = mEncodingContext.KeepAlive(attachment.storage);
                     attachmentInfo->loadOp = attachment.loadOp;
                     attachmentInfo->storeOp = attachment.storeOp;
                     attachmentInfo->clearColor = ClampClearColorValueToLegalRange(
@@ -1691,7 +1691,7 @@ Ref<RenderPassEncoder> CommandEncoder::BeginRenderPass(const RenderPassDescripto
             }
 
             DAWN_TRY(renderpassWorkaroundsHelper.ApplyOnPostEncoding(
-                this, descriptor, &usageTracker, cmd, &passEndCallback));
+                this, &mEncodingContext, descriptor, &usageTracker, cmd, &passEndCallback));
 
             return {};
         },

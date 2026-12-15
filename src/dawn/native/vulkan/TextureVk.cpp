@@ -34,6 +34,7 @@
 #include "src/dawn/common/DynamicLib.h"
 #include "src/dawn/common/Math.h"
 #include "src/dawn/native/ChainUtils.h"
+#include "src/dawn/native/CmdRefs.h"
 #include "src/dawn/native/DynamicUploader.h"
 #include "src/dawn/native/EnumMaskIterator.h"
 #include "src/dawn/native/Error.h"
@@ -1220,6 +1221,9 @@ MaybeError Texture::ClearTexture(CommandRecordingContext* recordingContext,
                 }
 
                 Extent3D mipSize = GetMipLevelSingleSubresourcePhysicalSize(level, aspects);
+                // TODO(crbug.com/42242045): Revisit needing a local CmdRefs here when factoring the
+                // lazy clearing code.
+                CmdRefs cmdRefs(device->GetNextCmdRefsID());
                 BeginRenderPassCmd beginCmd{};
                 beginCmd.width = mipSize.width;
                 beginCmd.height = mipSize.height;
@@ -1253,11 +1257,12 @@ MaybeError Texture::ClearTexture(CommandRecordingContext* recordingContext,
                 viewDesc.usage = wgpu::TextureUsage::None;
 
                 ColorAttachmentIndex ca0(uint8_t{0});
-                DAWN_TRY_ASSIGN(beginCmd.colorAttachments[ca0].view,
-                                device->CreateTextureView(this, &viewDesc));
+                Ref<TextureViewBase> view;
+                DAWN_TRY_ASSIGN(view, device->CreateTextureView(this, &viewDesc));
+                beginCmd.colorAttachments[ca0].view = cmdRefs.KeepAlive(view.Get());
 
                 RenderPassColorAttachment colorAttachment{};
-                colorAttachment.view = beginCmd.colorAttachments[ca0].view.Get();
+                colorAttachment.view = view.Get();
 
                 beginCmd.colorAttachments[ca0].clearColor = colorAttachment.clearValue = {
                     dClearColor, dClearColor, dClearColor, dClearColor};
@@ -1273,8 +1278,9 @@ MaybeError Texture::ClearTexture(CommandRecordingContext* recordingContext,
                     beginCmd.colorAttachments[ca0].depthSlice = colorAttachment.depthSlice =
                         depthSlice;
 
-                    beginCmd.attachmentState =
+                    Ref<AttachmentState> attachmentState =
                         device->GetOrCreateAttachmentState(Unpack(&passDesc));
+                    beginCmd.attachmentState = cmdRefs.KeepAlive(attachmentState.Get());
 
                     DAWN_TRY(
                         RecordBeginRenderPass(recordingContext, ToBackend(GetDevice()), &beginCmd));
