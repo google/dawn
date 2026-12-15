@@ -98,7 +98,7 @@
 # results: [ Failure RetryOnFailure Skip Slow ]
 # END TAG HEADER
 
-# Last rolled: 2026-12-14 11:14:52AM
+# Last rolled: 2026-12-15 07:43:44AM
 
 # conflicts_allowed: true
 # full_wildcard_support: true
@@ -2483,6 +2483,7 @@ crbug.com/0000 [ intel-0x9bc5 linux ] webgpu:api,operation,rendering,3d_texture_
 crbug.com/0000 [ intel-0x9bc5 linux ] webgpu:api,operation,rendering,3d_texture_slices:multiple_color_attachments,same_mip_level:format="rgb10a2unorm";sameTexture=true [ Failure ]
 crbug.com/0000 [ intel-0x9bc5 linux ] webgpu:api,operation,rendering,3d_texture_slices:multiple_color_attachments,same_mip_level:format="rgba8unorm-srgb";sameTexture=false [ Failure ]
 crbug.com/0000 [ intel-0x9bc5 linux ] webgpu:api,operation,rendering,3d_texture_slices:multiple_color_attachments,same_mip_level:format="rgba8unorm-srgb";sameTexture=true [ Failure ]
+crbug.com/0000 [ intel linux ] webgpu:api,operation,rendering,3d_texture_slices:multiple_color_attachments,same_slice_with_diff_mip_levels:format="rgba8unorm-srgb";depthSlice=0 [ Failure ]
 crbug.com/0000 [ intel-0x9bc5 linux ] webgpu:api,operation,rendering,3d_texture_slices:multiple_color_attachments,same_slice_with_diff_mip_levels:format="rgba8unorm-srgb";depthSlice=1 [ Failure ]
 crbug.com/0000 [ compat-min-es31 linux nvidia ] webgpu:api,operation,rendering,3d_texture_slices:one_color_attachment,mip_levels:format="bgra8unorm";mipLevel=2;depthSlice=0 [ Failure ]
 crbug.com/0000 [ compat-min-es31 linux nvidia ] webgpu:api,operation,rendering,3d_texture_slices:one_color_attachment,mip_levels:format="bgra8unorm";mipLevel=2;depthSlice=1 [ Failure ]
@@ -3200,6 +3201,7 @@ crbug.com/0000 [ intel linux ] webgpu:shader,execution,expression,call,builtin,t
 crbug.com/0000 [ intel linux ] webgpu:shader,execution,expression,call,builtin,textureDimensions:storage:format="rgba8snorm";aspect="all" [ Failure ]
 crbug.com/0000 [ intel linux ] webgpu:shader,execution,expression,call,builtin,textureDimensions:storage:format="rgba8uint";aspect="all" [ Failure ]
 crbug.com/0000 [ intel linux ] webgpu:shader,execution,expression,call,builtin,textureDimensions:storage:format="rgba8unorm";aspect="all" [ Failure ]
+crbug.com/0000 [ android-pixel-6 ] webgpu:shader,execution,expression,call,builtin,textureSampleBias:arrayed_2d_coords:format="depth16unorm";filt="nearest";modeU="c";modeV="r";offset=false [ Failure ]
 crbug.com/0000 [ android-pixel-10 ] webgpu:shader,execution,expression,call,user,ptr_aliasing:composite_and_element:address_space="function";composite="array";aliased=false [ Failure ]
 crbug.com/0000 [ android-pixel-10 ] webgpu:shader,execution,expression,call,user,ptr_aliasing:composite_and_element:address_space="function";composite="struct";aliased=false [ Failure ]
 crbug.com/0000 [ android-pixel-10 ] webgpu:shader,execution,expression,call,user,ptr_aliasing:composite_and_element:address_space="private";composite="array";aliased=false [ Failure ]
@@ -3227,6 +3229,7 @@ crbug.com/0000 [ intel linux ] webgpu:shader,execution,zero_init:compute,zero_in
 crbug.com/0000 [ intel linux ] webgpu:shader,execution,zero_init:compute,zero_init:addressSpace="function";workgroupSize=[1,1,1];batch__=68 [ Failure ]
 crbug.com/0000 [ intel linux ] webgpu:shader,execution,zero_init:compute,zero_init:addressSpace="function";workgroupSize=[1,1,1];batch__=85 [ Failure ]
 crbug.com/0000 [ intel linux ] webgpu:shader,execution,zero_init:compute,zero_init:addressSpace="function";workgroupSize=[1,1,1];batch__=98 [ Failure ]
+crbug.com/0000 [ android-pixel-6 ] webgpu:web_platform,copyToTexture,canvas:copy_contents_from_gl_context_canvas:canvasType="onscreen";contextName="webgl2";dstColorFormat="r32float";srcPremultiplied=true;dstAlphaMode="opaque";srcDoFlipYDuringCopy=false [ Failure ]
 
 crbug.com/0000 [ android-pixel-6 ] webgpu:api,validation,encoding,encoder_open_state:compute_pass_commands:command="dispatchWorkgroups" [ Failure ]
 crbug.com/0000 [ intel linux ] webgpu:api,validation,encoding,encoder_open_state:compute_pass_commands:command="dispatchWorkgroups" [ Failure ]
