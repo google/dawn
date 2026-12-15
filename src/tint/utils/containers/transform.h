@@ -153,40 +153,6 @@ auto Transform(VectorRef<IN> in, TRANSFORMER&& transform)
     return Transform<N>(in.AsSpan(), std::forward<TRANSFORMER>(transform));
 }
 
-/// TransformN performs an element-wise transformation of a vector, transforming and returning at
-/// most `n` elements.
-/// @param in the input vector.
-/// @param n the maximum number of elements to transform.
-/// @param transform the transformation function with signature: `OUT(IN)`
-/// @returns a new vector with at most n-elements of the source vector transformed by `transform`.
-template <typename IN, typename TRANSFORMER>
-auto TransformN(const std::vector<IN>& in, size_t n, TRANSFORMER&& transform)
-    -> std::vector<decltype(transform(in[0]))> {
-    const auto count = std::min(n, in.size());
-    std::vector<decltype(transform(in[0]))> result(count);
-    for (size_t i = 0; i < count; ++i) {
-        result[i] = transform(in[i]);
-    }
-    return result;
-}
-
-/// TransformN performs an element-wise transformation of a vector, transforming and returning at
-/// most `n` elements.
-/// @param in the input vector.
-/// @param n the maximum number of elements to transform.
-/// @param transform the transformation function with signature: `OUT(IN, size_t)`
-/// @returns a new vector with at most n-elements of the source vector transformed by `transform`.
-template <typename IN, typename TRANSFORMER>
-auto TransformN(const std::vector<IN>& in, size_t n, TRANSFORMER&& transform)
-    -> std::vector<decltype(transform(in[0], 1u))> {
-    const auto count = std::min(n, in.size());
-    std::vector<decltype(transform(in[0], 1u))> result(count);
-    for (size_t i = 0; i < count; ++i) {
-        result[i] = transform(in[i], i);
-    }
-    return result;
-}
-
 }  // namespace tint
 
 //! @endcond
