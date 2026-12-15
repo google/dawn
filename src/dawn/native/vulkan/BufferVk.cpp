@@ -234,8 +234,24 @@ ResultOrError<Ref<Buffer>> Buffer::Create(Device* device,
 }
 
 MaybeError Buffer::Initialize(bool mappedAtCreation) {
+    Device* device = ToBackend(GetDevice());
+    const VulkanDeviceInfo& info = device->GetDeviceInfo();
+
+    // Avoid passing ludicrously large sizes to drivers because it causes issues: drivers add
+    // some constants to the size passed and align it, but for values close to the maximum
+    // VkDeviceSize this can cause overflows and makes drivers crash or return bad sizes in the
+    // VkMemoryRequirements. See https://gitlab.khronos.org/vulkan/vulkan/issues/1904
+    uint64_t maxBufferSize = uint64_t{1} << 48;
+    if (info.HasExt(DeviceExt::Maintenance4) && info.maintenance4Properties.maxBufferSize != 0) {
+        maxBufferSize = std::min(maxBufferSize, info.maintenance4Properties.maxBufferSize);
+    }
+
     // vkCmdFillBuffer requires the size to be a multiple of 4.
-    constexpr size_t kAlignment = 4u;
+    // Round uniform buffer sizes up to a multiple of 16 bytes since Tint will polyfill them as
+    // array<vec4u, ...>.
+    // Note: If this value changes, update the setting of
+    // disable_uniform_runtime_sized_array_index_clamping in ShaderModuleVk.cpp to match.
+    size_t dawnAlignment = (GetUsage() & wgpu::BufferUsage::Uniform) ? 16u : 4u;
 
     uint32_t extraBytes = 0u;
     if (GetInternalUsage() & (wgpu::BufferUsage::Vertex | wgpu::BufferUsage::Index)) {
@@ -247,7 +263,7 @@ MaybeError Buffer::Initialize(bool mappedAtCreation) {
     }
 
     uint64_t size = GetSize();
-    if (size > std::numeric_limits<uint64_t>::max() - extraBytes) {
+    if (size > maxBufferSize) {
         return DAWN_OUT_OF_MEMORY_ERROR("Buffer allocation is too large");
     }
 
@@ -257,28 +273,9 @@ MaybeError Buffer::Initialize(bool mappedAtCreation) {
     // Also, Vulkan requires the size to be non-zero.
     size = std::max(size, uint64_t{4});
 
-    if (size > std::numeric_limits<uint64_t>::max() - kAlignment) {
-        // Alignment would overlow.
+    mAllocatedSize = Align(size, dawnAlignment);
+    if (mAllocatedSize > maxBufferSize) {
         return DAWN_OUT_OF_MEMORY_ERROR("Buffer allocation is too large");
-    }
-    mAllocatedSize = Align(size, kAlignment);
-
-    // Round uniform buffer sizes up to a multiple of 16 bytes since Tint will polyfill them as
-    // array<vec4u, ...>.
-    // Note: If this value changes, update the setting of
-    // disable_uniform_runtime_sized_array_index_clamping in ShaderModuleVk.cpp to match.
-    if (GetUsage() & wgpu::BufferUsage::Uniform) {
-        mAllocatedSize = Align(size, 16u);
-    }
-
-    // Avoid passing ludicrously large sizes to drivers because it causes issues: drivers add
-    // some constants to the size passed and align it, but for values close to the maximum
-    // VkDeviceSize this can cause overflows and makes drivers crash or return bad sizes in the
-    // VkmemoryRequirements. See https://gitlab.khronos.org/vulkan/vulkan/issues/1904
-    // Any size with one of two top bits of VkDeviceSize set is a HUGE allocation and we can
-    // safely return an OOM error.
-    if (mAllocatedSize & (uint64_t{3} << uint64_t{62})) {
-        return DAWN_OUT_OF_MEMORY_ERROR("Buffer size is HUGE and could cause overflows");
     }
 
     VkBufferCreateInfo createInfo;
@@ -293,7 +290,6 @@ MaybeError Buffer::Initialize(bool mappedAtCreation) {
     createInfo.queueFamilyIndexCount = 0;
     createInfo.pQueueFamilyIndices = nullptr;
 
-    Device* device = ToBackend(GetDevice());
     DAWN_TRY(CheckVkOOMThenSuccess(
         device->fn.CreateBuffer(device->GetVkDevice(), &createInfo, nullptr, &*mHandle),
         "vkCreateBuffer"));
@@ -302,6 +298,35 @@ MaybeError Buffer::Initialize(bool mappedAtCreation) {
     // Gather requirements for the buffer's memory and allocate it.
     VkMemoryRequirements requirements;
     device->fn.GetBufferMemoryRequirements(device->GetVkDevice(), mHandle, &requirements);
+
+    // Drivers may require more memory than mAllocatedSize. Under level-1 robustBufferAccess an
+    // out-of-bounds vertex fetch may observe any bound memory (crbug.com/576943767), so recreate
+    // vertex buffers to cover the full bound range so initialization zeroes all of it.
+    // TODO(crbug.com/576943767): Use Vulkan 1.3 vkGetDeviceBufferMemoryRequirements to query
+    // memory requirements before creating the buffer.
+    if ((GetInternalUsage() & wgpu::BufferUsage::Vertex) && requirements.size > mAllocatedSize) {
+        size_t driverAlignment = checked_cast<size_t>(requirements.alignment);
+        uint64_t newSize = Align(requirements.size, std::max(dawnAlignment, driverAlignment));
+        if (newSize > maxBufferSize) {
+            return DAWN_OUT_OF_MEMORY_ERROR("Buffer allocation is too large");
+        }
+
+        // Nothing references the handle yet, so it can be destroyed immediately.
+        device->fn.DestroyBuffer(device->GetVkDevice(), mHandle, nullptr);
+        mHandle = VK_NULL_HANDLE;
+        mOwnsHandle = false;
+
+        mAllocatedSize = newSize;
+        createInfo.size = newSize;
+        DAWN_TRY(CheckVkOOMThenSuccess(
+            device->fn.CreateBuffer(device->GetVkDevice(), &createInfo, nullptr, &*mHandle),
+            "vkCreateBuffer"));
+        mOwnsHandle = true;
+        device->fn.GetBufferMemoryRequirements(device->GetVkDevice(), mHandle, &requirements);
+        // VK_KHR_maintenance4 guarantees buffer memory requirements stay bounded by the aligned
+        // size; we assume the same holds on older drivers.
+        DAWN_CHECK(requirements.size <= mAllocatedSize);
+    }
 
     MemoryKind requestKind = GetMemoryKindFor(GetInternalUsage());
     DAWN_TRY_ASSIGN(mMemoryAllocation,
@@ -638,7 +663,11 @@ void Buffer::UnmapImpl(BufferState oldState, BufferState newState) {
         VkDeviceSize nonCoherentAtomSize =
             device->GetDeviceInfo().properties.limits.nonCoherentAtomSize;
 
-        VkMappedMemoryRange range = GetMappedMemoryRange(mMemoryAllocation, MapOffset(), MapSize(),
+        // MapAtCreation zeroes all of [0, GetAllocatedSize()) on the CPU, so make sure to flush it.
+        size_t flushSize = oldState == BufferState::MappedAtCreation
+                               ? checked_cast<size_t>(GetAllocatedSize())
+                               : MapSize();
+        VkMappedMemoryRange range = GetMappedMemoryRange(mMemoryAllocation, MapOffset(), flushSize,
                                                          checked_cast<size_t>(nonCoherentAtomSize));
 
         device->fn.FlushMappedMemoryRanges(device->GetVkDevice(), 1, &range);

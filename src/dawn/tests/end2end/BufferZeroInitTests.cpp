@@ -30,6 +30,7 @@
 #pragma allow_unsafe_buffers
 #endif
 
+#include <utility>
 #include <vector>
 
 #include "src/dawn/common/Math.h"
@@ -1406,6 +1407,106 @@ TEST_P(BufferZeroInitTest, PaddingInitialized) {
                 EXPECT_PIXEL_RGBA8_EQ(kExpectedPixelValue, colorAttachment, 0, 0);
             }
         }
+    }
+}
+
+// Test for crbug.com/576943767.
+// Test that out-of-bounds vertex fetches in an indexed draw only observe zeros (or 1 for the w
+// component) or the buffer's own contents, even when reusing previously populated memory.
+TEST_P(BufferZeroInitTest, OutOfBoundsVertexFetchAfterMemoryReuse) {
+    constexpr uint32_t kVertexCount = 16u;
+    constexpr uint32_t kData = 0x12345678u;
+
+    wgpu::RenderPipeline renderPipeline = CreateRenderPipelineForTest(
+        R"(
+        struct VertexOut {
+            @location(0) color : vec4f,
+            @builtin(position) position : vec4f,
+        }
+
+        fn isExpected(v : u32) -> bool {
+            return v == 0u || v == 0x12345678u;
+        }
+
+        @vertex fn main(@builtin(vertex_index) index : u32,
+                        @location(0) value : vec4u) -> VertexOut {
+            var output : VertexOut;
+            let ok = isExpected(value.x) && isExpected(value.y) && isExpected(value.z) &&
+                     (isExpected(value.w) || value.w == 1u);
+            output.color = select(vec4f(1.0, 0.0, 0.0, 1.0), vec4f(0.0, 1.0, 0.0, 1.0), ok);
+            output.position = vec4f((f32(index) + 0.5) / 8.0 - 1.0, 0.0, 0.0, 1.0);
+            return output;
+        })",
+        /* vertexBufferCount */ 1u, wgpu::VertexFormat::Uint32x4);
+
+    std::vector<uint32_t> indices(kVertexCount);
+    for (uint32_t i = 0; i < kVertexCount; ++i) {
+        indices[i] = i;
+    }
+    wgpu::Buffer indexBuffer = utils::CreateBufferFromData(
+        device, indices.data(), indices.size() * sizeof(uint32_t), wgpu::BufferUsage::Index);
+
+    // Fill and destroy buffers so subsequent small vertex buffers reuse suballocated memory.
+    {
+        constexpr uint32_t kFillBufferCount = 16u;
+        constexpr uint32_t kFillBufferSize = 4096u;
+        std::vector<uint8_t> fillData(kFillBufferSize, 0xA5);
+        std::vector<wgpu::Buffer> fillBuffers;
+        fillBuffers.reserve(kFillBufferCount);
+        for (uint32_t i = 0; i < kFillBufferCount; ++i) {
+            wgpu::Buffer buffer = CreateBuffer(
+                kFillBufferSize, wgpu::BufferUsage::Vertex | wgpu::BufferUsage::CopyDst);
+            queue.WriteBuffer(buffer, 0, fillData.data(), fillData.size());
+            fillBuffers.push_back(std::move(buffer));
+        }
+        queue.Submit(0, nullptr);
+        WaitForAllOperations();
+        for (wgpu::Buffer& buffer : fillBuffers) {
+            buffer.Destroy();
+        }
+        fillBuffers.clear();
+        // Submit so deferred suballocation deletions advance past the completed serial.
+        queue.Submit(0, nullptr);
+        WaitForAllOperations();
+    }
+
+    std::vector<wgpu::Buffer> vertexBuffers;
+    for (bool mappedAtCreation : {false, true}) {
+        for (uint64_t bufferSize : {uint64_t{0}, uint64_t{sizeof(kData)}}) {
+            for (uint32_t i = 0; i < 4u; ++i) {
+                wgpu::Buffer vertexBuffer =
+                    CreateBuffer(bufferSize, wgpu::BufferUsage::Vertex | wgpu::BufferUsage::CopyDst,
+                                 mappedAtCreation);
+                if (mappedAtCreation) {
+                    if (bufferSize > 0) {
+                        *static_cast<uint32_t*>(vertexBuffer.GetMappedRange()) = kData;
+                    }
+                    vertexBuffer.Unmap();
+                } else if (bufferSize > 0) {
+                    queue.WriteBuffer(vertexBuffer, 0, &kData, sizeof(kData));
+                }
+                vertexBuffers.push_back(std::move(vertexBuffer));
+            }
+        }
+    }
+
+    const std::vector<utils::RGBA8> expected(kVertexCount, utils::RGBA8(0, 255, 0, 255));
+    for (const wgpu::Buffer& vertexBuffer : vertexBuffers) {
+        wgpu::Texture colorAttachment =
+            CreateAndInitializeTexture({kVertexCount, 1u, 1u}, wgpu::TextureFormat::RGBA8Unorm);
+        utils::ComboRenderPassDescriptor renderPassDescriptor({colorAttachment.CreateView()});
+
+        wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+        wgpu::RenderPassEncoder renderPass = encoder.BeginRenderPass(&renderPassDescriptor);
+        renderPass.SetPipeline(renderPipeline);
+        renderPass.SetVertexBuffer(0, vertexBuffer);
+        renderPass.SetIndexBuffer(indexBuffer, wgpu::IndexFormat::Uint32);
+        renderPass.DrawIndexed(kVertexCount);
+        renderPass.End();
+        wgpu::CommandBuffer commandBuffer = encoder.Finish();
+        queue.Submit(1, &commandBuffer);
+
+        EXPECT_TEXTURE_EQ(expected.data(), colorAttachment, {0, 0}, {kVertexCount, 1});
     }
 }
 
