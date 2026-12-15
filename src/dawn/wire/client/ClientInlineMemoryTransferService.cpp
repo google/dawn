@@ -151,15 +151,6 @@ class InlineMemoryTransferService : public MemoryTransferService {
 
     ~InlineMemoryTransferService() override = default;
 
-    std::unique_ptr<MemoryHandle> CreateMemoryHandle(size_t size) override {
-        auto stagingData = HeapArray<std::byte>(size, std::nothrow);
-        if (!stagingData) {
-            return nullptr;
-        }
-
-        return std::make_unique<MemoryHandleImpl>(std::move(stagingData));
-    }
-
     std::unique_ptr<MemoryHandle> CreateMemoryHandle(size_t size,
                                                      MemoryHandleUse memoryHandleUse) override {
         if (CanUseSharedMemoryInWire(size, memoryHandleUse)) {
@@ -169,7 +160,13 @@ class InlineMemoryTransferService : public MemoryTransferService {
                                                                           std::move(sharedMemory));
             }
         }
-        return CreateMemoryHandle(size);
+
+        auto stagingData = HeapArray<std::byte>(size, std::nothrow);
+        if (!stagingData) {
+            return nullptr;
+        }
+
+        return std::make_unique<MemoryHandleImpl>(std::move(stagingData));
     }
 
   private:

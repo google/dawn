@@ -105,18 +105,6 @@ MemoryTransferService::~MemoryTransferService() = default;
 MemoryTransferService::MemoryHandle::MemoryHandle() = default;
 
 MemoryTransferService::MemoryHandle::~MemoryHandle() = default;
-
-std::unique_ptr<MemoryTransferService::MemoryHandle> MemoryTransferService::CreateMemoryHandle(
-    size_t size) {
-    DAWN_UNREACHABLE();
-    return nullptr;
-}
-
-std::unique_ptr<MemoryTransferService::MemoryHandle> MemoryTransferService::CreateMemoryHandle(
-    size_t size,
-    MemoryTransferService::MemoryHandleUse memoryHandleUse) {
-    return CreateMemoryHandle(size);
-}
 }  // namespace client
 
 }  // namespace dawn::wire

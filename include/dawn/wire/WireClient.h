@@ -118,10 +118,8 @@ class DAWN_WIRE_EXPORT MemoryTransferService {
         MappedAtCreationData,
         MappedBuffer,
     };
-    // TODO(386255678): Remove the one-parameter overload when it is no longer used in Chromium.
-    virtual std::unique_ptr<MemoryHandle> CreateMemoryHandle(size_t size);
     virtual std::unique_ptr<MemoryHandle> CreateMemoryHandle(size_t size,
-                                                             MemoryHandleUse memoryHandleUse);
+                                                             MemoryHandleUse memoryHandleUse) = 0;
 
     class DAWN_WIRE_EXPORT MemoryHandle {
       public:

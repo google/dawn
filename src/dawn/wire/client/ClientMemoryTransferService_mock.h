@@ -80,7 +80,10 @@ class MockMemoryTransferService : public MemoryTransferService {
                     (override));
     };
 
-    MOCK_METHOD(std::unique_ptr<MemoryHandle>, CreateMemoryHandle, (size_t), (override));
+    MOCK_METHOD(std::unique_ptr<MemoryHandle>,
+                CreateMemoryHandle,
+                (size_t, MemoryHandleUse),
+                (override));
 };
 
 }  // namespace dawn::wire::client
