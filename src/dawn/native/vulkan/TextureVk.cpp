@@ -2290,11 +2290,6 @@ VkImageView TextureView::GetHandleOrPlaceholder() const {
     return mHandle;
 }
 
-VkImageView TextureView::GetHandleForBGRA8UnormStorage() const {
-    DAWN_ASSERT(mOwnsHandle);
-    return mHandleForBGRA8UnormStorage;
-}
-
 VkImageView TextureView::GetHandleForBGRA8UnormStorageOrPlaceholder() const {
     return mHandleForBGRA8UnormStorage;
 }
