@@ -55,9 +55,16 @@ bool TrackedEvent::IsReady() const {
     return mEventState == EventState::Ready;
 }
 
-void TrackedEvent::SetReady() {
-    DAWN_ASSERT(mEventState != EventState::Complete);
-    mEventState = EventState::Ready;
+bool TrackedEvent::IsRunningOrComplete() const {
+    EventState state = mEventState;
+    return state == EventState::Running || state == EventState::Complete;
+}
+
+bool TrackedEvent::SetReady() {
+    // Only transition Pending -> Ready: a client-side abort, server response, or shutdown
+    // completion can race on the same event and must not revert Running/Complete back to Ready.
+    EventState expected = EventState::Pending;
+    return mEventState.compare_exchange_strong(expected, EventState::Ready);
 }
 
 void TrackedEvent::Complete(FutureID futureID, EventCompletionType type) {
