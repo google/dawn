@@ -64,7 +64,6 @@ class DisplayEGL : public RefCounted {
     const raw_ref<const EGLFunctions> egl;
     EGLDisplay GetDisplay() const;
     EGLint GetAPIEnum() const;
-    EGLint GetAPIBit() const;
 
     absl::Span<const wgpu::TextureFormat> GetPotentialSurfaceFormats() const;
 
@@ -84,8 +83,7 @@ class DisplayEGL : public RefCounted {
     EGLDisplay mDisplay = EGL_NO_DISPLAY;
 
     EGLint mApiEnum;
-    EGLint mApiBit;
-    // Different from mApiBit because renderables don't make a difference between GLES 2 and 3
+    // Renderables don't make a difference between GLES 2 and 3
     EGLint mRenderableBit;
 };
 
