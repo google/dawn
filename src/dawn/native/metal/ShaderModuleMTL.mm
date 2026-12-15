@@ -436,10 +436,15 @@ ResultOrUnknownError<CacheResult<MslCompilation>> TranslateToMSL(
             // Note: this math_mode takes precedence over global flags provide to the compiler
             // (including the deprecated fastMathEnabled compiler option).
             std::string math_mode_heading;
+            // TODO(590907748): Fix AMD issues to disable fast math via the compiler option.
+            // TODO(590925143): Fix Intel issues to disable fast math via the compiler option.
+            // We can remove this pragma completely when all vendors are using the compiler option.
             if (@available(macOS 15.0, iOS 18.0, *)) {
-                math_mode_heading = "\n#pragma METAL fp math_mode(";
-                math_mode_heading += r.useStrictMath ? "safe" : "relaxed";
-                math_mode_heading += +")\n";
+                if (!gpu_info::IsApple(device->GetPhysicalDevice()->GetVendorId())) {
+                    math_mode_heading = "\n#pragma METAL fp math_mode(";
+                    math_mode_heading += r.useStrictMath ? "safe" : "relaxed";
+                    math_mode_heading += +")\n";
+                }
             }
             // Metal uses Clang to compile the shader as C++14. Disable everything in the -Wall
             // category. -Wunused-variable in particular comes up a lot in generated code, and
@@ -524,15 +529,30 @@ MaybeUnknownError ShaderModule::CreateFunction(SingleShaderStage stage,
     // If possible we will use relaxed math as a pragma in the source rather than this fast math
     // global compiler option. See crbug.com/425650181
     if (@available(macOS 15.0, iOS 18.0, *)) {
-        // This empty bock is intentional due to the mechanism to support @available.
-        // (the @available must be in a plain 'if' statement)
-        // Without this empty block one would get '-Wunsupported-availability-guard'
+        // Default to relaxed math unless strict math is requested.
+        // Using fast math can cause security issues due to assumptions about Inf/NaN.
+        // TODO(590907748): Fix issues for AMD that prevented disabling fast math.
+        // TODO(590925143): Fix issues for Intel that prevented disabling fast math.
+        if (gpu_info::IsApple(ToBackend(GetDevice())->GetPhysicalDevice()->GetVendorId())) {
+            if (GetStrictMath().value_or(false)) {
+                (*compileOptions).mathMode = MTLMathModeSafe;
+            } else {
+                (*compileOptions).mathMode = MTLMathModeRelaxed;
+            }
+        }
     } else {
+// Always disable fast math on older OS versions since there is no way to enable relaxed math.
 // Silence the warning that fastMathEnabled is deprecated since we cannot remove it until the
 // minimum support macOS version is macOS 15.0.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
-        (*compileOptions).fastMathEnabled = !GetStrictMath().value_or(false);
+        // TODO(590907748): Fix issues for AMD that prevented disabling fast math.
+        // TODO(590925143): Fix issues for Intel that prevented disabling fast math.
+        if (gpu_info::IsApple(ToBackend(GetDevice())->GetPhysicalDevice()->GetVendorId())) {
+            (*compileOptions).fastMathEnabled = false;
+        } else {
+            (*compileOptions).fastMathEnabled = !GetStrictMath().value_or(false);
+        }
 #pragma clang diagnostic pop
     }
 
