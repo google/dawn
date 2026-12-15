@@ -238,7 +238,7 @@ void ProgrammableEncoder::RecordSetBindGroup(
     ityp::span<DynamicOffsetsIndex, const BufferDynamicOffset> dynamicOffsets) const {
     SetBindGroupCmd* cmd = allocator->Allocate<SetBindGroupCmd>(Command::SetBindGroup);
     cmd->index = index;
-    cmd->group = group;
+    cmd->group = mEncodingContext->KeepAlive(group);
     cmd->dynamicOffsetCount = dynamicOffsets.size();
 
     if (!dynamicOffsets.empty()) {

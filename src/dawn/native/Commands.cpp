@@ -27,12 +27,10 @@
 
 #include "src/dawn/native/Commands.h"
 
-#include "src/dawn/native/BindGroup.h"
 #include "src/dawn/native/Buffer.h"
 #include "src/dawn/native/CommandAllocator.h"
 #include "src/dawn/native/IntegerTypes.h"
 #include "src/dawn/native/RenderBundle.h"
-#include "src/dawn/native/ResourceTable.h"
 #include "src/dawn/native/Texture.h"
 #include "src/utils/compiler.h"
 
@@ -494,35 +492,5 @@ TextureCopy TextureCopyCmd::ToSpec() const {
     copy.aspect = aspect;
     return copy;
 }
-
-DispatchIndirectCmd::DispatchIndirectCmd() = default;
-DispatchIndirectCmd::~DispatchIndirectCmd() = default;
-
-DrawIndirectCmd::DrawIndirectCmd() = default;
-DrawIndirectCmd::~DrawIndirectCmd() = default;
-
-MultiDrawIndirectCmd::MultiDrawIndirectCmd() = default;
-MultiDrawIndirectCmd::~MultiDrawIndirectCmd() = default;
-
-EndComputePassCmd::EndComputePassCmd() = default;
-EndComputePassCmd::~EndComputePassCmd() = default;
-
-EndRenderPassCmd::EndRenderPassCmd() = default;
-EndRenderPassCmd::~EndRenderPassCmd() = default;
-
-SetBindGroupCmd::SetBindGroupCmd() = default;
-SetBindGroupCmd::~SetBindGroupCmd() = default;
-
-SetImmediatesCmd::SetImmediatesCmd() = default;
-SetImmediatesCmd::~SetImmediatesCmd() = default;
-
-SetIndexBufferCmd::SetIndexBufferCmd() = default;
-SetIndexBufferCmd::~SetIndexBufferCmd() = default;
-
-SetVertexBufferCmd::SetVertexBufferCmd() = default;
-SetVertexBufferCmd::~SetVertexBufferCmd() = default;
-
-SetResourceTableCmd::SetResourceTableCmd() = default;
-SetResourceTableCmd::~SetResourceTableCmd() = default;
 
 }  // namespace dawn::native

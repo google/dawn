@@ -37,6 +37,7 @@
 #include "src/dawn/common/Constants.h"
 #include "src/dawn/common/Ref.h"
 #include "src/dawn/native/AttachmentState.h"
+#include "src/dawn/native/BindGroup.h"
 #include "src/dawn/native/BindingInfo.h"
 #include "src/dawn/native/BlockInfo.h"
 #include "src/dawn/native/Buffer.h"
@@ -260,10 +261,7 @@ struct DispatchCmd {
 };
 
 struct DispatchIndirectCmd {
-    DispatchIndirectCmd();
-    ~DispatchIndirectCmd();
-
-    Ref<BufferBase> indirectBuffer;
+    RefedByCmd<BufferBase> indirectBuffer;
     uint64_t indirectOffset = 0;
 };
 
@@ -283,42 +281,30 @@ struct DrawIndexedCmd {
 };
 
 struct DrawIndirectCmd {
-    DrawIndirectCmd();
-    ~DrawIndirectCmd();
-
-    Ref<BufferBase> indirectBuffer;
+    RefedByCmd<BufferBase> indirectBuffer;
     uint64_t indirectOffset = 0;
 };
 
 struct DrawIndexedIndirectCmd : DrawIndirectCmd {};
 
 struct MultiDrawIndirectCmd {
-    MultiDrawIndirectCmd();
-    ~MultiDrawIndirectCmd();
-
-    Ref<BufferBase> indirectBuffer;
+    RefedByCmd<BufferBase> indirectBuffer;
     uint64_t indirectOffset = 0;
     uint32_t maxDrawCount = 0;
-    Ref<BufferBase> drawCountBuffer;
+    RefedByCmd<BufferBase> drawCountBuffer;
     uint64_t drawCountOffset = 0;
 };
 
 struct MultiDrawIndexedIndirectCmd : MultiDrawIndirectCmd {};
 
-struct EndComputePassCmd {
-    EndComputePassCmd();
-    ~EndComputePassCmd();
-};
+struct EndComputePassCmd {};
 
 struct EndOcclusionQueryCmd {
     RefedByCmd<QuerySetBase> querySet;
     QueryIndex queryIndex = kQuerySetIndexUndefinedTyped;
 };
 
-struct EndRenderPassCmd {
-    EndRenderPassCmd();
-    ~EndRenderPassCmd();
-};
+struct EndRenderPassCmd {};
 
 struct ExecuteBundlesCmd {
     size_t count = 0;
@@ -383,47 +369,32 @@ struct SetBlendConstantCmd {
 };
 
 struct SetBindGroupCmd {
-    SetBindGroupCmd();
-    ~SetBindGroupCmd();
-
     BindGroupIndex index = BindGroupIndex(0u);
-    Ref<BindGroupBase> group;
-    DynamicOffsetsIndex dynamicOffsetCount{};
+    RefedByCmd<BindGroupBase> group;
+    DynamicOffsetsIndex dynamicOffsetCount;
 };
 
 struct SetImmediatesCmd {
-    SetImmediatesCmd();
-    ~SetImmediatesCmd();
-
     uint32_t offset = 0;
     size_t size = 0;
 };
 
 struct SetIndexBufferCmd {
-    SetIndexBufferCmd();
-    ~SetIndexBufferCmd();
-
-    Ref<BufferBase> buffer;
+    RefedByCmd<BufferBase> buffer;
     wgpu::IndexFormat format = wgpu::IndexFormat::Undefined;
     uint64_t offset = 0;
     uint64_t size = 0;
 };
 
 struct SetVertexBufferCmd {
-    SetVertexBufferCmd();
-    ~SetVertexBufferCmd();
-
     VertexBufferSlot slot;
-    Ref<BufferBase> buffer;
+    RefedByCmd<BufferBase> buffer;
     uint64_t offset = 0;
     uint64_t size = 0;
 };
 
 struct SetResourceTableCmd {
-    SetResourceTableCmd();
-    ~SetResourceTableCmd();
-
-    Ref<ResourceTableBase> table;
+    RefedByCmd<ResourceTableBase> table;
 };
 
 struct SetResourceUsageCmd {
@@ -454,12 +425,24 @@ static_assert(std::is_trivially_destructible_v<CopyBufferToBufferCmd>);
 static_assert(std::is_trivially_destructible_v<CopyBufferToTextureCmd>);
 static_assert(std::is_trivially_destructible_v<CopyTextureToBufferCmd>);
 static_assert(std::is_trivially_destructible_v<CopyTextureToTextureCmd>);
+static_assert(std::is_trivially_destructible_v<DispatchIndirectCmd>);
+static_assert(std::is_trivially_destructible_v<DrawIndirectCmd>);
+static_assert(std::is_trivially_destructible_v<DrawIndexedIndirectCmd>);
+static_assert(std::is_trivially_destructible_v<MultiDrawIndirectCmd>);
+static_assert(std::is_trivially_destructible_v<MultiDrawIndexedIndirectCmd>);
+static_assert(std::is_trivially_destructible_v<EndComputePassCmd>);
 static_assert(std::is_trivially_destructible_v<EndOcclusionQueryCmd>);
+static_assert(std::is_trivially_destructible_v<EndRenderPassCmd>);
 static_assert(std::is_trivially_destructible_v<ExecuteBundlesCmd>);
 static_assert(std::is_trivially_destructible_v<ClearBufferCmd>);
 static_assert(std::is_trivially_destructible_v<ResolveQuerySetCmd>);
 static_assert(std::is_trivially_destructible_v<SetComputePipelineCmd>);
 static_assert(std::is_trivially_destructible_v<SetRenderPipelineCmd>);
+static_assert(std::is_trivially_destructible_v<SetBindGroupCmd>);
+static_assert(std::is_trivially_destructible_v<SetImmediatesCmd>);
+static_assert(std::is_trivially_destructible_v<SetIndexBufferCmd>);
+static_assert(std::is_trivially_destructible_v<SetVertexBufferCmd>);
+static_assert(std::is_trivially_destructible_v<SetResourceTableCmd>);
 static_assert(std::is_trivially_destructible_v<SetResourceUsageCmd>);
 static_assert(std::is_trivially_destructible_v<WriteBufferCmd>);
 static_assert(std::is_trivially_destructible_v<WriteTimestampCmd>);

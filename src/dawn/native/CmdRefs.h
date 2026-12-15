@@ -86,13 +86,14 @@ class CmdRefs {
 
     // TODO(crbug.com/491867541): Replace std::vector<Ref<T>> with a grow-only container that
     // allocates blocks from MemoryBlockAllocator and supports range-for iteration.
-    std::tuple<std::vector<Ref<BufferBase>>,
-               std::vector<Ref<TextureBase>>,
-               std::vector<Ref<QuerySetBase>>,
+    std::tuple<std::vector<Ref<BindGroupBase>>,
+               std::vector<Ref<BufferBase>>,
                std::vector<Ref<ComputePipelineBase>>,
-               std::vector<Ref<RenderPipelineBase>>,
+               std::vector<Ref<QuerySetBase>>,
                std::vector<Ref<RenderBundleBase>>,
-               std::vector<Ref<ResourceTableBase>>>
+               std::vector<Ref<RenderPipelineBase>>,
+               std::vector<Ref<ResourceTableBase>>,
+               std::vector<Ref<TextureBase>>>
         mLists;
 };
 

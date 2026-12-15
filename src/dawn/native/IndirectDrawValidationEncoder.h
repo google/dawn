@@ -36,6 +36,7 @@ namespace dawn::native {
 class CommandEncoder;
 struct CombinedLimits;
 class DeviceBase;
+class EncodingContext;
 class RenderPassResourceUsageTracker;
 
 // The maximum number of draws call we can fit into a single validation batch. This is
@@ -45,6 +46,7 @@ uint32_t ComputeMaxDrawCallsPerIndirectValidationBatch(const CombinedLimits& lim
 
 MaybeUnknownError EncodeIndirectDrawValidationCommands(DeviceBase* device,
                                                        CommandEncoder* commandEncoder,
+                                                       EncodingContext* encodingContext,
                                                        RenderPassResourceUsageTracker* usageTracker,
                                                        IndirectDrawMetadata* indirectDrawMetadata);
 

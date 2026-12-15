@@ -185,7 +185,7 @@ MaybeUnknownError EncodingContext::ExitRenderPass(const ApiObjectBase* passEncod
             DAWN_ASSERT(mDevice->IsLockedByCurrentThreadIfNeeded());
 
             DAWN_TRY_WITH_CLEANUP(
-                EncodeIndirectDrawValidationCommands(mDevice, commandEncoder, &usageTracker,
+                EncodeIndirectDrawValidationCommands(mDevice, commandEncoder, this, &usageTracker,
                                                      &indirectDrawMetadata),
                 { mPendingCommands = std::move(renderCommands); });
         }

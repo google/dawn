@@ -479,7 +479,7 @@ void ComputePassEncoder::APIDispatchWorkgroupsIndirect(BufferBase* indirectBuffe
 
             DispatchIndirectCmd* dispatch =
                 allocator->Allocate<DispatchIndirectCmd>(Command::DispatchIndirect);
-            dispatch->indirectBuffer = std::move(indirectBufferRef);
+            dispatch->indirectBuffer = mEncodingContext->KeepAlive(indirectBufferRef.Get());
             dispatch->indirectOffset = indirectOffset;
             return {};
         },
@@ -528,7 +528,9 @@ void ComputePassEncoder::APISetResourceTable(ResourceTableBase* table) {
 
             SetResourceTableCmd* cmd =
                 allocator->Allocate<SetResourceTableCmd>(Command::SetResourceTable);
-            cmd->table = table;
+            if (table != nullptr) {
+                cmd->table = mEncodingContext->KeepAlive(table);
+            }
             return {};
         },
         "encoding %s.SetResourceTable(%s).", this, table);

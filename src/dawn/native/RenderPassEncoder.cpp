@@ -351,7 +351,7 @@ void RenderPassEncoder::APISetResourceTable(ResourceTableBase* table) {
 
             SetResourceTableCmd* cmd =
                 allocator->Allocate<SetResourceTableCmd>(Command::SetResourceTable);
-            cmd->table = table;
+            cmd->table = mEncodingContext->KeepAlive(table);
             return {};
         },
         "encoding %s.SetResourceTable(%s).", this, table);
