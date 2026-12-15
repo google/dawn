@@ -55,7 +55,6 @@ tint_target_add_dependencies(tint_cmd_test_test_cmd test_cmd
   tint_lang_core_type_test
   tint_lang_core_test
   tint_utils
-  tint_utils_bytes_test
   tint_utils_command_test
   tint_utils_containers
   tint_utils_containers_test

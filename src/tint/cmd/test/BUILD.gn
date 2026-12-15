@@ -65,7 +65,6 @@ if (tint_build_unittests) {
       "${tint_src_dir}/lang/core/type:unittests",
       "${tint_src_dir}/utils",
       "${tint_src_dir}/utils:unittests",
-      "${tint_src_dir}/utils/bytes:unittests",
       "${tint_src_dir}/utils/command:unittests",
       "${tint_src_dir}/utils/containers",
       "${tint_src_dir}/utils/containers:unittests",
