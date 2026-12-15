@@ -102,7 +102,7 @@ TEST_F(WireDisconnectTests, DeviceLostMessageIsConnectionLost) {
         });
     GetWireClient()->Disconnect();
 
-    // TODO(crbug.com/XXXXXXXXX): This is a known failure, the message is currently "A valid
+    // TODO(https://issues.chromium.org/issues/597046416): This is a known failure, the message is currently "A valid
     // external Instance reference no longer exists.". Once fixed, replace this with the inner
     // EXPECT_EQ.
     EXPECT_NONFATAL_FAILURE(EXPECT_EQ(lostMessage, "GPU connection lost"),
