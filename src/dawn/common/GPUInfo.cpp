@@ -28,7 +28,6 @@
 #include "src/dawn/common/GPUInfo.h"
 
 #include <algorithm>
-#include <array>
 #include <iterator>
 #include <sstream>
 
@@ -38,12 +37,6 @@
 
 namespace dawn::gpu_info {
 namespace {
-// Intel
-// Referenced from the following Mesa source code:
-// https://gitlab.freedesktop.org/mesa/mesa/-/blob/main/include/pci_ids/iris_pci_ids.h
-// gen9
-const std::array<PCIDeviceID, 2> IrisPlus655 = {{0x3EA5, 0x3EA8}};
-
 // ARM
 const PCIDeviceID kMaliG68 = 0x92041010;
 
@@ -113,10 +106,6 @@ IntelWindowsDriverVersion::IntelWindowsDriverVersion(const std::initializer_list
 // Intel GPUs
 bool IsSkylake(PCIDeviceID deviceId) {
     return (deviceId & 0xFF00) == 0x1900;
-}
-
-bool IsIrisPlus655(PCIDeviceID deviceId) {
-    return std::find(IrisPlus655.cbegin(), IrisPlus655.cend(), deviceId) != IrisPlus655.cend();
 }
 
 IntelGen GetIntelGen(PCIVendorID venderId, PCIDeviceID deviceId) {

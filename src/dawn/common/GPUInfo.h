@@ -73,7 +73,6 @@ class IntelWindowsDriverVersion {
 
 // Intel architectures
 bool IsSkylake(PCIDeviceID deviceId);
-bool IsIrisPlus655(PCIDeviceID deviceId);
 
 // GPU generation is an internal concept, rather than a value defined by vendors
 // Intel generations
