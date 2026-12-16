@@ -1794,8 +1794,38 @@ dawn_ci_thin_tester(
             "win10_intel_uhd_630_stable",
         ],
         per_test_modifications = {
+            "dawn_end2end_implicit_sync_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 4,
+                ),
+            ),
+            "dawn_end2end_no_dxc_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 4,
+                ),
+            ),
             "dawn_end2end_no_dxc_validation_layers_tests": targets.remove(
                 reason = "Removed from ASan testers for capacity reasons.",
+            ),
+            "dawn_end2end_skip_validation_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 4,
+                ),
+            ),
+            "dawn_end2end_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 4,
+                ),
+            ),
+            "dawn_end2end_validation_layers_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 6,
+                ),
+            ),
+            "dawn_end2end_wire_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 4,
+                ),
             ),
         },
     ),
@@ -1910,8 +1940,38 @@ dawn_ci_thin_tester(
             "win10_nvidia_gtx_1660_stable",
         ],
         per_test_modifications = {
+            "dawn_end2end_implicit_sync_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 4,
+                ),
+            ),
+            "dawn_end2end_no_dxc_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 4,
+                ),
+            ),
             "dawn_end2end_no_dxc_validation_layers_tests": targets.remove(
                 reason = "Removed from ASan testers for capacity reasons.",
+            ),
+            "dawn_end2end_skip_validation_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 4,
+                ),
+            ),
+            "dawn_end2end_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 4,
+                ),
+            ),
+            "dawn_end2end_validation_layers_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 6,
+                ),
+            ),
+            "dawn_end2end_wire_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 4,
+                ),
             ),
         },
     ),
