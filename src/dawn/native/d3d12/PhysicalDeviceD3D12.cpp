@@ -716,6 +716,7 @@ void PhysicalDevice::SetupBackendAdapterToggles(dawn::platform::Platform* platfo
 }
 
 void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platform,
+                                               const FeaturesSet& requiredFeatures,
                                                TogglesState* deviceToggles) const {
 #ifdef DAWN_USE_BUILT_DXC
     const bool dxcAvailable = true;

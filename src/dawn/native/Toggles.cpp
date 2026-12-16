@@ -1157,6 +1157,10 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
       "and int->float / f16->int bitcasts to work around Mali fold_combiners and "
       "transform_bitwise_cast bugs.",
       "https://crbug.com/592786300", ToggleStage::Device}},
+    {Toggle::GuardSubgroupMatrixOperands,
+     {"guard_subgroup_matrix_operands",
+      "Combine subgroup matrix operands with a non-constant zero.", "https://crbug.com/594790765",
+      ToggleStage::Device}},
 
     // Comment to separate the }} so it is clearer what to copy-paste to add a toggle.
 }};

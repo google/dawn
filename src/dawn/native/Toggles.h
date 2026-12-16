@@ -265,6 +265,7 @@ enum class Toggle {
     UseUserDefinedDebugMarkersInBackend,
     VulkanGuardSubgroupFragmentShaders,
     GuardConversionsAndBitcasts,
+    GuardSubgroupMatrixOperands,
 
     EnumCount,
     InvalidEnum = EnumCount,

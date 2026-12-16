@@ -1506,7 +1506,9 @@ DAWN_INSTANTIATE_TEST_P(SubgroupMatrix_MatrixScalarArithmeticTest,
                         });
 
 using InputColumnMajor = bool;
-DAWN_TEST_PARAM_STRUCT(MatrixStoreParams, InputColumnMajor);
+using ConstOffset = bool;
+using ArrayBytes = uint32_t;
+DAWN_TEST_PARAM_STRUCT(MatrixStoreParams, InputColumnMajor, ArrayBytes, ConstOffset);
 class SubgroupMatrix_MatrixStoreTest : public SubgroupMatrixTestBase<MatrixStoreParams> {
   protected:
     std::vector<wgpu::FeatureName> GetRequiredFeatures() override {
@@ -1530,7 +1532,9 @@ class SubgroupMatrix_MatrixStoreTest : public SubgroupMatrixTestBase<MatrixStore
         const wgpu::SubgroupMatrixConfig& config,
         uint32_t subgroupMaxSize,
         bool inputColumnMajor,
-        uint32_t array_bytes) {
+        bool constOffset,
+        uint32_t array_bytes,
+        uint32_t offsetMultiple) {
         uint32_t mat_ele_bytes = ComponentTypeToByteSize(config.componentType);
         uint32_t factor =
             std::max(array_bytes, mat_ele_bytes) / std::min(array_bytes, mat_ele_bytes);
@@ -1565,22 +1569,27 @@ class SubgroupMatrix_MatrixStoreTest : public SubgroupMatrixTestBase<MatrixStore
         shader << "const K = " << config.K << ";\n";
         shader << "const M = " << config.M << ";\n";
 
-        shader << "const kStoreOffset = K * M";
-        // Offset in terms of ArrayType
-        shader << " " << factor_operator << " " << factor;
-        shader << ";\n";
+        if (constOffset) {
+            shader << "const kStoreOffset = K * M * " << offsetMultiple;
+            // Offset in terms of ArrayType
+            shader << " " << factor_operator << " " << factor;
+            shader << ";\n";
+        } else {
+            shader << "var<immediate> kStoreOffset : u32;\n";
+        }
 
         shader << "const stride = " << (inputColumnMajor ? "M" : "K");
         // Offset in terms of ArrayType
         shader << " " << factor_operator << " " << factor;
         shader << ";\n";
 
-        shader << "const kInputArraySize = kStoreOffset" << ";\n";
+        shader << "const kInputArraySize = K * M";
+        shader << " " << factor_operator << " " << factor << ";\n";
 
         shader << "const SubgroupMaxSize = " << subgroupMaxSize << ";\n";
         shader << R"(
-@group(0) @binding(0) var<storage, read>       input : array<ArrayType, kInputArraySize>;
-@group(0) @binding(1) var<storage, read_write> output : array<ArrayType, kInputArraySize * 2>;
+@group(0) @binding(0) var<storage, read>       input : array<ArrayType>;
+@group(0) @binding(1) var<storage, read_write> output : array<ArrayType>;
 
 @compute @workgroup_size(SubgroupMaxSize)
 fn main() {
@@ -1606,15 +1615,9 @@ fn main() {
     void TestSubgroupMatrixConfig(const wgpu::SubgroupMatrixConfig& config,
                                   uint32_t subgroupMaxSize,
                                   bool inputColumnMajor,
+                                  bool constOffset,
                                   uint32_t array_bytes) {
         SCOPED_TRACE("array_bytes = " + std::to_string(array_bytes));
-        // In the tests we use a compute pipeline to store a subgroup matrix into a storage buffer
-        // and check if the data in the buffer matches the expectation.
-        wgpu::ComputePipeline pipeline = GetComputePipelineFromSubgroupMatrixConfig(
-            config, subgroupMaxSize, inputColumnMajor, array_bytes);
-        if (!pipeline) {
-            return;
-        }
 
         // Create the input matrix and fill it with values.
         Matrix inputMatrix(config.K, config.M, config.componentType, inputColumnMajor);
@@ -1630,32 +1633,77 @@ fn main() {
         memcpy(inputBuffer.GetMappedRange(), inputMatrix.data, inputMatrix.TotalByteSize());
         inputBuffer.Unmap();
 
+        const uint32_t numOffsets = 3;
         uint64_t storeOffset = inputMatrix.TotalByteSize();
 
         // Create the output buffer.
         wgpu::BufferDescriptor outputDescriptor{
-            .usage = wgpu::BufferUsage::CopySrc | wgpu::BufferUsage::Storage,
-            .size = inputMatrix.TotalByteSize() + storeOffset,
+            .usage = wgpu::BufferUsage::CopySrc | wgpu::BufferUsage::CopyDst |
+                     wgpu::BufferUsage::Storage,
+            .size = inputMatrix.TotalByteSize() * numOffsets,
         };
         wgpu::Buffer output = device.CreateBuffer(&outputDescriptor);
-        wgpu::BindGroup bindGroup = utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0),
-                                                         {{0, inputBuffer}, {1, output}});
-        wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
-        wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
-        pass.SetPipeline(pipeline);
-        pass.SetBindGroup(0, bindGroup);
-        pass.DispatchWorkgroups(1);
-        pass.End();
 
-        wgpu::CommandBuffer commands = encoder.Finish();
-        queue.Submit(1, &commands);
+        // Create pipelines and bind groups.
+        std::vector<wgpu::ComputePipeline> pipelines(numOffsets);
+        std::vector<wgpu::BindGroup> bindGroups(numOffsets);
+        for (uint32_t i = 0; i < numOffsets; i++) {
+            // In the tests we use a compute pipeline to store a subgroup matrix into a storage
+            // buffer and check if the data in the buffer matches the expectation.
+            pipelines[i] = GetComputePipelineFromSubgroupMatrixConfig(
+                config, subgroupMaxSize, inputColumnMajor, constOffset, array_bytes, i);
+            if (!pipelines[i]) {
+                continue;
+            }
+            bindGroups[i] = utils::MakeBindGroup(device, pipelines[i].GetBindGroupLayout(0),
+                                                 {{0, inputBuffer}, {1, output}});
+        }
 
-        // Verify the result in the output buffer.
-        std::vector<uint8_t> zeroBuffer(storeOffset, static_cast<uint8_t>(0));
-        EXPECT_BUFFER_U8_RANGE_EQ(zeroBuffer.data(), output, 0, storeOffset)
-            << config << "\narray_bytes = " << array_bytes;
-        EXPECT_MATRIX_EQ(inputMatrix, output, storeOffset)
-            << config << "\narray_bytes = " << array_bytes;
+        std::vector<uint8_t> zeroes(inputMatrix.TotalByteSize() * numOffsets,
+                                    static_cast<uint8_t>(0));
+        for (uint32_t i = 0; i < numOffsets; i++) {
+            const uint32_t offset = storeOffset * i;
+
+            if (!pipelines[i]) {
+                continue;
+            }
+
+            wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+            wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+            pass.SetPipeline(pipelines[i]);
+            if (!constOffset) {
+                uint32_t shaderOffset = offset;
+                shaderOffset /= array_bytes;
+                pass.SetImmediates(0, &shaderOffset, 4);
+            }
+            pass.SetBindGroup(0, bindGroups[i]);
+            pass.DispatchWorkgroups(1);
+            pass.End();
+
+            wgpu::CommandBuffer commands = encoder.Finish();
+            queue.WriteBuffer(output, 0, zeroes.data(), zeroes.size());
+            queue.Submit(1, &commands);
+
+            // Verify the result in the output buffer.
+            if (i > 0) {
+                std::vector<uint8_t> zeroBuffer(offset, static_cast<uint8_t>(0));
+                EXPECT_BUFFER_U8_RANGE_EQ(zeroBuffer.data(), output, 0, zeroBuffer.size())
+                    << "pre-offset zeroes\n"
+                    << config << "\n"
+                    << "\noffset_bytes = " << offset;
+            }
+            EXPECT_MATRIX_EQ(inputMatrix, output, offset)
+                << config << "\narray_bytes = " << array_bytes;
+            if (i < numOffsets - 1) {
+                std::vector<uint8_t> zeroBuffer((numOffsets - i - 1) * storeOffset,
+                                                static_cast<uint8_t>(0));
+                EXPECT_BUFFER_U8_RANGE_EQ(zeroBuffer.data(), output, (i + 1) * storeOffset,
+                                          zeroBuffer.size())
+                    << "post-offset zeroes\n"
+                    << config << "\n"
+                    << "\noffset_bytes = " << offset;
+            }
+        }
     }
 };
 
@@ -1667,6 +1715,9 @@ TEST_P(SubgroupMatrix_MatrixStoreTest, MatrixStoreWithOffset) {
     DAWN_SUPPRESS_TEST_IF(IsApple() && HasToggleEnabled("metal_enable_tensors") &&
                           GetParam().mInputColumnMajor);
 
+    // TODO(b/542145066): IMG has a problem with mismatched components.
+    DAWN_SUPPRESS_TEST_IF(IsImgTec() && GetParam().mArrayBytes != 2);
+
     // Query the supported subgroup matrix configurations.
     wgpu::AdapterInfo info;
     wgpu::AdapterPropertiesSubgroupMatrixConfigs subgroupMatrixConfigs;
@@ -1677,25 +1728,19 @@ TEST_P(SubgroupMatrix_MatrixStoreTest, MatrixStoreWithOffset) {
     for (size_t i = 0; i < subgroupMatrixConfigs.configCount; i++) {
         auto& config = subgroupMatrixConfigs.configs[i];
 
-        // For majorness templated variants, test a variety of array element types.
-        for (uint32_t j = 2; j <= 16; j <<= 1) {
-            if (j < ComponentTypeToByteSize(config.componentType)) {
-                continue;
-            }
+        if (GetParam().mArrayBytes < ComponentTypeToByteSize(config.componentType)) {
+            continue;
+        }
 
-            // TODO(b/542145066): IMG has a problem with mismatched components.
-            if (IsImgTec() && j != 2) {
+        uint32_t stride = GetParam().mInputColumnMajor ? config.M : config.K;
+        uint32_t stride_bytes = stride * ComponentTypeToByteSize(config.componentType);
+        if (GetParam().mArrayBytes <= stride_bytes) {
+            if (NeedsF16(config, GetParam().mArrayBytes) &&
+                !adapter.HasFeature(wgpu::FeatureName::ShaderF16)) {
                 continue;
             }
-            uint32_t stride = GetParam().mInputColumnMajor ? config.M : config.K;
-            uint32_t stride_bytes = stride * ComponentTypeToByteSize(config.componentType);
-            if (j <= stride_bytes) {
-                if (NeedsF16(config, j) && !adapter.HasFeature(wgpu::FeatureName::ShaderF16)) {
-                    continue;
-                }
-                TestSubgroupMatrixConfig(config, info.subgroupMaxSize, GetParam().mInputColumnMajor,
-                                         j);
-            }
+            TestSubgroupMatrixConfig(config, info.subgroupMaxSize, GetParam().mInputColumnMajor,
+                                     GetParam().mConstOffset, GetParam().mArrayBytes);
         }
     }
 }
@@ -1708,6 +1753,18 @@ DAWN_INSTANTIATE_TEST_P(SubgroupMatrix_MatrixStoreTest,
                         },
                         {
                             // Input matrix is in column-major or not
+                            true,
+                            false,
+                        },
+                        {
+                            // Array element sizes
+                            2u,
+                            4u,
+                            8u,
+                            16u,
+                        },
+                        {
+                            // Use constant for offset or not
                             true,
                             false,
                         });
@@ -2488,7 +2545,9 @@ DAWN_INSTANTIATE_TEST_P(SubgroupMatrix_TiledMatrixMultiplyTest,
 
 // Test loading from workgroup address space and storing to storage address space.
 // The spec states that subgroupMatrixLoad/Store can operate on both workgroup and storage.
-class SubgroupMatrix_WorkgroupLoadStoreTest : public SubgroupMatrixTestBase<MatrixStoreParams> {
+DAWN_TEST_PARAM_STRUCT(WorkgroupLoadStoreParams, InputColumnMajor);
+class SubgroupMatrix_WorkgroupLoadStoreTest
+    : public SubgroupMatrixTestBase<WorkgroupLoadStoreParams> {
   protected:
     std::vector<wgpu::FeatureName> GetRequiredFeatures() override {
         std::vector<wgpu::FeatureName> features;

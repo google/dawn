@@ -36,6 +36,7 @@
 #include "dawn/native/Features_autogen.h"
 #include "src/dawn/common/ityp_bitset.h"
 #include "src/dawn/native/Serializable.h"
+#include "src/utils/span.h"
 
 namespace dawn::native {
 
@@ -54,6 +55,8 @@ DAWN_SERIALIZABLE(struct, FeaturesSet, FEATURES_SET_MEMBER) {
     bool IsEnabled(Feature feature) const;
     bool IsEnabled(wgpu::FeatureName feature) const;
     void ToSupportedFeatures(SupportedFeatures * supportedFeatures) const;
+    // Note: this conversion skips unmapped/invalid feature names.
+    static FeaturesSet From(Span<const wgpu::FeatureName> featureNames);
 };
 #undef FEATURES_SET_MEMBER
 

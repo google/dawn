@@ -561,6 +561,17 @@ void FeaturesSet::ToSupportedFeatures(SupportedFeatures* supportedFeatures) cons
     supportedFeatures->features = std::move(features).MoveToSpan();
 }
 
+FeaturesSet FeaturesSet::From(Span<const wgpu::FeatureName> featureNames) {
+    FeaturesSet features;
+    for (wgpu::FeatureName feature : featureNames) {
+        Feature f = FromCppAPI(feature);
+        if (f != Feature::InvalidEnum) {
+            features.EnableFeature(f);
+        }
+    }
+    return features;
+}
+
 }  // namespace dawn::native
 
 #include "dawn/native/Features_autogen.inl"

@@ -448,6 +448,7 @@ void PhysicalDevice::SetupBackendAdapterToggles(dawn::platform::Platform* platfo
 }
 
 void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platform,
+                                               const FeaturesSet& requiredFeatures,
                                                TogglesState* deviceToggles) const {
     const OpenGLFunctions& gl = mFunctions;
 

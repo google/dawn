@@ -250,8 +250,8 @@ DeviceBase* AdapterBase::APICreateDevice(const DeviceDescriptor* descriptor) {
     return ReturnToAPI(std::move(device));
 }
 
-TogglesState AdapterBase::CreateDeviceToggles(
-    const DawnTogglesDescriptor* deviceTogglesDesc) const {
+TogglesState AdapterBase::CreateDeviceToggles(const DawnTogglesDescriptor* deviceTogglesDesc,
+                                              const FeaturesSet& requiredFeatures) const {
     TogglesState deviceToggles =
         TogglesState::CreateFromTogglesDescriptor(deviceTogglesDesc, ToggleStage::Device);
     deviceToggles.InheritFrom(mTogglesState);
@@ -272,7 +272,8 @@ TogglesState AdapterBase::CreateDeviceToggles(
 #endif
 
     // Backend-specific forced and default device toggles
-    mPhysicalDevice->SetupBackendDeviceToggles(mInstance->GetPlatform(), &deviceToggles);
+    mPhysicalDevice->SetupBackendDeviceToggles(mInstance->GetPlatform(), requiredFeatures,
+                                               &deviceToggles);
     return deviceToggles;
 }
 
@@ -294,10 +295,8 @@ ResultOrUnknownError<Ref<DeviceBase>> AdapterBase::CreateDeviceInternal(
     auto* deviceTogglesDesc = descriptor.Get<DawnTogglesDescriptor>();
 
     // Create device toggles state.
-    TogglesState deviceToggles = CreateDeviceToggles(deviceTogglesDesc);
-
-    std::unordered_set<wgpu::FeatureName> requiredFeatureSet{descriptor->requiredFeatures.begin(),
-                                                             descriptor->requiredFeatures.end()};
+    FeaturesSet requiredFeatures = FeaturesSet::From(descriptor->requiredFeatures);
+    TogglesState deviceToggles = CreateDeviceToggles(deviceTogglesDesc, requiredFeatures);
 
     // Validate all required features are supported by the adapter and suitable under device
     // toggles. Note that certain toggles in device toggles state may be overridden by user and
@@ -305,7 +304,8 @@ ResultOrUnknownError<Ref<DeviceBase>> AdapterBase::CreateDeviceInternal(
     // that not supported by the adapter. We allow such toggles overriding for the convenience e.g.
     // creating a device for internal usage with AllowUnsafeAPIs enabled from an adapter that
     // disabled AllowUnsafeAPIs.
-    for (wgpu::FeatureName requiredFeature : requiredFeatureSet) {
+    // TODO(597418458): Reconcile this with the FeaturesSet above.
+    for (wgpu::FeatureName requiredFeature : descriptor->requiredFeatures) {
         FeatureValidationResult result =
             mPhysicalDevice->ValidateFeatureSupportedWithToggles(requiredFeature, deviceToggles);
         DAWN_INVALID_IF(!result.success, "Invalid feature required: %s",
@@ -314,16 +314,16 @@ ResultOrUnknownError<Ref<DeviceBase>> AdapterBase::CreateDeviceInternal(
 
     if (descriptor->requiredLimits != nullptr) {
         CombinedLimits requiredLimits;
-        DAWN_TRY_CONTEXT(ValidateAndUnpackLimitsIn(
-                             descriptor->requiredLimits, requiredFeatureSet, &requiredLimits,
-                             deviceToggles.IsEnabled(Toggle::AllowExperimentalAPIs)),
-                         "Validating and unpacking descriptor->requiredLimits");
+        DAWN_TRY_CONTEXT(
+            ValidateAndUnpackLimitsIn(descriptor->requiredLimits, requiredFeatures, &requiredLimits,
+                                      deviceToggles.IsEnabled(Toggle::AllowExperimentalAPIs)),
+            "Validating and unpacking descriptor->requiredLimits");
 
         DAWN_TRY_CONTEXT(ValidateLimits(GetLimits(), requiredLimits), "validating required limits");
     }
 
     if (auto* allocatorDesc = descriptor.Get<DawnDeviceAllocatorControl>()) {
-        DAWN_INVALID_IF(!requiredFeatureSet.contains(wgpu::FeatureName::DawnDeviceAllocatorControl),
+        DAWN_INVALID_IF(!requiredFeatures.IsEnabled(wgpu::FeatureName::DawnDeviceAllocatorControl),
                         "%s is not enabled.", wgpu::FeatureName::DawnDeviceAllocatorControl);
 
         DAWN_INVALID_IF(!IsPowerOfTwo(allocatorDesc->allocatorHeapBlockSize),
@@ -472,10 +472,12 @@ std::vector<const char*> AdapterBase::GetTogglesUsed() const {
 std::vector<const char*> AdapterBase::GetDeviceTogglesUsed(
     const DeviceDescriptor* rawDescriptor) const {
     const DawnTogglesDescriptor* deviceTogglesDesc = nullptr;
+    FeaturesSet requiredFeatures;
     if (rawDescriptor != nullptr) {
         deviceTogglesDesc = Unpack(rawDescriptor).Get<DawnTogglesDescriptor>();
+        requiredFeatures = FeaturesSet::From(rawDescriptor->requiredFeatures);
     }
-    return CreateDeviceToggles(deviceTogglesDesc).GetEnabledToggleNames();
+    return CreateDeviceToggles(deviceTogglesDesc, requiredFeatures).GetEnabledToggleNames();
 }
 
 wgpu::FeatureLevel AdapterBase::GetFeatureLevel() const {

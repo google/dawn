@@ -1071,6 +1071,7 @@ void PhysicalDevice::SetupBackendAdapterToggles(dawn::platform::Platform* platfo
 }
 
 void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platform,
+                                               const FeaturesSet& requiredFeatures,
                                                TogglesState* deviceToggles) const {
     // TODO(crbug.com/dawn/857): tighten this workaround when this issue is fixed in both
     // Vulkan SPEC and drivers.
@@ -1157,6 +1158,15 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         // TODO(https://crbug.com/595767518): Gate this on driver version once a fixed driver is
         // available.
         deviceToggles->Default(Toggle::VulkanGuardSubgroupFragmentShaders, true);
+
+        // Adreno drivers incorrectly treat the stride operand to cooperative matrix load and store
+        // instructions as matrix elements instead of a source/dest pointee elements.
+        // See crbug.com/594790765
+        deviceToggles->Default(Toggle::VulkanCooperativeMatrixStrideIsMatrixElements, true);
+
+        // Adreno drivers misinterpret constant operands in cooperative matrix operations.
+        // Mix a non-constant zero into several parameters. See crbug.com/594790765
+        deviceToggles->Default(Toggle::GuardSubgroupMatrixOperands, true);
     }
 
     if (MayBeImaginationProprietary()) {
@@ -1397,18 +1407,27 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
     // The environment can only request to use VK_KHR_zero_initialize_workgroup_memory when the
     // extension is available. Override the decision if it is not applicable or
     // zeroInitializeWorkgroupMemoryFeatures.shaderZeroInitializeWorkgroupMemory == VK_FALSE.
-    // Never use the extension on Mali devices due to a known bug (see crbug.com/tint/2101).
-    // Pixel 10 workgroup zero init does not always work as expected (see crbug.com/479242793). We
-    // have conservatively enabled this for all of imagination.
     if (!GetDeviceInfo().HasExt(DeviceExt::ZeroInitializeWorkgroupMemory) ||
         GetDeviceInfo().zeroInitializeWorkgroupMemoryFeatures.shaderZeroInitializeWorkgroupMemory ==
-            VK_FALSE ||
-        gpu_info::IsARM(GetVendorId()) || gpu_info::IsImgTec(GetVendorId())) {
+            VK_FALSE) {
         deviceToggles->ForceSet(Toggle::VulkanUseZeroInitializeWorkgroupMemoryExtension, false);
+    } else if (gpu_info::IsARM(GetVendorId())) {
+        // Never use the extension on Mali devices due to a known bug (see crbug.com/tint/2101).
+        deviceToggles->Default(Toggle::VulkanUseZeroInitializeWorkgroupMemoryExtension, false);
+    } else if (gpu_info::IsImgTec(GetVendorId())) {
+        // Pixel 10 workgroup zero init does not always work as expected (see crbug.com/479242793).
+        // We have conservatively disabled this for all of imagination.
+        deviceToggles->Default(Toggle::VulkanUseZeroInitializeWorkgroupMemoryExtension, false);
+    } else if (MayBeQualcommProprietary() &&
+               requiredFeatures.IsEnabled(Feature::ChromiumExperimentalSubgroupMatrix)) {
+        // Adreno drivers have a bad interaction between VK_KHR_zero_initialize_workgroup_memory and
+        // VK_KHR_cooperative_matrix (see crbug.com/594790765).
+        deviceToggles->Default(Toggle::VulkanUseZeroInitializeWorkgroupMemoryExtension, false);
+    } else {
+        // By default try to initialize workgroup memory with OpConstantNull according to the Vulkan
+        // extension VK_KHR_zero_initialize_workgroup_memory.
+        deviceToggles->Default(Toggle::VulkanUseZeroInitializeWorkgroupMemoryExtension, true);
     }
-    // By default try to initialize workgroup memory with OpConstantNull according to the Vulkan
-    // extension VK_KHR_zero_initialize_workgroup_memory.
-    deviceToggles->Default(Toggle::VulkanUseZeroInitializeWorkgroupMemoryExtension, true);
 
     // Spirv OpKill does not do demote to helper and has also been deprecated. Use
     // OpDemoteToHelperInvocation where the extension is available to get correct platform demote to

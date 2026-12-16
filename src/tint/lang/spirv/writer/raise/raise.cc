@@ -144,6 +144,9 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
         if (options.workarounds.guard_u32_div_mod) {
             return Failure("guard_u32_div_mod requires non_constant_zero_offset");
         }
+        if (options.workarounds.guard_subgroup_matrix_operands) {
+            return Failure("guard_subgroup_matrix_operands requires non_constant_zero_offset");
+        }
     }
     TINT_CHECK_RESULT_UNWRAP(immediate_data_layout, core::ir::transform::PrepareImmediateData(
                                                         module, immediate_data_config));
@@ -264,6 +267,16 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
 
     if (options.workarounds.polyfill_bool_vec_dynamic_store) {
         TINT_CHECK_RESULT(core::ir::transform::PolyfillBoolVectorDynamicStores(module));
+    }
+
+    // Because the guard transform is core dialect-only, the guards for subgroup matrix builtins
+    // need to run before BuiltinPolyfill.
+    {
+        core::ir::transform::GuardOperandsAndResultsConfig guard_config{
+            .immediate_data_layout = immediate_data_layout,
+            .subgroup_matrix_operands = options.workarounds.guard_subgroup_matrix_operands,
+        };
+        TINT_CHECK_RESULT(core::ir::transform::GuardOperandsAndResults(module, guard_config));
     }
 
     raise::PolyfillConfig config = {

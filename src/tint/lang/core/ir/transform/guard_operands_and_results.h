@@ -62,11 +62,14 @@ struct GuardOperandsAndResultsConfig {
     /// Guard the LHS operand of unsigned 32-bit integer divide and modulo instructions.
     bool u32_div_mod_lhs_operands = false;
 
+    /// Guard operands of subgroup matrix builtins.
+    bool subgroup_matrix_operands = false;
+
     /// @returns true if any guard option is enabled.
     bool AnyEnabled() const {
         return nontrivial_numeric_convert_results || int_to_float_bitcast_operands ||
                f16_to_int_bitcast_results || pack_unpack_and_quantize_results ||
-               count_one_bits_results || u32_div_mod_lhs_operands;
+               count_one_bits_results || u32_div_mod_lhs_operands || subgroup_matrix_operands;
     }
 };
 

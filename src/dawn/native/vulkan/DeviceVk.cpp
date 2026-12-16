@@ -640,10 +640,10 @@ ResultOrError<VulkanDeviceKnobs> Device::CreateDevice(VkPhysicalDevice vkPhysica
         featuresChain.Add(&usedKnobs.shaderSubgroupUniformControlFlowFeatures);
     }
 
-    if (mDeviceInfo.HasExt(DeviceExt::ZeroInitializeWorkgroupMemory)) {
+    if (IsToggleEnabled(Toggle::VulkanUseZeroInitializeWorkgroupMemoryExtension)) {
         DAWN_ASSERT(usedKnobs.HasExt(DeviceExt::ZeroInitializeWorkgroupMemory));
 
-        // Always allow initializing workgroup memory with OpConstantNull when available.
+        // Allow initializing workgroup memory with OpConstantNull when available and enabled.
         // Note that the driver still won't initialize workgroup memory unless the workgroup
         // variable is explicitly initialized with OpConstantNull.
         usedKnobs.zeroInitializeWorkgroupMemoryFeatures =

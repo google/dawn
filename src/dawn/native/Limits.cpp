@@ -210,11 +210,10 @@ CombinedLimits ReifyDefaultLimits(const CombinedLimits& limits, wgpu::FeatureLev
     return out;
 }
 
-MaybeValError ValidateAndUnpackLimitsIn(
-    const Limits* chainedLimits,
-    const std::unordered_set<wgpu::FeatureName>& supportedFeatures,
-    CombinedLimits* out,
-    bool allowExperimentalChains) {
+MaybeValError ValidateAndUnpackLimitsIn(const Limits* chainedLimits,
+                                        const FeaturesSet& supportedFeatures,
+                                        CombinedLimits* out,
+                                        bool allowExperimentalChains) {
     DAWN_ASSERT(chainedLimits != nullptr);
     DAWN_ASSERT(out != nullptr);
 

@@ -1745,9 +1745,7 @@ void DeviceBase::ApplyFeatures(const UnpackedPtr<DeviceDescriptor>& deviceDescri
     DAWN_ASSERT(GetPhysicalDevice()->SupportsAllRequiredFeatures(deviceDescriptor->requiredFeatures,
                                                                  mToggles));
 
-    for (wgpu::FeatureName feature : deviceDescriptor->requiredFeatures) {
-        mEnabledFeatures.EnableFeature(feature);
-    }
+    mEnabledFeatures = FeaturesSet::From(deviceDescriptor->requiredFeatures);
 
     // Handle features that implicitly enable other features.
     if (mEnabledFeatures.IsEnabled(Feature::TextureFormatsTier2)) {

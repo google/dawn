@@ -125,11 +125,10 @@ MaybeValError ValidateLimits(const CombinedLimits& supportedLimits,
 // Validate that the |chainedLimits| are valid and unpack them into |out|.
 // When allowExperimentalChains is false, only chained limits structs that are part of Dawn's
 // stable ABI are accepted.
-MaybeValError ValidateAndUnpackLimitsIn(
-    const Limits* chainedLimits,
-    const std::unordered_set<wgpu::FeatureName>& supportedFeatures,
-    CombinedLimits* out,
-    bool allowExperimentalChains);
+MaybeValError ValidateAndUnpackLimitsIn(const Limits* chainedLimits,
+                                        const FeaturesSet& supportedFeatures,
+                                        CombinedLimits* out,
+                                        bool allowExperimentalChains);
 
 // Unpack |chainedLimits| into |out|.
 void UnpackLimitsIn(const Limits* chainedLimits, CombinedLimits* out);

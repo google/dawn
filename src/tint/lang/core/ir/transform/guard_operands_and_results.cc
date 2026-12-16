@@ -144,6 +144,13 @@ struct State {
                     operands_to_guard.Push({binary, core::ir::CoreBinary::kLhsOperandOffset});
                 }
             },
+            [&](core::ir::Construct* construct) {
+                if (config.subgroup_matrix_operands &&
+                    construct->Result()->Type()->Is<core::type::SubgroupMatrix>() &&
+                    construct->Args().size() == 1) {
+                    operands_to_guard.Push({construct, 0});
+                }
+            },
             [&](core::ir::CoreBuiltinCall* builtin) {
                 switch (builtin->Func()) {
                     case core::BuiltinFn::kBitcast: {
@@ -178,6 +185,16 @@ struct State {
                     case core::BuiltinFn::kCountOneBits:
                         if (config.count_one_bits_results) {
                             results_to_guard.Push(builtin);
+                        }
+                        break;
+                    case core::BuiltinFn::kSubgroupMatrixScalarAdd:
+                    case core::BuiltinFn::kSubgroupMatrixScalarSubtract:
+                    case core::BuiltinFn::kSubgroupMatrixScalarMultiply:
+                    case core::BuiltinFn::kSubgroupMatrixLoad:
+                    case core::BuiltinFn::kSubgroupMatrixStore:
+                        if (config.subgroup_matrix_operands) {
+                            operands_to_guard.Push(
+                                {builtin, core::ir::CoreBuiltinCall::kArgsOperandOffset + 1});
                         }
                         break;
                     default:

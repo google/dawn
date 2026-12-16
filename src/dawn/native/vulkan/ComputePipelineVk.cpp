@@ -57,7 +57,8 @@ ResultOrUnknownError<Extent3D> ComputePipeline::InitializeImpl() {
         GetDevice()->IsToggleEnabled(Toggle::VulkanSplitLargeBlocks) ||
         GetDevice()->IsToggleEnabled(Toggle::SplitEntryBlockForLargeArrays) ||
         GetDevice()->IsToggleEnabled(Toggle::GuardConversionsAndBitcasts) ||
-        GetDevice()->IsToggleEnabled(Toggle::GuardU32DivMod)) {
+        GetDevice()->IsToggleEnabled(Toggle::GuardU32DivMod) ||
+        GetDevice()->IsToggleEnabled(Toggle::GuardSubgroupMatrixOperands)) {
         mImmediateMask |= GetImmediateBlockBits(offsetof(ComputeImmediates, nonConstantZero),
                                                 sizeof(NonConstantZero));
     }

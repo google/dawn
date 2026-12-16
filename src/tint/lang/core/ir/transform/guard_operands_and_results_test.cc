@@ -49,6 +49,7 @@ class IR_GuardOperandsAndResultsTest : public TransformTest {
         bool pack_unpack_and_quantize_results = false;
         bool count_one_bits_results = false;
         bool u32_div_mod_lhs_operands = false;
+        bool subgroup_matrix_operands = false;
     };
 
     static Flags AllFlags() {
@@ -59,6 +60,7 @@ class IR_GuardOperandsAndResultsTest : public TransformTest {
             .pack_unpack_and_quantize_results = true,
             .count_one_bits_results = true,
             .u32_div_mod_lhs_operands = true,
+            .subgroup_matrix_operands = true,
         };
     }
 
@@ -86,6 +88,7 @@ class IR_GuardOperandsAndResultsTest : public TransformTest {
             .pack_unpack_and_quantize_results = flags.pack_unpack_and_quantize_results,
             .count_one_bits_results = flags.count_one_bits_results,
             .u32_div_mod_lhs_operands = flags.u32_div_mod_lhs_operands,
+            .subgroup_matrix_operands = flags.subgroup_matrix_operands,
         };
         Run(GuardOperandsAndResults, config);
     }
@@ -1132,6 +1135,491 @@ TEST_F(IR_GuardOperandsAndResultsTest, NoOptionsEnabled) {
     Run(GuardOperandsAndResults, config);
 
     EXPECT_EQ(src, str());
+}
+
+TEST_F(IR_GuardOperandsAndResultsTest, SubgroupMatrixConstruct_GuardsOperand) {
+    auto* f = b.FunctionParam<f32>("f");
+    auto* h = b.FunctionParam<f16>("h");
+    auto* i = b.FunctionParam<i32>("i");
+    auto* u = b.FunctionParam<u32>("u");
+    auto* func = b.Function("foo", ty.void_());
+    func->SetParams({f, h, i, u});
+    b.Append(func->Block(), [&] {
+        b.Let("mf", b.Construct(ty.subgroup_matrix_left(ty.f32(), 8, 8), f));
+        b.Let("mh", b.Construct(ty.subgroup_matrix_right(ty.f16(), 8, 8), h));
+        b.Let("mi", b.Construct(ty.subgroup_matrix_result(ty.i32(), 8, 8), i));
+        b.Let("mu", b.Construct(ty.subgroup_matrix_result(ty.u32(), 8, 8), u));
+        b.Return(func);
+    });
+
+    auto* src = R"(
+%foo = func(%f:f32, %h:f16, %i:i32, %u:u32):void {
+  $B1: {
+    %6:subgroup_matrix_left<f32, 8, 8> = construct %f
+    %mf:subgroup_matrix_left<f32, 8, 8> = let %6
+    %8:subgroup_matrix_right<f16, 8, 8> = construct %h
+    %mh:subgroup_matrix_right<f16, 8, 8> = let %8
+    %10:subgroup_matrix_result<i32, 8, 8> = construct %i
+    %mi:subgroup_matrix_result<i32, 8, 8> = let %10
+    %12:subgroup_matrix_result<u32, 8, 8> = construct %u
+    %mu:subgroup_matrix_result<u32, 8, 8> = let %12
+    ret
+  }
+}
+)";
+    EXPECT_EQ(src, str());
+
+    auto* expect = R"(
+tint_immediate_data_struct = struct @align(4), @block {
+  a:f32 @offset(0)
+  tint_non_constant_zero:u32 @offset(8)
+  b:f32 @offset(16)
+}
+
+$B1: {  # root
+  %tint_immediate_data:ptr<immediate, tint_immediate_data_struct, read> = var
+}
+
+%foo = func(%f:f32, %h:f16, %i:i32, %u:u32):void {
+  $B2: {
+    %7:ptr<immediate, u32, read> = access %tint_immediate_data, 1u
+    %8:u32 = load %7
+    %9:i32 = bitcast<i32> %8
+    %10:u16 = convert %8
+    %11:u32 = bitcast<u32> %f
+    %12:u32 = or %11, %8
+    %13:f32 = bitcast<f32> %12
+    %14:subgroup_matrix_left<f32, 8, 8> = construct %13
+    %mf:subgroup_matrix_left<f32, 8, 8> = let %14
+    %16:u16 = bitcast<u16> %h
+    %17:u16 = or %16, %10
+    %18:f16 = bitcast<f16> %17
+    %19:subgroup_matrix_right<f16, 8, 8> = construct %18
+    %mh:subgroup_matrix_right<f16, 8, 8> = let %19
+    %21:i32 = or %i, %9
+    %22:subgroup_matrix_result<i32, 8, 8> = construct %21
+    %mi:subgroup_matrix_result<i32, 8, 8> = let %22
+    %24:u32 = or %u, %8
+    %25:subgroup_matrix_result<u32, 8, 8> = construct %24
+    %mu:subgroup_matrix_result<u32, 8, 8> = let %25
+    ret
+  }
+}
+)";
+
+    RunTransform({.subgroup_matrix_operands = true});
+
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_GuardOperandsAndResultsTest, SubgroupMatrixConstruct_SmallTypes_GuardsOperand) {
+    auto* i = b.FunctionParam<i32>("i");
+    auto* u = b.FunctionParam<u32>("u");
+    auto* f = b.FunctionParam<f32>("f");
+    auto* func = b.Function("foo", ty.void_());
+    func->SetParams({i, u, f});
+    b.Append(func->Block(), [&] {
+        b.Let("mi8", b.Construct(ty.subgroup_matrix_left(ty.i8(), 8, 8), i));
+        b.Let("mu8", b.Construct(ty.subgroup_matrix_right(ty.u8(), 8, 8), u));
+        b.Let("mbf16", b.Construct(ty.subgroup_matrix_result(ty.bf16(), 8, 8), f));
+        b.Return(func);
+    });
+
+    auto* src = R"(
+%foo = func(%i:i32, %u:u32, %f:f32):void {
+  $B1: {
+    %5:subgroup_matrix_left<i8, 8, 8> = construct %i
+    %mi8:subgroup_matrix_left<i8, 8, 8> = let %5
+    %7:subgroup_matrix_right<u8, 8, 8> = construct %u
+    %mu8:subgroup_matrix_right<u8, 8, 8> = let %7
+    %9:subgroup_matrix_result<bf16, 8, 8> = construct %f
+    %mbf16:subgroup_matrix_result<bf16, 8, 8> = let %9
+    ret
+  }
+}
+)";
+    EXPECT_EQ(src, str());
+
+    auto* expect = R"(
+tint_immediate_data_struct = struct @align(4), @block {
+  a:f32 @offset(0)
+  tint_non_constant_zero:u32 @offset(8)
+  b:f32 @offset(16)
+}
+
+$B1: {  # root
+  %tint_immediate_data:ptr<immediate, tint_immediate_data_struct, read> = var
+}
+
+%foo = func(%i:i32, %u:u32, %f:f32):void {
+  $B2: {
+    %6:ptr<immediate, u32, read> = access %tint_immediate_data, 1u
+    %7:u32 = load %6
+    %8:i32 = bitcast<i32> %7
+    %9:i32 = or %i, %8
+    %10:subgroup_matrix_left<i8, 8, 8> = construct %9
+    %mi8:subgroup_matrix_left<i8, 8, 8> = let %10
+    %12:u32 = or %u, %7
+    %13:subgroup_matrix_right<u8, 8, 8> = construct %12
+    %mu8:subgroup_matrix_right<u8, 8, 8> = let %13
+    %15:u32 = bitcast<u32> %f
+    %16:u32 = or %15, %7
+    %17:f32 = bitcast<f32> %16
+    %18:subgroup_matrix_result<bf16, 8, 8> = construct %17
+    %mbf16:subgroup_matrix_result<bf16, 8, 8> = let %18
+    ret
+  }
+}
+)";
+
+    RunTransform({.subgroup_matrix_operands = true});
+
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_GuardOperandsAndResultsTest, SubgroupMatrixScalarArithmetic_GuardsOperand) {
+    auto* mat_f32 = ty.subgroup_matrix_left(ty.f32(), 8, 8);
+    auto* mat_f16 = ty.subgroup_matrix_right(ty.f16(), 8, 8);
+    auto* mat_i32 = ty.subgroup_matrix_result(ty.i32(), 8, 8);
+    auto* mat_u32 = ty.subgroup_matrix_result(ty.u32(), 8, 8);
+
+    auto* mf = b.FunctionParam("mf", mat_f32);
+    auto* mh = b.FunctionParam("mh", mat_f16);
+    auto* mi = b.FunctionParam("mi", mat_i32);
+    auto* mu = b.FunctionParam("mu", mat_u32);
+    auto* f = b.FunctionParam<f32>("f");
+    auto* h = b.FunctionParam<f16>("h");
+    auto* i = b.FunctionParam<i32>("i");
+    auto* u = b.FunctionParam<u32>("u");
+    auto* func = b.Function("foo", ty.void_());
+    func->SetParams({mf, mh, mi, mu, f, h, i, u});
+    b.Append(func->Block(), [&] {
+        b.Let("add", b.Call(mat_f32, core::BuiltinFn::kSubgroupMatrixScalarAdd, mf, f));
+        b.Let("sub", b.Call(mat_f16, core::BuiltinFn::kSubgroupMatrixScalarSubtract, mh, h));
+        b.Let("muli", b.Call(mat_i32, core::BuiltinFn::kSubgroupMatrixScalarMultiply, mi, i));
+        b.Let("mulu", b.Call(mat_u32, core::BuiltinFn::kSubgroupMatrixScalarMultiply, mu, u));
+        b.Return(func);
+    });
+
+    auto* src = R"(
+%foo = func(%mf:subgroup_matrix_left<f32, 8, 8>, %mh:subgroup_matrix_right<f16, 8, 8>, %mi:subgroup_matrix_result<i32, 8, 8>, %mu:subgroup_matrix_result<u32, 8, 8>, %f:f32, %h:f16, %i:i32, %u:u32):void {
+  $B1: {
+    %10:subgroup_matrix_left<f32, 8, 8> = subgroupMatrixScalarAdd %mf, %f
+    %add:subgroup_matrix_left<f32, 8, 8> = let %10
+    %12:subgroup_matrix_right<f16, 8, 8> = subgroupMatrixScalarSubtract %mh, %h
+    %sub:subgroup_matrix_right<f16, 8, 8> = let %12
+    %14:subgroup_matrix_result<i32, 8, 8> = subgroupMatrixScalarMultiply %mi, %i
+    %muli:subgroup_matrix_result<i32, 8, 8> = let %14
+    %16:subgroup_matrix_result<u32, 8, 8> = subgroupMatrixScalarMultiply %mu, %u
+    %mulu:subgroup_matrix_result<u32, 8, 8> = let %16
+    ret
+  }
+}
+)";
+    EXPECT_EQ(src, str());
+
+    auto* expect = R"(
+tint_immediate_data_struct = struct @align(4), @block {
+  a:f32 @offset(0)
+  tint_non_constant_zero:u32 @offset(8)
+  b:f32 @offset(16)
+}
+
+$B1: {  # root
+  %tint_immediate_data:ptr<immediate, tint_immediate_data_struct, read> = var
+}
+
+%foo = func(%mf:subgroup_matrix_left<f32, 8, 8>, %mh:subgroup_matrix_right<f16, 8, 8>, %mi:subgroup_matrix_result<i32, 8, 8>, %mu:subgroup_matrix_result<u32, 8, 8>, %f:f32, %h:f16, %i:i32, %u:u32):void {
+  $B2: {
+    %11:ptr<immediate, u32, read> = access %tint_immediate_data, 1u
+    %12:u32 = load %11
+    %13:i32 = bitcast<i32> %12
+    %14:u16 = convert %12
+    %15:u32 = bitcast<u32> %f
+    %16:u32 = or %15, %12
+    %17:f32 = bitcast<f32> %16
+    %18:subgroup_matrix_left<f32, 8, 8> = subgroupMatrixScalarAdd %mf, %17
+    %add:subgroup_matrix_left<f32, 8, 8> = let %18
+    %20:u16 = bitcast<u16> %h
+    %21:u16 = or %20, %14
+    %22:f16 = bitcast<f16> %21
+    %23:subgroup_matrix_right<f16, 8, 8> = subgroupMatrixScalarSubtract %mh, %22
+    %sub:subgroup_matrix_right<f16, 8, 8> = let %23
+    %25:i32 = or %i, %13
+    %26:subgroup_matrix_result<i32, 8, 8> = subgroupMatrixScalarMultiply %mi, %25
+    %muli:subgroup_matrix_result<i32, 8, 8> = let %26
+    %28:u32 = or %u, %12
+    %29:subgroup_matrix_result<u32, 8, 8> = subgroupMatrixScalarMultiply %mu, %28
+    %mulu:subgroup_matrix_result<u32, 8, 8> = let %29
+    ret
+  }
+}
+)";
+
+    RunTransform({.subgroup_matrix_operands = true});
+
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_GuardOperandsAndResultsTest, SubgroupMatrixLoad_GuardsOffset) {
+    auto* mat_ty = ty.subgroup_matrix_left(ty.f32(), 8, 8);
+    auto* p = b.FunctionParam<ptr<storage, array<f32, 256>, core::Access::kRead>>("p");
+    auto* u_off = b.FunctionParam<u32>("u_off");
+    auto* i_off = b.FunctionParam<i32>("i_off");
+    auto* stride = b.FunctionParam<u32>("stride");
+    auto* func = b.Function("foo", ty.void_());
+    func->SetParams({p, u_off, i_off, stride});
+    b.Append(func->Block(), [&] {
+        b.Let("m1", b.CallExplicit(
+                        mat_ty, core::BuiltinFn::kSubgroupMatrixLoad,
+                        Vector<core::ir::TemplateParameter, 2>{mat_ty, core::Majorness::kColMajor},
+                        p, u_off, stride));
+        b.Let("m2", b.CallExplicit(
+                        mat_ty, core::BuiltinFn::kSubgroupMatrixLoad,
+                        Vector<core::ir::TemplateParameter, 2>{mat_ty, core::Majorness::kRowMajor},
+                        p, i_off, 16_u));
+        b.Return(func);
+    });
+
+    auto* src = R"(
+%foo = func(%p:ptr<storage, array<f32, 256>, read>, %u_off:u32, %i_off:i32, %stride:u32):void {
+  $B1: {
+    %6:subgroup_matrix_left<f32, 8, 8> = subgroupMatrixLoad<subgroup_matrix_left<f32, 8, 8>, col_major> %p, %u_off, %stride
+    %m1:subgroup_matrix_left<f32, 8, 8> = let %6
+    %8:subgroup_matrix_left<f32, 8, 8> = subgroupMatrixLoad<subgroup_matrix_left<f32, 8, 8>, row_major> %p, %i_off, 16u
+    %m2:subgroup_matrix_left<f32, 8, 8> = let %8
+    ret
+  }
+}
+)";
+    EXPECT_EQ(src, str());
+
+    auto* expect = R"(
+tint_immediate_data_struct = struct @align(4), @block {
+  a:f32 @offset(0)
+  tint_non_constant_zero:u32 @offset(8)
+  b:f32 @offset(16)
+}
+
+$B1: {  # root
+  %tint_immediate_data:ptr<immediate, tint_immediate_data_struct, read> = var
+}
+
+%foo = func(%p:ptr<storage, array<f32, 256>, read>, %u_off:u32, %i_off:i32, %stride:u32):void {
+  $B2: {
+    %7:ptr<immediate, u32, read> = access %tint_immediate_data, 1u
+    %8:u32 = load %7
+    %9:i32 = bitcast<i32> %8
+    %10:u32 = or %u_off, %8
+    %11:subgroup_matrix_left<f32, 8, 8> = subgroupMatrixLoad<subgroup_matrix_left<f32, 8, 8>, col_major> %p, %10, %stride
+    %m1:subgroup_matrix_left<f32, 8, 8> = let %11
+    %13:i32 = or %i_off, %9
+    %14:subgroup_matrix_left<f32, 8, 8> = subgroupMatrixLoad<subgroup_matrix_left<f32, 8, 8>, row_major> %p, %13, 16u
+    %m2:subgroup_matrix_left<f32, 8, 8> = let %14
+    ret
+  }
+}
+)";
+
+    RunTransform({.subgroup_matrix_operands = true});
+
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_GuardOperandsAndResultsTest, SubgroupMatrixStore_GuardsOffset) {
+    auto* mat_ty = ty.subgroup_matrix_result(ty.f32(), 8, 8);
+    auto* p = b.FunctionParam<ptr<storage, array<f32, 256>, read_write>>("p");
+    auto* m = b.FunctionParam("m", mat_ty);
+    auto* u_off = b.FunctionParam<u32>("u_off");
+    auto* i_off = b.FunctionParam<i32>("i_off");
+    auto* stride = b.FunctionParam<u32>("stride");
+    auto* func = b.Function("foo", ty.void_());
+    func->SetParams({p, m, u_off, i_off, stride});
+    b.Append(func->Block(), [&] {
+        b.CallExplicit(ty.void_(), core::BuiltinFn::kSubgroupMatrixStore,
+                       Vector<core::ir::TemplateParameter, 1>{core::Majorness::kColMajor}, p, u_off,
+                       m, stride);
+        b.CallExplicit(ty.void_(), core::BuiltinFn::kSubgroupMatrixStore,
+                       Vector<core::ir::TemplateParameter, 1>{core::Majorness::kRowMajor}, p, i_off,
+                       m, 16_u);
+        b.Return(func);
+    });
+
+    auto* src = R"(
+%foo = func(%p:ptr<storage, array<f32, 256>, read_write>, %m:subgroup_matrix_result<f32, 8, 8>, %u_off:u32, %i_off:i32, %stride:u32):void {
+  $B1: {
+    %7:void = subgroupMatrixStore<col_major> %p, %u_off, %m, %stride
+    %8:void = subgroupMatrixStore<row_major> %p, %i_off, %m, 16u
+    ret
+  }
+}
+)";
+    EXPECT_EQ(src, str());
+
+    auto* expect = R"(
+tint_immediate_data_struct = struct @align(4), @block {
+  a:f32 @offset(0)
+  tint_non_constant_zero:u32 @offset(8)
+  b:f32 @offset(16)
+}
+
+$B1: {  # root
+  %tint_immediate_data:ptr<immediate, tint_immediate_data_struct, read> = var
+}
+
+%foo = func(%p:ptr<storage, array<f32, 256>, read_write>, %m:subgroup_matrix_result<f32, 8, 8>, %u_off:u32, %i_off:i32, %stride:u32):void {
+  $B2: {
+    %8:ptr<immediate, u32, read> = access %tint_immediate_data, 1u
+    %9:u32 = load %8
+    %10:i32 = bitcast<i32> %9
+    %11:u32 = or %u_off, %9
+    %12:void = subgroupMatrixStore<col_major> %p, %11, %m, %stride
+    %13:i32 = or %i_off, %10
+    %14:void = subgroupMatrixStore<row_major> %p, %13, %m, 16u
+    ret
+  }
+}
+)";
+
+    RunTransform({.subgroup_matrix_operands = true});
+
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_GuardOperandsAndResultsTest, SubgroupMatrix_SkippedOps) {
+    auto* mat_left = ty.subgroup_matrix_left(ty.f32(), 8, 8);
+    auto* mat_right = ty.subgroup_matrix_right(ty.f32(), 8, 8);
+    auto* mat_res = ty.subgroup_matrix_result(ty.f32(), 8, 8);
+
+    auto* f = b.FunctionParam<f32>("f");
+    auto* func = b.Function("foo", ty.void_());
+    func->SetParams({f});
+    b.Append(func->Block(), [&] {
+        auto* left = b.Construct(mat_left);
+        auto* right = b.Construct(mat_right);
+        auto* mul = b.CallExplicit(mat_res, core::BuiltinFn::kSubgroupMatrixMultiply,
+                                   Vector<core::ir::TemplateParameter, 1>{ty.f32()}, left, right);
+        auto* acc =
+            b.Call(mat_res, core::BuiltinFn::kSubgroupMatrixMultiplyAccumulate, left, right, mul);
+        b.Let("v", b.Construct<vec2<f32>>(f));
+        b.Let("r", acc);
+        b.Return(func);
+    });
+
+    auto* src = R"(
+%foo = func(%f:f32):void {
+  $B1: {
+    %3:subgroup_matrix_left<f32, 8, 8> = construct
+    %4:subgroup_matrix_right<f32, 8, 8> = construct
+    %5:subgroup_matrix_result<f32, 8, 8> = subgroupMatrixMultiply<f32> %3, %4
+    %6:subgroup_matrix_result<f32, 8, 8> = subgroupMatrixMultiplyAccumulate %3, %4, %5
+    %7:vec2<f32> = construct %f
+    %v:vec2<f32> = let %7
+    %r:subgroup_matrix_result<f32, 8, 8> = let %6
+    ret
+  }
+}
+)";
+    EXPECT_EQ(src, str());
+
+    auto* expect = R"(
+tint_immediate_data_struct = struct @align(4), @block {
+  a:f32 @offset(0)
+  tint_non_constant_zero:u32 @offset(8)
+  b:f32 @offset(16)
+}
+
+$B1: {  # root
+  %tint_immediate_data:ptr<immediate, tint_immediate_data_struct, read> = var
+}
+
+%foo = func(%f:f32):void {
+  $B2: {
+    %4:subgroup_matrix_left<f32, 8, 8> = construct
+    %5:subgroup_matrix_right<f32, 8, 8> = construct
+    %6:subgroup_matrix_result<f32, 8, 8> = subgroupMatrixMultiply<f32> %4, %5
+    %7:subgroup_matrix_result<f32, 8, 8> = subgroupMatrixMultiplyAccumulate %4, %5, %6
+    %8:vec2<f32> = construct %f
+    %v:vec2<f32> = let %8
+    %r:subgroup_matrix_result<f32, 8, 8> = let %7
+    ret
+  }
+}
+)";
+
+    RunTransform({.subgroup_matrix_operands = true});
+
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_GuardOperandsAndResultsTest, SubgroupMatrix_OptionDisabled) {
+    auto* mat_res = ty.subgroup_matrix_result(ty.f32(), 8, 8);
+    auto* p = b.FunctionParam<ptr<storage, array<f32, 256>, read_write>>("p");
+    auto* f = b.FunctionParam<f32>("f");
+    auto* offset = b.FunctionParam<u32>("offset");
+    auto* func = b.Function("foo", ty.void_());
+    func->SetParams({p, f, offset});
+    b.Append(func->Block(), [&] {
+        auto* m1 = b.Construct(mat_res, f);
+        auto* m2 = b.Call(mat_res, core::BuiltinFn::kSubgroupMatrixScalarAdd, m1, f);
+        auto* m3 = b.CallExplicit(
+            mat_res, core::BuiltinFn::kSubgroupMatrixLoad,
+            Vector<core::ir::TemplateParameter, 2>{mat_res, core::Majorness::kColMajor}, p, offset,
+            8_u);
+        b.CallExplicit(ty.void_(), core::BuiltinFn::kSubgroupMatrixStore,
+                       Vector<core::ir::TemplateParameter, 1>{core::Majorness::kColMajor}, p,
+                       offset, m2, 8_u);
+        b.Let("r", m3);
+        b.Return(func);
+    });
+
+    auto* src = R"(
+%foo = func(%p:ptr<storage, array<f32, 256>, read_write>, %f:f32, %offset:u32):void {
+  $B1: {
+    %5:subgroup_matrix_result<f32, 8, 8> = construct %f
+    %6:subgroup_matrix_result<f32, 8, 8> = subgroupMatrixScalarAdd %5, %f
+    %7:subgroup_matrix_result<f32, 8, 8> = subgroupMatrixLoad<subgroup_matrix_result<f32, 8, 8>, col_major> %p, %offset, 8u
+    %8:void = subgroupMatrixStore<col_major> %p, %offset, %6, 8u
+    %r:subgroup_matrix_result<f32, 8, 8> = let %7
+    ret
+  }
+}
+)";
+    EXPECT_EQ(src, str());
+
+    auto* expect = R"(
+tint_immediate_data_struct = struct @align(4), @block {
+  a:f32 @offset(0)
+  tint_non_constant_zero:u32 @offset(8)
+  b:f32 @offset(16)
+}
+
+$B1: {  # root
+  %tint_immediate_data:ptr<immediate, tint_immediate_data_struct, read> = var
+}
+
+%foo = func(%p:ptr<storage, array<f32, 256>, read_write>, %f:f32, %offset:u32):void {
+  $B2: {
+    %6:subgroup_matrix_result<f32, 8, 8> = construct %f
+    %7:subgroup_matrix_result<f32, 8, 8> = subgroupMatrixScalarAdd %6, %f
+    %8:subgroup_matrix_result<f32, 8, 8> = subgroupMatrixLoad<subgroup_matrix_result<f32, 8, 8>, col_major> %p, %offset, 8u
+    %9:void = subgroupMatrixStore<col_major> %p, %offset, %7, 8u
+    %r:subgroup_matrix_result<f32, 8, 8> = let %8
+    ret
+  }
+}
+)";
+
+    RunTransform({
+        .nontrivial_numeric_convert_results = true,
+        .int_to_float_bitcast_operands = true,
+        .f16_to_int_bitcast_results = true,
+        .pack_unpack_and_quantize_results = true,
+        .count_one_bits_results = true,
+        .subgroup_matrix_operands = false,
+    });
+
+    EXPECT_EQ(expect, str());
 }
 
 }  // namespace

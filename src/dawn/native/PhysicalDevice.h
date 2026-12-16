@@ -112,6 +112,7 @@ class PhysicalDeviceBase : public RefCounted {
                                             TogglesState* adapterToggles) const = 0;
     // Backend-specific force-setting and defaulting device toggles
     virtual void SetupBackendDeviceToggles(dawn::platform::Platform* platform,
+                                           const FeaturesSet& requiredFeatures,
                                            TogglesState* deviceToggles) const = 0;
 
     // Check if a feature os supported by this adapter AND suitable with given toggles.

@@ -205,6 +205,10 @@ struct Options {
         /// Imagination/PowerVR drivers.
         bool guard_u32_div_mod = false;
 
+        /// Set to `true` to mix a non-constant zero immediate into subgroup matrix operands. Works
+        /// around bugs in Adreno drivers.
+        bool guard_subgroup_matrix_operands = false;
+
         TINT_REFLECT(Workarounds,
                      polyfill_case_switch,
                      scalarize_max_min_clamp,
@@ -233,7 +237,8 @@ struct Options {
                      polyfill_bool_vec_construct,
                      split_entry_block_for_large_arrays,
                      guard_conversions_and_bitcasts,
-                     guard_u32_div_mod);
+                     guard_u32_div_mod,
+                     guard_subgroup_matrix_operands);
     };
 
     /// Any options which are controlled by the presence/absence of a vulkan extension.

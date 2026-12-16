@@ -392,28 +392,26 @@ ResultOrUnknownError<ShaderModule::ModuleAndSpirv> ShaderModule::GetHandleAndSpi
         req.tintOptions.depth_range_offsets = {offsetStartBytes,
                                                offsetStartBytes + kImmediateElementByteSize};
     }
-    const bool guardControlFlowConditions =
+
+    req.tintOptions.workarounds.guard_control_flow_conditions =
         GetDevice()->IsToggleEnabled(Toggle::GuardControlFlowConditions);
-    const bool splitLargeBlocks = GetDevice()->IsToggleEnabled(Toggle::VulkanSplitLargeBlocks);
-    const bool splitEntryBlockForLargeArrays =
+    req.tintOptions.workarounds.split_large_blocks =
+        GetDevice()->IsToggleEnabled(Toggle::VulkanSplitLargeBlocks);
+    req.tintOptions.workarounds.split_entry_block_for_large_arrays =
         GetDevice()->IsToggleEnabled(Toggle::SplitEntryBlockForLargeArrays);
-    const bool guardConversionsAndBitcasts =
+    req.tintOptions.workarounds.guard_conversions_and_bitcasts =
         GetDevice()->IsToggleEnabled(Toggle::GuardConversionsAndBitcasts);
-    const bool guardU32DivMod = GetDevice()->IsToggleEnabled(Toggle::GuardU32DivMod);
-    req.tintOptions.workarounds.guard_control_flow_conditions = guardControlFlowConditions;
-    req.tintOptions.workarounds.split_large_blocks = splitLargeBlocks;
-    req.tintOptions.workarounds.split_entry_block_for_large_arrays = splitEntryBlockForLargeArrays;
-    req.tintOptions.workarounds.guard_conversions_and_bitcasts = guardConversionsAndBitcasts;
-    req.tintOptions.workarounds.guard_u32_div_mod = guardU32DivMod;
-    if (guardControlFlowConditions || splitLargeBlocks || splitEntryBlockForLargeArrays ||
-        guardConversionsAndBitcasts || guardU32DivMod) {
-        if (req.stage == SingleShaderStage::Compute) {
-            req.tintOptions.non_constant_zero_offset = GetImmediateByteOffsetInPipeline(
-                &ComputeImmediates::nonConstantZero, in.immediateMask);
-        } else {
-            req.tintOptions.non_constant_zero_offset = GetImmediateByteOffsetInPipeline(
-                &RenderImmediates::nonConstantZero, in.immediateMask);
-        }
+    req.tintOptions.workarounds.guard_u32_div_mod =
+        GetDevice()->IsToggleEnabled(Toggle::GuardU32DivMod);
+    req.tintOptions.workarounds.guard_subgroup_matrix_operands =
+        req.stage == SingleShaderStage::Compute &&
+        GetDevice()->IsToggleEnabled(Toggle::GuardSubgroupMatrixOperands);
+    if (req.stage == SingleShaderStage::Compute) {
+        req.tintOptions.non_constant_zero_offset = GetImmediateByteOffsetInPipelineIfAny(
+            &ComputeImmediates::nonConstantZero, in.immediateMask);
+    } else {
+        req.tintOptions.non_constant_zero_offset = GetImmediateByteOffsetInPipelineIfAny(
+            &RenderImmediates::nonConstantZero, in.immediateMask);
     }
 
     req.limits = LimitsForCompilationRequest::Create(GetDevice()->GetLimits().v1);

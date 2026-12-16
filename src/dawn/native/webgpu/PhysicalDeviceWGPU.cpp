@@ -175,6 +175,7 @@ void PhysicalDevice::SetupBackendAdapterToggles(dawn::platform::Platform* platfo
                                                 TogglesState* adapterToggles) const {}
 
 void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platform,
+                                               const FeaturesSet& requiredFeatures,
                                                TogglesState* deviceToggles) const {
     // We should always use this toggle in order to capture the label.
     deviceToggles->ForceSet(Toggle::UseUserDefinedLabelsInBackend, true);

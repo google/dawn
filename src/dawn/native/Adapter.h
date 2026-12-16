@@ -97,7 +97,8 @@ class AdapterBase : public RefCounted, public WeakRefSupport<AdapterBase> {
     const std::string& GetName() const;
 
   private:
-    TogglesState CreateDeviceToggles(const DawnTogglesDescriptor* deviceTogglesDesc) const;
+    TogglesState CreateDeviceToggles(const DawnTogglesDescriptor* deviceTogglesDesc,
+                                     const FeaturesSet& requiredFeatures) const;
 
     std::pair<Ref<DeviceBase::DeviceLostEvent>, ResultOrUnknownError<Ref<DeviceBase>>> CreateDevice(
         const DeviceDescriptor* rawDescriptor);
