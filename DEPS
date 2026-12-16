@@ -431,12 +431,12 @@ deps = {
   },
 
   'third_party/directx-shader-compiler/src': {
-    'url': '{chromium_git}/external/github.com/microsoft/DirectXShaderCompiler@f0f60b4b266c2fcb6387b28a473d2f7a6ec6e30c',
+    'url': '{chromium_git}/external/github.com/microsoft/DirectXShaderCompiler@e51312d6fd2d5abd2de0233fba9f4efbf6fc67a6',
   },
 
   'third_party/directx-headers/src': {
     # Keep this aligned with DXC's external/DirectX-Headers for non-Windows builds.
-    'url': '{chromium_git}/external/github.com/microsoft/DirectX-Headers@41d72667575537b1dded1806c7550e6446e1e50a',
+    'url': '{chromium_git}/external/github.com/microsoft/DirectX-Headers@bd514ce9b0c3504610e27a5d51a2f9c31063c281',
     'condition': 'host_os != "win"',
   },
 
