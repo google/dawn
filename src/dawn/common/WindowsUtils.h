@@ -36,6 +36,15 @@ std::string WCharToUTF8(const wchar_t* input);
 
 std::wstring UTF8ToWStr(const char* input);
 
+// TODO(crbug.com/594518675): Work around a Windows D3D12/WDDM race where VirtualFree() or
+// UnmapViewOfFile() can transiently fail with ERROR_INVALID_PARAMETER (NTSTATUS 0xC0000045 /
+// STATUS_INVALID_PAGE_PROTECTION) right after ID3D12Heap::Release() drops the last reference on a
+// heap opened via OpenExistingHeapFromAddress(). Checking ERROR_INVALID_PARAMETER avoids private
+// ntdll imports; genuine bad-pointer failures still fail after a bounded timeout. Both functions
+// log the Win32 error and retry count on failure.
+bool VirtualFreeWithRetry(void* ptr);
+bool UnmapViewOfFileWithRetry(const void* ptr);
+
 }  // namespace dawn
 
 #endif  // SRC_DAWN_COMMON_WINDOWSUTILS_H_

@@ -34,6 +34,7 @@
 #include "dawn/native/D3D12Backend.h"
 #include "src/dawn/common/Math.h"
 #include "src/dawn/common/SystemHandle.h"
+#include "src/dawn/common/WindowsUtils.h"
 #include "src/dawn/native/d3d12/DeviceD3D12.h"
 #include "src/dawn/tests/DawnTest.h"
 #include "src/dawn/tests/white_box/SharedBufferMemoryTests.h"
@@ -717,7 +718,7 @@ class D3D12HostPointerBackend : public SharedBufferMemoryTestBackend {
         hostPointerDesc.SetDisposeCallback(wgpu::CallbackMode::AllowSpontaneous,
                                            [pointer](wgpu::CallbackStatus status) {
                                                EXPECT_EQ(wgpu::CallbackStatus::Success, status);
-                                               VirtualFree(pointer.data(), 0, MEM_RELEASE);
+                                               EXPECT_TRUE(VirtualFreeWithRetry(pointer.data()));
                                            });
         desc.nextInChain = &hostPointerDesc;
 
@@ -747,7 +748,7 @@ class SharedBufferMemoryD3D12HostPointerTests : public SharedBufferMemoryTests {
         EXPECT_NE(ptr, nullptr);
         EXPECT_CALL(mMockDispose, Call(expectedStatus)).WillOnce([this, ptr](wgpu::CallbackStatus) {
             mDisposed = true;
-            EXPECT_TRUE(VirtualFree(ptr, 0, MEM_RELEASE));
+            EXPECT_TRUE(VirtualFreeWithRetry(ptr));
         });
         return ptr;
     }
@@ -843,7 +844,7 @@ TEST_P(SharedBufferMemoryD3D12HostPointerTests, NullDisposeCallback) {
     }
 
     WaitForAllOperations();
-    EXPECT_TRUE(VirtualFree(ptr, 0, MEM_RELEASE));
+    EXPECT_TRUE(VirtualFreeWithRetry(ptr));
 }
 
 // Ensure that a MapWrite buffer created from a host pointer is mapped directly to the host memory,
