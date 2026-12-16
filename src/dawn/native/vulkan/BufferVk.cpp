@@ -641,8 +641,8 @@ MaybeError Buffer::FinalizeMapImpl(BufferState newState) {
 
         // If the buffer is non-coherent then make sure either the whole buffer will be flushed
         // later or flush it now.
-        if (!mHostCoherent &&
-            (MapMode() == wgpu::MapMode::Read || MapOffset() != 0 || MapSize() != GetSize())) {
+        if (!mHostCoherent && (MapMode() == wgpu::MapMode::Read || MapOffset() != 0 ||
+                               MapSize() != GetAllocatedSize())) {
             VkDeviceSize nonCoherentAtomSize =
                 device->GetDeviceInfo().properties.limits.nonCoherentAtomSize;
 

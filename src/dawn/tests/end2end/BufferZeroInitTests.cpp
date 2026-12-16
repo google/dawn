@@ -1490,6 +1490,35 @@ TEST_P(BufferZeroInitTest, OutOfBoundsVertexFetchAfterMemoryReuse) {
         }
     }
 
+    // Also cover mappable vertex buffers initialized via MapAsync (including MapRead | MapWrite
+    // which can select a non-coherent HOST_CACHED heap on Vulkan, crbug.com/597456697).
+    // TODO(crbug.com/473894293): [Capture] buffer mapping: replay doesn't add CopyDst to MapWrite
+    // buffers with extended usages before WriteBuffer.
+    std::vector<wgpu::BufferUsage> mappableUsages;
+    if (!IsCaptureReplayCheckingEnabled()) {
+        if (device.HasFeature(wgpu::FeatureName::BufferMapExtendedUsages) ||
+            device.HasFeature(wgpu::FeatureName::BufferMapWriteExtendedUsages)) {
+            mappableUsages.push_back(wgpu::BufferUsage::Vertex | wgpu::BufferUsage::MapWrite);
+        }
+        if (device.HasFeature(wgpu::FeatureName::BufferMapExtendedUsages)) {
+            mappableUsages.push_back(wgpu::BufferUsage::Vertex | wgpu::BufferUsage::MapRead |
+                                     wgpu::BufferUsage::MapWrite);
+        }
+    }
+    for (wgpu::BufferUsage usage : mappableUsages) {
+        for (bool mappedAtCreation : {false, true}) {
+            for (uint64_t bufferSize : {uint64_t{sizeof(kData)}, uint64_t{64}}) {
+                wgpu::Buffer vertexBuffer = CreateBuffer(bufferSize, usage, mappedAtCreation);
+                if (!mappedAtCreation) {
+                    MapAsyncAndWait(vertexBuffer, wgpu::MapMode::Write, 0, bufferSize);
+                }
+                *static_cast<uint32_t*>(vertexBuffer.GetMappedRange()) = kData;
+                vertexBuffer.Unmap();
+                vertexBuffers.push_back(std::move(vertexBuffer));
+            }
+        }
+    }
+
     const std::vector<utils::RGBA8> expected(kVertexCount, utils::RGBA8(0, 255, 0, 255));
     for (const wgpu::Buffer& vertexBuffer : vertexBuffers) {
         wgpu::Texture colorAttachment =
