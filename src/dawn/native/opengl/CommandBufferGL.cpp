@@ -586,8 +586,9 @@ class BindGroupTracker : public BindGroupTrackerBase<false> {
         if (offset >= mInternalUniformBufferData.size()) {
             mInternalUniformBufferData.resize(offset + sizeof(uint32_t));
         }
-        DAWN_UNSAFE_TODO(
-            memcpy(mInternalUniformBufferData.data() + offset, &data, sizeof(uint32_t)));
+        Span<std::byte>(mInternalUniformBufferData)
+            .subspan(offset, sizeof(uint32_t))
+            .CopyFrom(ByteSpanFromRef(data));
 
         // Updating dirty range of the data vector
         mDirtyRange.begin = std::min(mDirtyRange.begin, offset);
@@ -619,10 +620,12 @@ class BindGroupTracker : public BindGroupTrackerBase<false> {
                                        internalUniformBufferHandle));
 
         DAWN_GL_TRY(gl, BindBuffer(GL_UNIFORM_BUFFER, internalUniformBufferHandle));
-        DAWN_UNSAFE_TODO(DAWN_GL_TRY(
-            gl,
-            BufferSubData(GL_UNIFORM_BUFFER, mDirtyRange.begin, mDirtyRange.end - mDirtyRange.begin,
-                          mInternalUniformBufferData.data() + mDirtyRange.begin)));
+        Span<const std::byte> dirtyData =
+            Span<const std::byte>(mInternalUniformBufferData)
+                .subspan(mDirtyRange.begin, mDirtyRange.end - mDirtyRange.begin);
+        DAWN_GL_TRY(gl,
+                    BufferSubData(GL_UNIFORM_BUFFER, checked_cast<GLintptr>(mDirtyRange.begin),
+                                  checked_cast<GLsizeiptr>(dirtyData.size()), dirtyData.data()));
         DAWN_GL_TRY(gl, BindBuffer(GL_UNIFORM_BUFFER, 0));
 
         ResetInternalUniformDataDirtyRange();
@@ -635,7 +638,8 @@ class BindGroupTracker : public BindGroupTrackerBase<false> {
     // The data used for mPipelineGL's internal uniform buffer from current bind group.
     // Expecting no more than 4 texture bindings called as textureNumLevels/textureNumSamples
     // argument in a pipeline. Initialize the vector to this size to avoid frequent resizing.
-    std::vector<uint8_t> mInternalUniformBufferData = std::vector<uint8_t>(4 * sizeof(uint32_t));
+    std::vector<std::byte> mInternalUniformBufferData =
+        std::vector<std::byte>(4 * sizeof(uint32_t));
     // Tracking dirty byte range of the mInternalUniformBufferData that needs to call bufferSubData
     // to update to the internal uniform buffer of mPipelineGL.
     VectorDirtyRangeInfo mDirtyRange;
