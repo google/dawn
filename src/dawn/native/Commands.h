@@ -31,7 +31,6 @@
 #include <array>
 #include <bitset>
 #include <string_view>
-#include <type_traits>
 #include <vector>
 
 #include "src/dawn/common/Constants.h"
@@ -55,8 +54,8 @@ class CommandAllocator;
 class CommandIterator;
 
 // Definition of the commands that are present in the CommandIterator given by the
-// CommandBufferBuilder. There are not defined in CommandBuffer.h to break some header
-// dependencies: Ref<Object> needs Object to be defined.
+// CommandBufferBuilder. They are not defined in CommandBuffer.h to break some header
+// dependencies: RefedByCmd<Object> needs Object to be defined.
 
 enum class Command : uint32_t {
     BeginComputePass,
@@ -398,48 +397,6 @@ struct WriteTimestampCmd {
     RefedByCmd<QuerySetBase> querySet;
     QueryIndex queryIndex = kQuerySetIndexUndefinedTyped;
 };
-
-// TODO(crbug.com/491867541): Move this check into CommandAllocator::Allocate once all commands are
-// trivially destructible and FreeCommands is removed.
-static_assert(std::is_trivially_destructible_v<TimestampWrites>);
-static_assert(std::is_trivially_destructible_v<BeginComputePassCmd>);
-static_assert(std::is_trivially_destructible_v<BeginOcclusionQueryCmd>);
-static_assert(std::is_trivially_destructible_v<RenderPassColorAttachmentInfo>);
-static_assert(std::is_trivially_destructible_v<RenderPassStorageAttachmentInfo>);
-static_assert(std::is_trivially_destructible_v<RenderPassDepthStencilAttachmentInfo>);
-static_assert(std::is_trivially_destructible_v<BeginRenderPassCmd>);
-static_assert(std::is_trivially_destructible_v<BufferCopyCmd>);
-static_assert(std::is_trivially_destructible_v<TextureCopyCmd>);
-static_assert(std::is_trivially_destructible_v<CopyBufferToBufferCmd>);
-static_assert(std::is_trivially_destructible_v<CopyBufferToTextureCmd>);
-static_assert(std::is_trivially_destructible_v<CopyTextureToBufferCmd>);
-static_assert(std::is_trivially_destructible_v<CopyTextureToTextureCmd>);
-static_assert(std::is_trivially_destructible_v<DispatchIndirectCmd>);
-static_assert(std::is_trivially_destructible_v<DrawIndirectCmd>);
-static_assert(std::is_trivially_destructible_v<DrawIndexedIndirectCmd>);
-static_assert(std::is_trivially_destructible_v<MultiDrawIndirectCmd>);
-static_assert(std::is_trivially_destructible_v<MultiDrawIndexedIndirectCmd>);
-static_assert(std::is_trivially_destructible_v<EndComputePassCmd>);
-static_assert(std::is_trivially_destructible_v<EndOcclusionQueryCmd>);
-static_assert(std::is_trivially_destructible_v<EndRenderPassCmd>);
-static_assert(std::is_trivially_destructible_v<ExecuteBundlesCmd>);
-static_assert(std::is_trivially_destructible_v<ClearBufferCmd>);
-static_assert(std::is_trivially_destructible_v<ResolveQuerySetCmd>);
-static_assert(std::is_trivially_destructible_v<SetComputePipelineCmd>);
-static_assert(std::is_trivially_destructible_v<SetRenderPipelineCmd>);
-static_assert(std::is_trivially_destructible_v<SetBindGroupCmd>);
-static_assert(std::is_trivially_destructible_v<SetImmediatesCmd>);
-static_assert(std::is_trivially_destructible_v<SetIndexBufferCmd>);
-static_assert(std::is_trivially_destructible_v<SetVertexBufferCmd>);
-static_assert(std::is_trivially_destructible_v<SetResourceTableCmd>);
-static_assert(std::is_trivially_destructible_v<SetResourceUsageCmd>);
-static_assert(std::is_trivially_destructible_v<WriteBufferCmd>);
-static_assert(std::is_trivially_destructible_v<WriteTimestampCmd>);
-
-// This needs to be called before the CommandIterator is freed so that the Ref<> present in
-// the commands have a chance to run their destructor and remove internal references.
-class CommandIterator;
-void FreeCommands(CommandIterator* commands);
 
 // Helper function to allow skipping over a command when it is unimplemented, while still
 // consuming the correct amount of data from the command iterator.

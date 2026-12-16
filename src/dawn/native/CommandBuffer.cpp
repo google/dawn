@@ -94,16 +94,14 @@ MaybeValError CommandBufferBase::ValidateCanUseInSubmitNow() const {
 
 void CommandBufferBase::DestroyImpl(DestroyReason reason) {
     // Resource usages contain raw_ptrs to resources (buffers, textures). Clear them before
-    // releasing references in mIndirectDrawMetadata, commands, or mReferences to avoid dangling
-    // raw_ptrs.
+    // releasing references in mIndirectDrawMetadata or mReferences to avoid dangling raw_ptrs.
     mResourceUsages = {};
 
     // These metadatas hold raw_ptr to the commands, so they need to be cleared before commands are
     // freed.
     mIndirectDrawMetadata.clear();
 
-    // TODO(crbug.com/491867541): Remove FreeCommands once all commands are trivially destructible.
-    FreeCommands(&mCommands);
+    mCommands.Destroy();
 
     // Release references last, after usages, indirect draw metadata, and commands.
     mReferences = {};

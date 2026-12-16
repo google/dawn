@@ -31,7 +31,6 @@
 
 #include "absl/strings/str_format.h"
 #include "dawn/native/ObjectType_autogen.h"
-#include "src/dawn/native/Commands.h"
 #include "src/dawn/native/Device.h"
 #include "src/dawn/native/RenderBundleEncoder.h"
 
@@ -61,13 +60,11 @@ RenderBundleBase::RenderBundleBase(RenderBundleEncoder* encoder,
 
 void RenderBundleBase::DestroyImpl(DestroyReason reason) {
     // Resource usages contain raw_ptrs to resources (buffers, textures). Clear them before
-    // releasing references in mIndirectDrawMetadata, commands, or mReferences to avoid dangling
-    // raw_ptrs.
+    // releasing references in mIndirectDrawMetadata or mReferences to avoid dangling raw_ptrs.
     mResourceUsage = {};
 
     mIndirectDrawMetadata.ClearIndexedIndirectBufferValidationInfo();
-    // TODO(crbug.com/491867541): Remove FreeCommands once all commands are trivially destructible.
-    FreeCommands(&mCommands);
+    mCommands.Destroy();
 
     // Release references last, after usages, indirect draw metadata, and commands.
     mReferences = {};

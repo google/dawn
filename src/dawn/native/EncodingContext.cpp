@@ -28,7 +28,6 @@
 #include "src/dawn/native/EncodingContext.h"
 
 #include "src/dawn/native/CommandEncoder.h"
-#include "src/dawn/native/Commands.h"
 #include "src/dawn/native/Device.h"
 #include "src/dawn/native/ErrorData.h"
 #include "src/dawn/native/IndirectDrawValidationEncoder.h"
@@ -69,16 +68,8 @@ void EncodingContext::Destroy() {
     if (!mWereIndirectDrawMetadataAcquired) {
         mIndirectDrawMetadata.clear();
     }
-    if (!mWereCommandsAcquired) {
-        CommandIterator commands = AcquireCommands();
-        // TODO(crbug.com/491867541): Remove FreeCommands once all commands are trivially
-        // destructible.
-        FreeCommands(&commands);
-    }
     mPendingCommands.Destroy();
-    for (CommandAllocator& allocator : mAllocators) {
-        allocator.Destroy();
-    }
+    mAllocators.clear();
     // Release references last, after usages, indirect draw metadata, and commands.
     mReferences = {};
 
@@ -86,6 +77,7 @@ void EncodingContext::Destroy() {
 }
 
 CommandIterator EncodingContext::AcquireCommands() {
+    DAWN_CHECK(mStatus != Status::Destroyed);
     DAWN_CHECK(!mWereCommandsAcquired);
     mWereCommandsAcquired = true;
 

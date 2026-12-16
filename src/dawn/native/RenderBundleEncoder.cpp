@@ -156,8 +156,9 @@ RenderBundleEncoder::~RenderBundleEncoder() {
 
 void RenderBundleEncoder::DestroyImpl(DestroyReason reason) {
     mCommandBufferState.End();
-    // Resource usages contain raw_ptrs to resources held by recorded commands. Clear them
-    // before releasing references in mIndirectDrawMetadata or commands to avoid dangling raw_ptrs.
+    // Resource usages contain raw_ptrs to resources kept alive by mBundleEncodingContext. Clear
+    // them before releasing references in mIndirectDrawMetadata or mBundleEncodingContext to avoid
+    // dangling raw_ptrs.
     mUsages = {};
     mIndirectDrawMetadata.ClearIndexedIndirectBufferValidationInfo();
     // Reset mUsageTracker in RenderEncoderBase before mBundleEncodingContext releases references.
