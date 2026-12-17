@@ -439,6 +439,13 @@ MaybeUnknownError RenderPipeline::InitializeImpl() {
                 }
             }
         }
+    } else {
+        DAWN_TRY_CONTEXT(
+            ToBackend(vertexStage.module.Get())
+                ->CreateFunction(SingleShaderStage::Vertex, vertexStage, ToBackend(GetLayout()),
+                                 GetImmediateMask(), &vertexData, 0xFFFFFFFF, this),
+            " getting vertex MTLFunction for %s", this);
+        descriptorMTL.vertexFunction = vertexData.function.Get();
     }
 
     if (HasDepthStencilAttachment()) {
