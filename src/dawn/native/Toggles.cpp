@@ -1161,6 +1161,11 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
      {"guard_subgroup_matrix_operands",
       "Combine subgroup matrix operands with a non-constant zero.", "https://crbug.com/594790765",
       ToggleStage::Device}},
+    {Toggle::WrapLargeArrayVariables,
+     {"wrap_large_array_variables",
+      "Wrap large function- and private-scope array variables in a struct. Works around a "
+      "shader compiler bug in Qualcomm's proprietary Adreno driver.",
+      "https://crbug.com/595619212", ToggleStage::Device}},
 
     // Comment to separate the }} so it is clearer what to copy-paste to add a toggle.
 }};

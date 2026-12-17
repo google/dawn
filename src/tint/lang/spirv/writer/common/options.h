@@ -209,6 +209,10 @@ struct Options {
         /// around bugs in Adreno drivers.
         bool guard_subgroup_matrix_operands = false;
 
+        /// Set to `true` to wrap large function- and private-scope array variables in a struct.
+        /// Works around a shader compiler bug in Qualcomm's proprietary Adreno driver.
+        bool wrap_large_array_variables = false;
+
         TINT_REFLECT(Workarounds,
                      polyfill_case_switch,
                      scalarize_max_min_clamp,
@@ -238,7 +242,8 @@ struct Options {
                      split_entry_block_for_large_arrays,
                      guard_conversions_and_bitcasts,
                      guard_u32_div_mod,
-                     guard_subgroup_matrix_operands);
+                     guard_subgroup_matrix_operands,
+                     wrap_large_array_variables);
     };
 
     /// Any options which are controlled by the presence/absence of a vulkan extension.

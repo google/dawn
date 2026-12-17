@@ -5998,6 +5998,46 @@ fn main(@builtin(local_invocation_index) lidx : u32) {
     EXPECT_BUFFER_U32_RANGE_EQ(expected.data(), outputBuffer, 0, expected.size());
 }
 
+// Regression test for crbug.com/595619212: copying a large local array to another local array and
+// back.
+TEST_P(ShaderTests, LargeLocalArrayCopy) {
+    std::string shader = R"(
+@group(0) @binding(0) var<storage, read_write> out : array<u32>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(local_invocation_index) li : u32) {
+  var a : array<u32, 64>;
+  a[li] = li + 1;
+  var b = a;
+  a = b;
+  out[li] = a[li] + b[(li + 1) % 64];
+}
+)";
+
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(shader, "main");
+
+    constexpr uint32_t kWorkgroupSize = 64;
+    wgpu::Buffer buffer = CreateBuffer(kWorkgroupSize);
+    wgpu::BindGroup bindGroup =
+        utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0), {{0, buffer}});
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+    pass.SetPipeline(pipeline);
+    pass.SetBindGroup(0, bindGroup);
+    pass.DispatchWorkgroups(1);
+    pass.End();
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    // Each invocation only writes its own element, so `b[(li + 1) % 64]` is zero.
+    std::vector<uint32_t> expected(kWorkgroupSize);
+    for (uint32_t i = 0; i < kWorkgroupSize; ++i) {
+        expected[i] = i + 1;
+    }
+    EXPECT_BUFFER_U32_RANGE_EQ(expected.data(), buffer, 0, kWorkgroupSize);
+}
+
 DAWN_INSTANTIATE_TEST(ShaderTests,
                       D3D11Backend(),
                       D3D12Backend(),

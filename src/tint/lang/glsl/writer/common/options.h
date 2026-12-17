@@ -186,6 +186,10 @@ struct Options {
         /// Imagination/PowerVR drivers.
         bool guard_u32_div_mod = false;
 
+        /// Set to `true` to wrap large function- and private-scope array variables in a struct.
+        /// Works around a shader compiler bug in Qualcomm's proprietary Adreno driver.
+        bool wrap_large_array_variables = false;
+
         /// Reflect the fields of this class so that it can be used by tint::ForeachField()
         TINT_REFLECT(Workarounds,
                      hoist_constant_array_initializers,
@@ -196,7 +200,8 @@ struct Options {
                      guard_control_flow_conditions,
                      split_entry_block_for_large_arrays,
                      guard_conversions_and_bitcasts,
-                     guard_u32_div_mod);
+                     guard_u32_div_mod,
+                     wrap_large_array_variables);
         TINT_REFLECT_HASH_CODE(Workarounds);
 
         bool operator==(const Workarounds&) const = default;

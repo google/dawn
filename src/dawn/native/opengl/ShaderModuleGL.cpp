@@ -451,6 +451,8 @@ ResultOrUnknownError<std::string> ShaderModule::CompileShader(
     req.tintOptions.workarounds.split_entry_block_for_large_arrays = splitEntryBlockForLargeArrays;
     req.tintOptions.workarounds.guard_conversions_and_bitcasts = guardConversionsAndBitcasts;
     req.tintOptions.workarounds.guard_u32_div_mod = guardU32DivMod;
+    req.tintOptions.workarounds.wrap_large_array_variables =
+        GetDevice()->IsToggleEnabled(Toggle::WrapLargeArrayVariables);
 
     // If the size or alignment of the vertex and fragment stage immediate variables differ (e.g.,
     // the vertex shader immediates contain a vec4 and the fragment shader do not), the generated

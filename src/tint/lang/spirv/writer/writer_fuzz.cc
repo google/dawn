@@ -106,6 +106,7 @@ struct FuzzedOptions {
     bool guard_conversions_and_bitcasts;
     bool guard_u32_div_mod;
     bool guard_subgroup_matrix_operands;
+    bool wrap_large_array_variables;
 
     /// Reflect the fields of this class so that it can be used by tint::ForeachField()
     TINT_REFLECT(FuzzedOptions,
@@ -157,7 +158,8 @@ struct FuzzedOptions {
                  split_entry_block_for_large_arrays,
                  guard_conversions_and_bitcasts,
                  guard_u32_div_mod,
-                 guard_subgroup_matrix_operands);
+                 guard_subgroup_matrix_operands,
+                 wrap_large_array_variables);
     TINT_REFLECT_HASH_CODE(FuzzedOptions);
 };
 
@@ -453,6 +455,7 @@ Result<SuccessType> IRFuzzer(core::ir::Module& module,
     options.multisampled_framebuffer_fetch = fuzzed_options.multisampled_framebuffer_fetch;
     options.workarounds.guard_subgroup_matrix_operands =
         fuzzed_options.guard_subgroup_matrix_operands;
+    options.workarounds.wrap_large_array_variables = fuzzed_options.wrap_large_array_variables;
 
     // Find the next available immediate offset for the non-constant zero value if needed.
     if (fuzzed_options.guard_control_flow_conditions || fuzzed_options.split_large_blocks ||

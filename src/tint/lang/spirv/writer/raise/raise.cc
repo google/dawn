@@ -57,6 +57,7 @@
 #include "src/tint/lang/core/ir/transform/split_entry_block_for_large_arrays.h"
 #include "src/tint/lang/core/ir/transform/substitute_overrides.h"
 #include "src/tint/lang/core/ir/transform/vectorize_scalar_matrix_constructors.h"
+#include "src/tint/lang/core/ir/transform/wrap_large_array_variables.h"
 #include "src/tint/lang/core/ir/transform/zero_init_workgroup_memory.h"
 #include "src/tint/lang/spirv/writer/common/option_helpers.h"
 #include "src/tint/lang/spirv/writer/raise/builtin_polyfill.h"
@@ -401,6 +402,12 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
                 }));
 
     TINT_CHECK_RESULT(raise::VarForDynamicIndex(module));
+
+    // Must come after ForkExplicitLayoutTypes and VarForDynamicIndex so any array variables they
+    // introduce are also wrapped.
+    if (options.workarounds.wrap_large_array_variables) {
+        TINT_CHECK_RESULT(core::ir::transform::WrapLargeArrayVariables(module));
+    }
 
     return Success;
 }

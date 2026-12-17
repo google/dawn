@@ -406,6 +406,8 @@ ResultOrUnknownError<ShaderModule::ModuleAndSpirv> ShaderModule::GetHandleAndSpi
     req.tintOptions.workarounds.guard_subgroup_matrix_operands =
         req.stage == SingleShaderStage::Compute &&
         GetDevice()->IsToggleEnabled(Toggle::GuardSubgroupMatrixOperands);
+    req.tintOptions.workarounds.wrap_large_array_variables =
+        GetDevice()->IsToggleEnabled(Toggle::WrapLargeArrayVariables);
     if (req.stage == SingleShaderStage::Compute) {
         req.tintOptions.non_constant_zero_offset = GetImmediateByteOffsetInPipelineIfAny(
             &ComputeImmediates::nonConstantZero, in.immediateMask);

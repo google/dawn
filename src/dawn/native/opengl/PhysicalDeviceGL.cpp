@@ -610,6 +610,11 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
     deviceToggles->Default(Toggle::SplitEntryBlockForLargeArrays,
                            gpu_info::IsQualcommPCI(mVendorId));
 
+    // crbug.com/595619212: Qualcomm's shader compiler can crash or miscompile shaders that copy
+    // large local arrays.
+    // TODO(crbug.com/596985539): Gate this on driver version once a fixed driver is available.
+    deviceToggles->Default(Toggle::WrapLargeArrayVariables, gpu_info::IsQualcommPCI(mVendorId));
+
     // Enable the integer range analysis for shader robustness by default if the corresponding
     // platform feature is enabled.
     deviceToggles->Default(

@@ -155,6 +155,7 @@ struct Options {
     bool polyfill_bool_vec_dynamic_load = false;
     bool polyfill_pow = false;
     bool split_entry_block_for_large_arrays = false;
+    bool wrap_large_array_variables = false;
 
     bool dump_ir = false;
     bool enable_ir_validation_asserts = true;
@@ -377,6 +378,12 @@ If not provided, will be inferred from input filename extension:
         Default{false});
     TINT_DEFER(opts->split_entry_block_for_large_arrays =
                    *split_entry_block_for_large_arrays.value);
+
+    auto& wrap_large_array_variables = options.Add<BoolOption>(
+        "wrap-large-array-variables",
+        "Wrap large function- and private-scope array variables in a single-member struct",
+        Default{false});
+    TINT_DEFER(opts->wrap_large_array_variables = *wrap_large_array_variables.value);
 
 #if TINT_BUILD_WGSL_WRITER
     auto& minify = options.Add<BoolOption>("minify", "Minify the output WGSL", Default{false});
@@ -1199,6 +1206,7 @@ std::string Disassemble(const std::vector<uint32_t>& data) {
     gen_options.workarounds.split_large_blocks = options.split_large_blocks;
     gen_options.workarounds.split_entry_block_for_large_arrays =
         options.split_entry_block_for_large_arrays;
+    gen_options.workarounds.wrap_large_array_variables = options.wrap_large_array_variables;
 
     auto entry_point = inspector.GetEntryPoint(options.ep_name);
 
@@ -1657,6 +1665,7 @@ tint::msl::writer::ArrayLengthOptions GenerateArrayLengthFromConstants(tint::cor
     gen_options.workarounds.polyfill_pow = options.polyfill_pow;
     gen_options.workarounds.split_entry_block_for_large_arrays =
         options.split_entry_block_for_large_arrays;
+    gen_options.workarounds.wrap_large_array_variables = options.wrap_large_array_variables;
 
     // Run SubstituteOverrides to replace override instructions with constants.
     // This needs to run after SingleEntryPoint which removes unused overrides.

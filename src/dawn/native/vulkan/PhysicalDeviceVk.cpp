@@ -1167,6 +1167,11 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         // Adreno drivers misinterpret constant operands in cooperative matrix operations.
         // Mix a non-constant zero into several parameters. See crbug.com/594790765
         deviceToggles->Default(Toggle::GuardSubgroupMatrixOperands, true);
+
+        // crbug.com/595619212: Qualcomm's shader compiler can crash or miscompile shaders that
+        // copy large local arrays.
+        // TODO(crbug.com/596985539): Gate this on driver version once a fixed driver is available.
+        deviceToggles->Default(Toggle::WrapLargeArrayVariables, true);
     }
 
     if (MayBeImaginationProprietary()) {

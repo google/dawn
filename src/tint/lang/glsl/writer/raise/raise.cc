@@ -61,6 +61,7 @@
 #include "src/tint/lang/core/ir/transform/substitute_overrides.h"
 #include "src/tint/lang/core/ir/transform/value_to_let.h"
 #include "src/tint/lang/core/ir/transform/vectorize_scalar_matrix_constructors.h"
+#include "src/tint/lang/core/ir/transform/wrap_large_array_variables.h"
 #include "src/tint/lang/core/ir/transform/zero_init_workgroup_memory.h"
 #include "src/tint/lang/core/type/array.h"
 #include "src/tint/lang/core/type/f32.h"
@@ -331,6 +332,10 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
 
     // Must come after DecomposeImmediateAccess and BuiltinPolyfill as those can add bitcasts.
     TINT_CHECK_RESULT(raise::BitcastPolyfill(module));
+
+    if (options.workarounds.wrap_large_array_variables) {
+        TINT_CHECK_RESULT(core::ir::transform::WrapLargeArrayVariables(module));
+    }
 
     // These transforms need to be run last as various transforms introduce terminator arguments,
     // naming conflicts, and expressions that need to be explicitly not inlined.
