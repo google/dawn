@@ -35,9 +35,7 @@ void v_3(uint offset, int obj[2]) {
         break;
       }
       dst_nested.Store((offset + (v_4 * 4u)), asuint(obj[v_4]));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -52,9 +50,7 @@ void v_5(uint offset, int obj[3][2]) {
       }
       int v_7[2] = obj[v_6];
       v_3((offset + (v_6 * 8u)), v_7);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -69,9 +65,7 @@ void v_8(uint offset, int obj[4][3][2]) {
       }
       int v_10[3][2] = obj[v_9];
       v_5((offset + (v_9 * 24u)), v_10);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -85,9 +79,7 @@ void v_11(uint offset, int4 obj[4]) {
         break;
       }
       v.Store4((offset + (v_12 * 16u)), asuint(obj[v_12]));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -103,9 +95,7 @@ ary_ret_1 v_13(uint offset) {
         break;
       }
       a[v_14] = asint(src_storage.Load4((offset + (v_14 * 16u))));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   int4 v_15[4] = a;
@@ -123,9 +113,7 @@ ary_ret_2 v_16(uint start_byte_offset) {
         break;
       }
       a[v_17] = asint(src_uniform[((start_byte_offset + (v_17 * 16u)) / 16u)]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   int4 v_18[4] = a;
@@ -168,9 +156,7 @@ void main_inner(uint tint_local_index) {
         break;
       }
       src_workgroup[v_29] = (int(0)).xxxx;
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   GroupMemoryBarrierWithGroupSync();

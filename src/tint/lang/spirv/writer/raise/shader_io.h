@@ -61,6 +61,9 @@ struct ShaderIOConfig {
     bool scalarize_clip_distances = false;
     /// true if sample-rate fragment shader entry points should be wrapped in a sample_index branch
     bool guard_sample_rate_fragment_shaders = false;
+    /// true if fragment shader entry points using subgroup operations should be wrapped in a
+    /// position branch
+    bool guard_subgroup_fragment_shaders = false;
 };
 
 /// ShaderIO is a transform that moves each entry point function's parameters and return value to

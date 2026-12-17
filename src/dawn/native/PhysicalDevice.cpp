@@ -215,10 +215,7 @@ FeatureValidationResult PhysicalDeviceBase::ValidateFeatureSupportedWithToggles(
 
 void PhysicalDeviceBase::SetSupportedFeaturesForTesting(
     const std::vector<wgpu::FeatureName>& requiredFeatures) {
-    mSupportedFeatures = {};
-    for (wgpu::FeatureName f : requiredFeatures) {
-        mSupportedFeatures.EnableFeature(f);
-    }
+    mSupportedFeatures = FeaturesSet::From(requiredFeatures);
 }
 
 MaybeError PhysicalDeviceBase::ResetInternalDeviceForTesting() {

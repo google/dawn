@@ -29,6 +29,7 @@
 #define SRC_DAWN_NATIVE_QUERYSET_H_
 
 #include "src/dawn/common/ityp_vector.h"
+#include "src/dawn/native/CmdRefed.h"
 #include "src/dawn/native/Error.h"
 #include "src/dawn/native/Forward.h"
 #include "src/dawn/native/IntegerTypes.h"
@@ -41,7 +42,7 @@ MaybeValError ValidateQuerySetDescriptor(DeviceBase* device, const QuerySetDescr
 uint32_t ToQueryStorageSize(QueryIndex count);
 inline constexpr uint32_t kSingleQueryStorageSize = 8;  // size of a uint64_t
 
-class QuerySetBase : public ApiObjectBase {
+class QuerySetBase : public ApiObjectBase, public CmdRefed {
   public:
     static Ref<QuerySetBase> MakeError(DeviceBase* device, const QuerySetDescriptor* descriptor);
 

@@ -21,9 +21,7 @@ ary_ret v(uint offset) {
         break;
       }
       a[v_1] = asfloat(particles.Load3((offset + (v_1 * 16u))));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   float3 v_2[8] = a;

@@ -34,9 +34,7 @@ void main_inner(uint tint_local_index, tint_module_vars_struct tint_module_vars)
         break;
       }
       (*tint_module_vars.b)[v] = 0u;
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   (threadgroup_barrier(mem_flags::mem_threadgroup));
@@ -52,9 +50,7 @@ void main_inner(uint tint_local_index, tint_module_vars_struct tint_module_vars)
       }
       threadgroup tint_aliased_u32* const v_3 = (&(*view)[min(uint(i), (64u - 1u))]);
       (*v_3) = (*tint_module_vars.in)[min(uint(i), (v_1.tint_array_length_0_0 - 1u))];
-      {
-        i = as_type<int>((as_type<uint>(i) + 1u));
-      }
+      i = as_type<int>((as_type<uint>(i) + 1u));
     }
   }
   (threadgroup_barrier(mem_flags::mem_threadgroup));
@@ -67,9 +63,7 @@ void main_inner(uint tint_local_index, tint_module_vars_struct tint_module_vars)
       }
       device uint* const v_4 = (&(*tint_module_vars.out)[min(uint(i), (v_1.tint_array_length_0_1 - 1u))]);
       (*v_4) = (*view)[min(uint(i), (64u - 1u))];
-      {
-        i = as_type<int>((as_type<uint>(i) + 1u));
-      }
+      i = as_type<int>((as_type<uint>(i) + 1u));
     }
   }
 }

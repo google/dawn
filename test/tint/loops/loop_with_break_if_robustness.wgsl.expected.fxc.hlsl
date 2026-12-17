@@ -10,13 +10,13 @@ int f() {
       if ((i > int(4))) {
         return i;
       }
-      {
-        uint tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-        i = asint((asuint(i) + 1u));
-        if ((i == int(4))) { break; }
+      uint tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      i = asint((asuint(i) + 1u));
+      if ((i == int(4))) {
+        break;
       }
     }
   }

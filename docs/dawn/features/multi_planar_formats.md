@@ -103,3 +103,9 @@ Adds the ability to create multi-planar textures with `device.CreateTexture()` a
 ## `MultiPlanarRenderTargets`
 
 Adds the `wgpu::TextureUsage::RenderAttachment` usage to multi planar formats.
+
+## `DawnMultiPlanarPlaneCopy` (Experimental!)
+
+Allows copying a plane of a multi-planar texture to a single-plane texture of the matching format.
+Currently only NV12 is supported. See
+[Dawn Multi-Planar Plane Copy](./dawn_multi_planar_plane_copy.md).

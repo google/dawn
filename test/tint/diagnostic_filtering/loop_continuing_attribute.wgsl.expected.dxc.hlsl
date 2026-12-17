@@ -22,13 +22,13 @@ void main_inner(float x) {
       if (all((tint_loop_idx == (0u).xx))) {
         break;
       }
-      {
-        uint tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-        ddx(1.0f);
-        if ((x > 0.0f)) { break; }
+      uint tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      ddx(1.0f);
+      if ((x > 0.0f)) {
+        break;
       }
     }
   }

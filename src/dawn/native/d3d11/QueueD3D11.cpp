@@ -38,6 +38,7 @@
 
 #include "absl/container/inlined_vector.h"
 #include "dawn/platform/DawnPlatform.h"
+#include "src/dawn/native/RenderBundle.h"
 #include "src/dawn/native/WaitAnySystemEvent.h"
 #include "src/dawn/native/d3d/D3DError.h"
 #include "src/dawn/native/d3d11/BufferD3D11.h"
@@ -323,12 +324,18 @@ MaybeError Queue::SubmitImpl(Span<CommandBufferBase* const> commands) {
     // lock.
     if (GetDevice()->IsToggleEnabled(Toggle::BackendPipelineDeferredCreation)) {
         for (CommandBufferBase* commandBuffer : commands) {
-            const CommandBufferResourceUsage& usages = commandBuffer->GetResourceUsages();
-            for (RenderPipelineBase* pipeline : usages.usedRenderPipelines) {
-                DAWN_TRY(ToBackend(pipeline)->EnsureShadersCreated());
+            const CmdRefs& references = commandBuffer->GetReferences();
+            for (const Ref<RenderPipelineBase>& pipeline : references.Get<RenderPipelineBase>()) {
+                DAWN_TRY(ToBackend(pipeline.Get())->EnsureShadersCreated());
             }
-            for (ComputePipelineBase* pipeline : usages.usedComputePipelines) {
-                DAWN_TRY(ToBackend(pipeline)->EnsureShadersCreated());
+            for (const Ref<RenderBundleBase>& bundle : references.Get<RenderBundleBase>()) {
+                for (const Ref<RenderPipelineBase>& pipeline :
+                     bundle->GetReferences().Get<RenderPipelineBase>()) {
+                    DAWN_TRY(ToBackend(pipeline.Get())->EnsureShadersCreated());
+                }
+            }
+            for (const Ref<ComputePipelineBase>& pipeline : references.Get<ComputePipelineBase>()) {
+                DAWN_TRY(ToBackend(pipeline.Get())->EnsureShadersCreated());
             }
         }
     }

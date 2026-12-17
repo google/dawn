@@ -62,9 +62,6 @@ class ShaderPoisonTests : public DawnTestWithParams<ShaderPoisonParams> {
     void SetUp() override {
         DawnTestWithParams<ShaderPoisonParams>::SetUp();
 
-        // TODO(crbug.com/587219560): Several cases fail on Apple Silicon.
-        DAWN_SUPPRESS_TEST_IF(IsApple());
-
         // TODO(crbug.com/590145733): DXC fails to compile some cases.
         DAWN_SUPPRESS_TEST_IF((IsDXC() || IsWebGPUOn(wgpu::BackendType::D3D12)) &&
                               MatchesCase({"atanh_f32_inf_output", "pow_f32_inf_input"}));

@@ -19,9 +19,7 @@ ary_ret v_1(uint start_byte_offset) {
         break;
       }
       a[v_2] = v((start_byte_offset + (v_2 * 32u)));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   float2x3 v_3[4] = a;

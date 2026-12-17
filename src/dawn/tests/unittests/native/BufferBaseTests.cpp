@@ -101,6 +101,19 @@ class BufferBaseTest : public DawnMockTest {
     wgpu::Buffer mBuffer;
 };
 
+// Test that GetAllocatedSize() works for zero-sized buffers.
+TEST_F(BufferBaseTest, ZeroSizedAllocatedSize) {
+    BufferDescriptor desc = {};
+    desc.size = 0;
+    desc.usage = wgpu::BufferUsage::CopySrc | wgpu::BufferUsage::MapWrite;
+
+    Ref<BufferMock> zeroBuffer = AcquireRef(new BufferMock(mDeviceMock, &desc));
+    EXPECT_EQ(zeroBuffer->GetAllocatedSize(), 0u);
+
+    Ref<BufferBase> errorBuffer = BufferBase::MakeError(mDeviceMock, &desc);
+    EXPECT_EQ(errorBuffer->GetAllocatedSize(), 0u);
+}
+
 // Test that MapAsyncImpl() throwing an error causes map async callback to return an error status.
 TEST_F(BufferBaseTest, MapAsyncImplError) {
     constexpr std::string_view kErrorText = "Platform error";

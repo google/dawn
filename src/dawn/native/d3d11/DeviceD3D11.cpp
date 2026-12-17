@@ -394,12 +394,6 @@ MaybeError Device::CopyFromStagingToBuffer(BufferBase* source,
                                            BufferBase* destination,
                                            uint64_t destinationOffset,
                                            uint64_t size) {
-    // D3D11 requires that buffers are unmapped before being used in a copy.
-    // TODO(crbug.com/586941722): Make Unmap/UseInternal happen automatically.
-    DAWN_TRY(source->Unmap());
-
-    auto scopedUseBuffer = source->UseInternal();
-
     auto commandContext =
         ToBackend(GetQueue())->GetScopedPendingCommandContext(QueueBase::SubmitMode::Normal);
     return Buffer::Copy(&commandContext, ToBackend(source), sourceOffset,
@@ -410,11 +404,6 @@ MaybeError Device::CopyFromStagingToTextureImpl(BufferBase* source,
                                                 const TexelCopyBufferLayout& src,
                                                 const TextureCopy& dst,
                                                 const Extent3D& copySizePixels) {
-    // D3D11 requires that buffers are unmapped before being used in a copy.
-    // TODO(crbug.com/586941722): Make Unmap/UseInternal happen automatically.
-    DAWN_TRY(source->Unmap());
-    auto scopedUseBuffer = source->UseInternal();
-
     const TypedTexelBlockInfo& blockInfo = GetBlockInfo(dst);
     BufferCopy bufferCopy;
     bufferCopy.buffer = source;

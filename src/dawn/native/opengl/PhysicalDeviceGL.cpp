@@ -42,6 +42,7 @@
 #include "src/dawn/native/opengl/DisplayEGL.h"
 #include "src/dawn/native/opengl/SwapChainEGL.h"
 #include "src/dawn/native/opengl/UtilsGL.h"
+#include "src/utils/platform.h"
 
 namespace dawn::native::opengl {
 
@@ -447,6 +448,7 @@ void PhysicalDevice::SetupBackendAdapterToggles(dawn::platform::Platform* platfo
 }
 
 void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platform,
+                                               const FeaturesSet& requiredFeatures,
                                                TogglesState* deviceToggles) const {
     const OpenGLFunctions& gl = mFunctions;
 
@@ -459,9 +461,24 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
     // Desktop GL supports BGRA textures via swizzling in the driver; ES requires an extension.
     bool supportsBGRARead =
         gl.GetVersion().IsDesktop() || gl.IsGLExtensionSupported("GL_EXT_read_format_bgra");
-    bool supportsBGRATexture = gl.GetVersion().IsDesktop() ||
-                               gl.IsGLExtensionSupported("GL_EXT_texture_format_BGRA8888") ||
-                               gl.IsGLExtensionSupported("GL_APPLE_texture_format_BGRA8888");
+    bool hasBGRATextureExtension = gl.IsGLExtensionSupported("GL_EXT_texture_format_BGRA8888") ||
+                                   gl.IsGLExtensionSupported("GL_APPLE_texture_format_BGRA8888");
+
+    // Some OpenGL ES drivers advertise GL_EXT_texture_format_BGRA8888 but bgra8unorm tests fail
+    // on them: Intel on Linux, and Qualcomm on Android (crbug.com/dawn/2294,
+    // crbug.com/dawn/2295). Store bgra8unorm as GL_RGBA8 on them, as if the extension was missing.
+    bool hasBrokenBGRATexture = false;
+#if DAWN_PLATFORM_IS(ANDROID)
+    hasBrokenBGRATexture = gpu_info::IsQualcommPCI(mVendorId);
+#elif DAWN_PLATFORM_IS(LINUX)
+    hasBrokenBGRATexture = gpu_info::IsIntel(mVendorId);
+#endif
+    deviceToggles->Default(Toggle::GLUseRGBA8ForBGRA8Unorm,
+                           gl.GetVersion().IsES() && hasBrokenBGRATexture);
+
+    bool supportsBGRATexture =
+        gl.GetVersion().IsDesktop() ||
+        (hasBGRATextureExtension && !deviceToggles->IsEnabled(Toggle::GLUseRGBA8ForBGRA8Unorm));
 
     bool supportsSampleVariables = gl.IsAtLeastGL(4, 0) || gl.IsAtLeastGLES(3, 2) ||
                                    gl.IsGLExtensionSupported("GL_OES_sample_variables");
@@ -540,8 +557,9 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         Toggle::GLUseArrayLengthFromImmediate,
         mVendorId == gpu_info::kVendorID_ImgTec || mVendorId == gpu_info::kVendorID_Nvidia);
 
-    // (crbug.com/497202432): Driver bug when POT-rounded 3D texture footprint is >= 4 GiB.
-    deviceToggles->Default(Toggle::Limit3DTexturePotFootprintTo4GB,
+    // (crbug.com/497202432, crbug.com/587464242): Driver bug when POT-rounded texture footprint is
+    // >= 4 GiB.
+    deviceToggles->Default(Toggle::LimitTexturePotFootprintTo4GB,
                            mVendorId == gpu_info::kVendorID_ImgTec);
 
     // (crbug.com/569195060): Driver crash evaluating structure constructors containing arrays.
@@ -549,15 +567,33 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
                            mVendorId == gpu_info::kVendorID_ImgTec);
 
     // (crbug.com/588864303): PowerVR GLSL compiler truncates/overflows fixed-size stack buffers
-    // when deserializing storage buffer types with long internal member keys.
-    deviceToggles->Default(Toggle::GLLimitStorageBufferKeyLength,
-                           mVendorId == gpu_info::kVendorID_ImgTec);
+    // when deserializing storage buffer or workgroup variable types with long internal member keys.
+    deviceToggles->Default(Toggle::GLLimitMemberKeyLength, mVendorId == gpu_info::kVendorID_ImgTec);
 
     // (crbug.com/379551588): The ARM Mali shader compiler has memory safety issues when
     // compiling pack4x8snorm/pack4x8unorm/unpack4x8snorm/unpack4x8unorm. The Vulkan backend
     // polyfills them on every ARM proprietary driver; do the same for the GL(ES) backend, which
     // is the default WebGPU compat adapter on Android 10/11 Mali devices.
     deviceToggles->Default(Toggle::PolyfillPackUnpack4x8Norm, gpu_info::IsARM(mVendorId));
+
+    // crbug.com/594316115, crbug.com/595106524: Guard dynamic control-flow conditions with a
+    // non-constant zero immediate to work around shader compiler bugs on PowerVR and Qualcomm.
+    // TODO(https://crbug.com/594316115): Limit this to old PowerVR drivers once there's a fix.
+    // TODO(https://crbug.com/595758504): Limit this to old Qualcomm drivers once there's a fix.
+    deviceToggles->Default(
+        Toggle::GuardControlFlowConditions,
+        mVendorId == gpu_info::kVendorID_ImgTec || gpu_info::IsQualcommPCI(mVendorId));
+
+    // crbug.com/595259345: Mix a non-constant zero immediate into the LHS of unsigned 32-bit
+    // integer divide and modulo instructions to work around a PowerVR shader compiler bug.
+    // TODO(https://crbug.com/595259345): Limit this to old drivers once there's a driver fix.
+    deviceToggles->Default(Toggle::GuardU32DivMod, mVendorId == gpu_info::kVendorID_ImgTec);
+
+    // crbug.com/592786300, crbug.com/592782546, crbug.com/593169617: Mix a non-constant zero
+    // immediate into type conversions, pack/unpack/quantize/bitCount builtins, and int->float /
+    // f16->int bitcasts to work around Mali's fold_combiners and transform_bitwise_cast bugs.
+    // TODO(https://crbug.com/592786300): Limit this to old drivers once there's a driver fix.
+    deviceToggles->Default(Toggle::GuardConversionsAndBitcasts, gpu_info::IsARM(mVendorId));
 
     // crbug.com/587337006: Qualcomm's shader compiler fails on some dynamically indexed reads of
     // boolean vectors.
@@ -567,6 +603,17 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
     // crbug.com/592333142: Qualcomm's shader compiler crashes on some pow() calls.
     // TODO(crbug.com/593149887): Gate this on driver version once a fixed driver is available.
     deviceToggles->Default(Toggle::PolyfillPow, gpu_info::IsQualcommPCI(mVendorId));
+
+    // crbug.com/593271721: Qualcomm's shader compiler crashes or miscompiles some
+    // shaders with large constant arrays.
+    // TODO(crbug.com/594820149): Gate this on driver version once a fixed driver is available.
+    deviceToggles->Default(Toggle::SplitEntryBlockForLargeArrays,
+                           gpu_info::IsQualcommPCI(mVendorId));
+
+    // crbug.com/595619212: Qualcomm's shader compiler can crash or miscompile shaders that copy
+    // large local arrays.
+    // TODO(crbug.com/596985539): Gate this on driver version once a fixed driver is available.
+    deviceToggles->Default(Toggle::WrapLargeArrayVariables, gpu_info::IsQualcommPCI(mVendorId));
 
     // Enable the integer range analysis for shader robustness by default if the corresponding
     // platform feature is enabled.
@@ -593,7 +640,7 @@ ResultOrError<Ref<DeviceBase>> PhysicalDevice::CreateDeviceImpl(
     // Use the pre-1.5 extension enum instead.
     bool disableEGL15Robustness = mVendorId == gpu_info::kVendorID_ImgTec;
     bool forceES31AndMinExtensions = deviceToggles.IsEnabled(Toggle::GLForceES31AndNoExtensions);
-    bool bindContextOnlyDuringUse = deviceToggles.IsEnabled(Toggle::GLAllowContextOnMultiThreads) ||
+    bool bindContextOnlyDuringUse = deviceToggles.IsEnabled(Toggle::GLMakeCurrentDuringUseOnly) ||
                                     deviceToggles.IsEnabled(Toggle::GLDefer);
 
     std::unique_ptr<ContextEGL> context;

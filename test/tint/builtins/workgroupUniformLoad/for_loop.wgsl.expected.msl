@@ -32,17 +32,15 @@ void foo_inner(uint tint_local_index, tint_module_vars_struct tint_module_vars) 
       } else {
         break;
       }
-      {
-        uint const tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint const tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-        int const v_2 = i;
-        (threadgroup_barrier(mem_flags::mem_threadgroup));
-        int const v_3 = (*tint_module_vars.b);
-        (threadgroup_barrier(mem_flags::mem_threadgroup));
-        i = as_type<int>((as_type<uint>(v_2) + as_type<uint>(v_3)));
-      }
+      uint const tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint const tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      int const v_2 = i;
+      (threadgroup_barrier(mem_flags::mem_threadgroup));
+      int const v_3 = (*tint_module_vars.b);
+      (threadgroup_barrier(mem_flags::mem_threadgroup));
+      i = as_type<int>((as_type<uint>(v_2) + as_type<uint>(v_3)));
     }
   }
 }

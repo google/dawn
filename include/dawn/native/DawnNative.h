@@ -312,6 +312,8 @@ DAWN_NATIVE_EXPORT bool CheckIsErrorForTesting(void* objectHandle);
 
 DAWN_NATIVE_EXPORT std::string GetObjectLabelForTesting(void* objectHandle);
 
+DAWN_NATIVE_EXPORT uint64_t GetRefCountForTesting(void* objectHandle);
+
 DAWN_NATIVE_EXPORT uint64_t GetAllocatedSizeForTesting(WGPUBuffer buffer);
 
 DAWN_NATIVE_EXPORT std::vector<const ToggleInfo*> AllToggleInfos();

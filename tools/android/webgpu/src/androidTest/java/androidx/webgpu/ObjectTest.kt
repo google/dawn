@@ -17,7 +17,6 @@ package androidx.webgpu
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SmallTest
-import androidx.webgpu.helper.initLibrary
 import androidx.webgpu.GPU.createGPUInstance
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,18 +24,10 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 @SmallTest
 class ObjectTest {
-  init {
-    initLibrary()
-  }
 
   @Test
   fun sameObjectCompare() {
-    val surface = createGPUInstance().createSurface(
-      GPUSurfaceDescriptor(
-        surfaceSourceAndroidNativeWindow =
-          GPUSurfaceSourceAndroidNativeWindow(0)
-      )
-    )
+    val surface = createGPUInstance().createSurface(GPUSurfaceDescriptor())
 
     val texture1 = surface.getCurrentTexture().texture
 
@@ -55,10 +46,7 @@ class ObjectTest {
   fun differentObjectCompare() {
     val instance = createGPUInstance()
 
-    val surfaceDescriptor = GPUSurfaceDescriptor(
-      surfaceSourceAndroidNativeWindow =
-        GPUSurfaceSourceAndroidNativeWindow(0)
-    )
+    val surfaceDescriptor = GPUSurfaceDescriptor()
 
     val surface1 = instance.createSurface(surfaceDescriptor)
 

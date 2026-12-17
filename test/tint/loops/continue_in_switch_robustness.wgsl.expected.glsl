@@ -22,14 +22,10 @@ void main() {
         }
       }
       if (tint_continue) {
-        {
-          i = int((uint(i) + 1u));
-        }
+        i = int((uint(i) + 1u));
         continue;
       }
-      {
-        i = int((uint(i) + 1u));
-      }
+      i = int((uint(i) + 1u));
     }
   }
 }

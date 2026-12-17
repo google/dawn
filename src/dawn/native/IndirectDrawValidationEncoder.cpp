@@ -47,6 +47,7 @@
 #include "src/dawn/native/ComputePassEncoder.h"
 #include "src/dawn/native/ComputePipeline.h"
 #include "src/dawn/native/Device.h"
+#include "src/dawn/native/EncodingContext.h"
 #include "src/dawn/native/InternalPipelineStore.h"
 #include "src/dawn/native/Queue.h"
 #include "src/dawn/native/RenderPipeline.h"
@@ -454,9 +455,11 @@ uint32_t ComputeMaxDrawCallsPerIndirectValidationBatch(const CombinedLimits& lim
 // convert this to a MaybeError.
 MaybeUnknownError EncodeIndirectDrawValidationCommands(DeviceBase* device,
                                                        CommandEncoder* commandEncoder,
+                                                       EncodingContext* encodingContext,
                                                        RenderPassResourceUsageTracker* usageTracker,
                                                        IndirectDrawMetadata* indirectDrawMetadata) {
     DAWN_ASSERT(device->IsLockedByCurrentThreadIfNeeded());
+    DAWN_ASSERT(encodingContext != nullptr);
     // Since encoding validation commands may create new objects, verify that the device is alive.
     // TODO(dawn:1199): This check is obsolete if device loss causes device.destroy().
     //   - This function only happens within the context of a TryEncode which would catch the
@@ -905,7 +908,7 @@ MaybeUnknownError EncodeIndirectDrawValidationCommands(DeviceBase* device,
             // as we saw with regular draw{Indexed}Indirect calls. The same fix, storing the
             // validated buffer and offset in the ValidatedIndirectDraw array and looking it up when
             // the native call is made in the CommandBuffer backends.
-            cmd->indirectBuffer = outputParamsBuffer.GetBuffer();
+            cmd->indirectBuffer = encodingContext->KeepAlive(outputParamsBuffer.GetBuffer());
             cmd->indirectOffset = outputOffset;
 
             // Proceed to the next output offset.

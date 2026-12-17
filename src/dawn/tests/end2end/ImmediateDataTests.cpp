@@ -156,9 +156,6 @@ class ImmediateDataTests : public DawnTest {
 
 // ImmediateData has been uploaded successfully.
 TEST_P(ImmediateDataTests, BasicRenderPipeline) {
-    // TODO(crbug.com/479563279): diagnose failures on Pixel 4 OpenGLES
-    DAWN_SUPPRESS_TEST_IF(IsOpenGLES() && IsAndroid() && IsQualcomm());
-
     wgpu::RenderPipeline pipeline = CreateRenderPipeline();
     utils::BasicRenderPass renderPass = utils::CreateBasicRenderPass(device, kRTSize, kRTSize);
 
@@ -181,9 +178,6 @@ TEST_P(ImmediateDataTests, BasicRenderPipeline) {
 
 // Test separately-declared immediate vars of different sizes in frag and vert shaders.
 TEST_P(ImmediateDataTests, FragAndVertSeparateImmediateVars) {
-    // TODO(crbug.com/479563279): diagnose failures on Pixel 4 OpenGLES
-    DAWN_SUPPRESS_TEST_IF(IsOpenGLES() && IsAndroid() && IsQualcomm());
-
     mShaderModule = utils::CreateShaderModule(device, R"(
         var<immediate> v_imm: vec2f;
         var<immediate> f_imm: mat4x4f;
@@ -249,11 +243,56 @@ TEST_P(ImmediateDataTests, FragAndVertSeparateImmediateVars) {
     EXPECT_PIXEL_RGBA8_EQ(utils::RGBA8(51, 102, 153, 255), renderPass.color, 0, 0);
 }
 
+// Test that a vertex shader reading an immediate at a higher index than the fragment shader works,
+// including partial updates to only the vertex shader's immediate slot (crbug.com/479563279).
+TEST_P(ImmediateDataTests, VertexImmediateAtHigherIndexThanFragment) {
+    wgpu::ShaderModule module = utils::CreateShaderModule(device, R"(
+        struct Imm {
+            fragVal: f32,
+            vertVal: f32,
+        };
+        var<immediate> imm: Imm;
+
+        struct VsOut {
+            @builtin(position) pos: vec4f,
+            @location(0) r: f32,
+        };
+
+        @vertex fn vs() -> VsOut {
+            return VsOut(vec4f(0.0, 0.0, 0.0, 1.0), imm.vertVal);
+        }
+
+        @fragment fn fs(@location(0) r: f32) -> @location(0) vec4f {
+            return vec4f(r, imm.fragVal, 0.0, 1.0);
+        }
+    )");
+
+    utils::ComboRenderPipelineDescriptor pDesc;
+    pDesc.vertex.module = module;
+    pDesc.primitive.topology = wgpu::PrimitiveTopology::PointList;
+    pDesc.cFragment.module = module;
+    pDesc.cFragment.targetCount = 1;
+    wgpu::RenderPipeline pipeline = device.CreateRenderPipeline(&pDesc);
+
+    std::array<float, 2> initialData = {1.0f, 0.0f};
+    float updatedVertVal = 1.0f;
+    utils::BasicRenderPass renderPass = utils::CreateBasicRenderPass(device, kRTSize, kRTSize);
+    wgpu::CommandEncoder commandEncoder = device.CreateCommandEncoder();
+    wgpu::RenderPassEncoder pass = commandEncoder.BeginRenderPass(&renderPass.renderPassInfo);
+    pass.SetPipeline(pipeline);
+    pass.SetImmediates(0, initialData.data(), initialData.size() * sizeof(float));
+    pass.Draw(1);
+    pass.SetImmediates(sizeof(float), &updatedVertVal, sizeof(float));
+    pass.Draw(1);
+    pass.End();
+    wgpu::CommandBuffer commands = commandEncoder.Finish();
+    queue.Submit(1, &commands);
+
+    EXPECT_PIXEL_RGBA8_EQ(utils::RGBA8::kYellow, renderPass.color, 0, 0);
+}
+
 // Test that SetImmediates works in RenderBundle.
 TEST_P(ImmediateDataTests, SetImmediatesInRenderBundle) {
-    // TODO(crbug.com/479563279): diagnose failures on Pixel 4 OpenGLES
-    DAWN_SUPPRESS_TEST_IF(IsOpenGLES() && IsAndroid() && IsQualcomm());
-
     wgpu::RenderPipeline pipeline = CreateRenderPipeline();
     utils::BasicRenderPass renderPass = utils::CreateBasicRenderPass(device, kRTSize, kRTSize);
 
@@ -284,9 +323,6 @@ TEST_P(ImmediateDataTests, SetImmediatesInRenderBundle) {
 
 // Test that SetImmediates works after ExecuteBundles.
 TEST_P(ImmediateDataTests, SetImmediatesAfterExecuteBundles) {
-    // TODO(crbug.com/479563279): diagnose failures on Pixel 4 OpenGLES
-    DAWN_SUPPRESS_TEST_IF(IsOpenGLES() && IsAndroid() && IsQualcomm());
-
     wgpu::RenderPipeline pipeline = CreateRenderPipeline();
     utils::BasicRenderPass renderPass = utils::CreateBasicRenderPass(device, kRTSize, kRTSize);
 
@@ -389,9 +425,6 @@ TEST_P(ImmediateDataTests, IndirectDispatchPreservesUserImmediates) {
 
 // SetImmediates with offset on immediate data range.
 TEST_P(ImmediateDataTests, SetImmediatesWithRangeOffset) {
-    // TODO(crbug.com/479563279): diagnose failures on Pixel 4 OpenGLES
-    DAWN_SUPPRESS_TEST_IF(IsOpenGLES() && IsAndroid() && IsQualcomm());
-
     constexpr uint32_t kHalfImmediateDataSize = 8;
     // Render Pipeline
     {
@@ -443,9 +476,6 @@ TEST_P(ImmediateDataTests, SetImmediatesWithRangeOffset) {
 // SetImmediates should upload dirtied, latest contents between pipeline switches before draw or
 // dispatch.
 TEST_P(ImmediateDataTests, SetImmediatesMultipleTimes) {
-    // TODO(crbug.com/479563279): diagnose failures on Pixel 4 OpenGLES
-    DAWN_SUPPRESS_TEST_IF(IsOpenGLES() && IsAndroid() && IsQualcomm());
-
     // Render Pipeline
     {
         wgpu::RenderPipeline pipeline = CreateRenderPipeline();
@@ -685,6 +715,50 @@ TEST_P(ImmediateDataTests, VertexIndexOptimizedOut) {
     EXPECT_PIXEL_RGBA8_EQ(utils::RGBA8(255, 255, 255, 255), renderPass.color, 0, 0);
 }
 
+// Test that vertex_index (supported by internal immediates) works fine when it is unused and
+// optimized out by the driver, while user immediates remain active so the immediate uniform array
+// is partially trimmed rather than completely eliminated.
+TEST_P(ImmediateDataTests, VertexIndexOptimizedOutWithUserImmediate) {
+    DAWN_SUPPRESS_TEST_IF(IsCaptureReplayCheckingEnabled());
+
+    wgpu::ShaderModule module = utils::CreateShaderModule(device, R"(
+        var<immediate> color : vec4f;
+
+        fn v(index : u32) -> vec4f {
+            return vec4f(0.0, 0.0, 0.0, 1.0);
+        }
+        @vertex fn vs(@builtin(vertex_index) index : u32) -> @builtin(position) vec4f {
+            return v(index);
+        }
+
+        @fragment fn fs() -> @location(0) vec4f {
+            return color;
+        }
+    )");
+
+    utils::ComboRenderPipelineDescriptor pDesc;
+    pDesc.vertex.module = module;
+    pDesc.primitive.topology = wgpu::PrimitiveTopology::PointList;
+    pDesc.cFragment.module = module;
+    pDesc.cFragment.targetCount = 1;
+
+    wgpu::RenderPipeline pipeline = device.CreateRenderPipeline(&pDesc);
+
+    std::array<float, 4> immediateData = {0.0f, 1.0f, 0.0f, 1.0f};
+    utils::BasicRenderPass renderPass = utils::CreateBasicRenderPass(device, kRTSize, kRTSize);
+    wgpu::CommandEncoder commandEncoder = device.CreateCommandEncoder();
+    wgpu::RenderPassEncoder renderPassEncoder =
+        commandEncoder.BeginRenderPass(&renderPass.renderPassInfo);
+    renderPassEncoder.SetPipeline(pipeline);
+    renderPassEncoder.SetImmediates(0, immediateData.data(), immediateData.size() * sizeof(float));
+    renderPassEncoder.Draw(3);
+    renderPassEncoder.End();
+    wgpu::CommandBuffer commands = commandEncoder.Finish();
+    queue.Submit(1, &commands);
+
+    EXPECT_PIXEL_RGBA8_EQ(utils::RGBA8::kGreen, renderPass.color, 0, 0);
+}
+
 // SetImmediates Multiple times should upload dirtied, latest contents.
 TEST_P(ImmediateDataTests, SetImmediatesWithPipelineSwitch) {
     wgpu::ShaderModule shaderModuleWithLessImmediateData = utils::CreateShaderModule(device, R"(
@@ -790,9 +864,6 @@ TEST_P(ImmediateDataTests, SetImmediatesWithPipelineSwitch) {
 
 // Test that SetImmediates works with multiple ExecuteBundles calls.
 TEST_P(ImmediateDataTests, SetImmediatesInMultipleExecuteBundles) {
-    // TODO(crbug.com/479563279): diagnose failures on Pixel 4 OpenGLES
-    DAWN_SUPPRESS_TEST_IF(IsOpenGLES() && IsAndroid() && IsQualcomm());
-
     wgpu::RenderPipeline pipeline = CreateRenderPipeline();
     utils::BasicRenderPass renderPass = utils::CreateBasicRenderPass(device, kRTSize, kRTSize);
 
@@ -837,9 +908,6 @@ TEST_P(ImmediateDataTests, SetImmediatesInMultipleExecuteBundles) {
 // Test that RenderBundle immediate state is not affected by previous SetImmediates state in
 // RenderPass.
 TEST_P(ImmediateDataTests, BundlesDontCarePreviousImmediatesState) {
-    // TODO(crbug.com/479563279): diagnose failures on Pixel 4 OpenGLES
-    DAWN_SUPPRESS_TEST_IF(IsOpenGLES() && IsAndroid() && IsQualcomm());
-
     wgpu::RenderPipeline pipeline = CreateRenderPipeline();
     utils::BasicRenderPass renderPass = utils::CreateBasicRenderPass(device, kRTSize, kRTSize);
 

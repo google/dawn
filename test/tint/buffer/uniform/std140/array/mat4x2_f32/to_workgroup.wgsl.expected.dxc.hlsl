@@ -29,9 +29,7 @@ ary_ret v_8(uint start_byte_offset) {
         break;
       }
       a[v_9] = v((start_byte_offset + (v_9 * 32u)));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   float4x2 v_10[4] = a;
@@ -47,9 +45,7 @@ void f_inner(uint tint_local_index) {
         break;
       }
       w[v_11] = float4x2((0.0f).xx, (0.0f).xx, (0.0f).xx, (0.0f).xx);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   GroupMemoryBarrierWithGroupSync();

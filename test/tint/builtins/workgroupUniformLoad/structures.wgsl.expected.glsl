@@ -27,9 +27,7 @@ void main_inner(uint tint_local_index) {
         break;
       }
       v.a[v_2] = Inner(false, ivec4(0), mat3(vec3(0.0f), vec3(0.0f), vec3(0.0f)));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   barrier();

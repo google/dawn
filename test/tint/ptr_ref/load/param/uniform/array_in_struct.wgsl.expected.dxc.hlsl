@@ -13,9 +13,7 @@ ary_ret v(uint start_byte_offset) {
         break;
       }
       a[v_1] = asint(S[((start_byte_offset + (v_1 * 16u)) / 16u)]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   int4 v_2[4] = a;

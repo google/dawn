@@ -40,6 +40,8 @@
 #include "src/tint/lang/core/ir/transform/decompose_access.h"
 #include "src/tint/lang/core/ir/transform/demote_to_helper.h"
 #include "src/tint/lang/core/ir/transform/direct_variable_access.h"
+#include "src/tint/lang/core/ir/transform/guard_control_flow_conditions.h"
+#include "src/tint/lang/core/ir/transform/guard_operands_and_results.h"
 #include "src/tint/lang/core/ir/transform/multiplanar_external_texture.h"
 #include "src/tint/lang/core/ir/transform/polyfill_bool_vector_dynamic_loads.h"
 #include "src/tint/lang/core/ir/transform/polyfill_bool_vector_dynamic_stores.h"
@@ -52,25 +54,28 @@
 #include "src/tint/lang/core/ir/transform/robustness.h"
 #include "src/tint/lang/core/ir/transform/signed_integer_polyfill.h"
 #include "src/tint/lang/core/ir/transform/single_entry_point.h"
+#include "src/tint/lang/core/ir/transform/split_entry_block_for_large_arrays.h"
 #include "src/tint/lang/core/ir/transform/substitute_overrides.h"
 #include "src/tint/lang/core/ir/transform/vectorize_scalar_matrix_constructors.h"
+#include "src/tint/lang/core/ir/transform/wrap_large_array_variables.h"
 #include "src/tint/lang/core/ir/transform/zero_init_workgroup_memory.h"
 #include "src/tint/lang/spirv/writer/common/option_helpers.h"
 #include "src/tint/lang/spirv/writer/raise/builtin_polyfill.h"
 #include "src/tint/lang/spirv/writer/raise/case_switch_to_if_else.h"
+#include "src/tint/lang/spirv/writer/raise/disguise_transpose_matrix_multiply.h"
 #include "src/tint/lang/spirv/writer/raise/expand_implicit_splats.h"
 #include "src/tint/lang/spirv/writer/raise/fork_explicit_layout_types.h"
-#include "src/tint/lang/spirv/writer/raise/guard_control_flow_conditions.h"
 #include "src/tint/lang/spirv/writer/raise/handle_matrix_arithmetic.h"
 #include "src/tint/lang/spirv/writer/raise/keep_binding_array_as_pointer.h"
 #include "src/tint/lang/spirv/writer/raise/merge_return.h"
 #include "src/tint/lang/spirv/writer/raise/pass_matrix_by_pointer.h"
+#include "src/tint/lang/spirv/writer/raise/polyfill_bool_vec_construct.h"
 #include "src/tint/lang/spirv/writer/raise/polyfill_nested_aggregate_construct.h"
 #include "src/tint/lang/spirv/writer/raise/remove_unreachable_in_loop_continuing.h"
 #include "src/tint/lang/spirv/writer/raise/replace_unsigned_compare_zero.h"
 #include "src/tint/lang/spirv/writer/raise/resource_table_helper.h"
 #include "src/tint/lang/spirv/writer/raise/shader_io.h"
-#include "src/tint/lang/spirv/writer/raise/unary_polyfill.h"
+#include "src/tint/lang/spirv/writer/raise/split_large_blocks.h"
 #include "src/tint/lang/spirv/writer/raise/var_for_dynamic_index.h"
 
 namespace tint::spirv::writer {
@@ -120,23 +125,46 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
             core::InternalImmediate::kFragDepthMax, options.depth_range_offsets.value().max,
             module.symbols.New("tint_frag_depth_max"), module.Types().f32()));
     }
-    if (options.workarounds.guard_control_flow_conditions) {
-        if (!options.non_constant_zero_offset.has_value()) {
-            return Failure("guard_control_flow_conditions requires non_constant_zero_offset");
-        }
+    if (options.non_constant_zero_offset.has_value()) {
         TINT_CHECK_RESULT(immediate_data_config.AddInternalImmediateData(
             core::InternalImmediate::kNonConstantZero, options.non_constant_zero_offset.value(),
             module.symbols.New("tint_non_constant_zero"), module.Types().u32()));
+    } else {
+        if (options.workarounds.guard_control_flow_conditions) {
+            return Failure("guard_control_flow_conditions requires non_constant_zero_offset");
+        }
+        if (options.workarounds.split_large_blocks) {
+            return Failure("split_large_blocks requires non_constant_zero_offset");
+        }
+        if (options.workarounds.split_entry_block_for_large_arrays) {
+            return Failure("split_entry_block_for_large_arrays requires non_constant_zero_offset");
+        }
+        if (options.workarounds.guard_conversions_and_bitcasts) {
+            return Failure("guard_conversions_and_bitcasts requires non_constant_zero_offset");
+        }
+        if (options.workarounds.guard_u32_div_mod) {
+            return Failure("guard_u32_div_mod requires non_constant_zero_offset");
+        }
+        if (options.workarounds.guard_subgroup_matrix_operands) {
+            return Failure("guard_subgroup_matrix_operands requires non_constant_zero_offset");
+        }
     }
     TINT_CHECK_RESULT_UNWRAP(immediate_data_layout, core::ir::transform::PrepareImmediateData(
                                                         module, immediate_data_config));
+
+    // CaseSwitchToIfElse runs before GuardControlFlowConditions so that the if-else chain it
+    // produces is also guarded against downstream compilers reconstructing a switch.
+    if (options.workarounds.polyfill_case_switch) {
+        TINT_CHECK_RESULT(raise::CaseSwitchToIfElse(module));
+    }
 
     // GuardControlFlowConditions runs right after PrepareImmediateData so it guards user control
     // flow without guarding synthetic fixed-count loops introduced by later transforms such as
     // ZeroInitWorkgroupMemory, PreservePadding, and DecomposeAccess (which should remain
     // unrollable).
     if (options.workarounds.guard_control_flow_conditions) {
-        TINT_CHECK_RESULT(raise::GuardControlFlowConditions(module, {immediate_data_layout}));
+        TINT_CHECK_RESULT(
+            core::ir::transform::GuardControlFlowConditions(module, {immediate_data_layout}));
     }
 
     core::ir::transform::BinaryPolyfillConfig binary_polyfills;
@@ -159,8 +187,6 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
     core_polyfills.pack_4xu8_clamp = true;
     core_polyfills.pack_unpack_4x8_norm = options.workarounds.polyfill_pack_unpack_4x8_norm;
     core_polyfills.abs_signed_int = true;
-    core_polyfills.length_scalar_float = options.workarounds.polyfill_length_scalar_float;
-    core_polyfills.distance_scalar_float = options.workarounds.polyfill_distance_scalar_float;
     core_polyfills.subgroup_broadcast_f16 = options.workarounds.polyfill_subgroup_broadcast_f16;
     core_polyfills.saturate_as_min_max = options.workarounds.polyfill_saturate_as_min_max_f16;
     core_polyfills.pow = options.workarounds.polyfill_pow;
@@ -244,6 +270,16 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
         TINT_CHECK_RESULT(core::ir::transform::PolyfillBoolVectorDynamicStores(module));
     }
 
+    // Because the guard transform is core dialect-only, the guards for subgroup matrix builtins
+    // need to run before BuiltinPolyfill.
+    {
+        core::ir::transform::GuardOperandsAndResultsConfig guard_config{
+            .immediate_data_layout = immediate_data_layout,
+            .subgroup_matrix_operands = options.workarounds.guard_subgroup_matrix_operands,
+        };
+        TINT_CHECK_RESULT(core::ir::transform::GuardOperandsAndResults(module, guard_config));
+    }
+
     raise::PolyfillConfig config = {
         .disable_robustness = options.disable_robustness,
         .use_vulkan_memory_model = options.extensions.use_vulkan_memory_model,
@@ -273,33 +309,55 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
         TINT_CHECK_RESULT(raise::ReplaceUnsignedCompareZero(module));
     }
 
-    // AMD Mesa front end optimizer bug for unary f32 and f16 negation and abs.
-    // Fixed in 25.3 - See crbug.com/448294721 and crbug.com/500099471
-    raise::UnaryPolyfillConfig unary_polyfill_cfg = {
-        .polyfill_float_negation = options.workarounds.polyfill_float_negation,
-        .polyfill_float_abs = options.workarounds.polyfill_float_abs};
-
-    TINT_CHECK_RESULT(raise::UnaryPolyfill(module, unary_polyfill_cfg));
+    if (options.workarounds.disguise_transpose_matrix_multiply) {
+        TINT_CHECK_RESULT(raise::DisguiseTransposeMatrixMultiply(module));
+    }
 
     // kAllowAnyInputAttachmentIndexType required after ExpandImplicitSplats
     TINT_CHECK_RESULT(raise::HandleMatrixArithmetic(module));
     TINT_CHECK_RESULT(raise::MergeReturn(module));
-    if (options.workarounds.polyfill_case_switch) {
-        TINT_CHECK_RESULT(raise::CaseSwitchToIfElse(module));
-    }
     TINT_CHECK_RESULT(raise::RemoveUnreachableInLoopContinuing(module));
     TINT_CHECK_RESULT(raise::ShaderIO(
-        module, raise::ShaderIOConfig{
-                    .immediate_data_layout = immediate_data_layout,
-                    .colour_index_to_binding_point = options.colour_index_to_binding_point,
-                    .emit_vertex_point_size = options.emit_vertex_point_size,
-                    .polyfill_f16_io = !options.extensions.use_storage_input_output_16,
-                    .polyfill_pixel_center = options.polyfill_pixel_center,
-                    .multisampled_framebuffer_fetch = options.multisampled_framebuffer_fetch,
-                    .scalarize_clip_distances = options.workarounds.scalarize_clip_distances,
-                    .guard_sample_rate_fragment_shaders =
-                        options.workarounds.guard_sample_rate_fragment_shaders,
-                }));
+        module,
+        raise::ShaderIOConfig{
+            .immediate_data_layout = immediate_data_layout,
+            .colour_index_to_binding_point = options.colour_index_to_binding_point,
+            .emit_vertex_point_size = options.emit_vertex_point_size,
+            .polyfill_f16_io = !options.extensions.use_storage_input_output_16,
+            .polyfill_pixel_center = options.polyfill_pixel_center,
+            .multisampled_framebuffer_fetch = options.multisampled_framebuffer_fetch,
+            .scalarize_clip_distances = options.workarounds.scalarize_clip_distances,
+            .guard_sample_rate_fragment_shaders =
+                options.workarounds.guard_sample_rate_fragment_shaders,
+            .guard_subgroup_fragment_shaders = options.workarounds.guard_subgroup_fragment_shaders,
+        }));
+
+    // Must come before DecomposeAccess, as it reads immediate data.
+    if (options.workarounds.split_entry_block_for_large_arrays) {
+        TINT_CHECK_RESULT(core::ir::transform::SplitEntryBlockForLargeArrays(
+            module, {.immediate_data_layout = immediate_data_layout}));
+    }
+
+    // SplitLargeBlocks runs after polyfills and ShaderIO (so instruction counts reflect expanded
+    // blocks) and before DecomposeAccess decomposes immediate data accesses.
+    if (options.workarounds.split_large_blocks) {
+        TINT_CHECK_RESULT(raise::SplitLargeBlocks(module, {immediate_data_layout}));
+    }
+
+    // GuardOperandsAndResults runs after transforms that may introduce conversions, bitcasts, or
+    // integer divisions (BinaryPolyfill, ConversionPolyfill, BuiltinPolyfill, UnaryPolyfill,
+    // HandleMatrixArithmetic, ShaderIO) and before DecomposeAccess decomposes the immediate block.
+    core::ir::transform::GuardOperandsAndResultsConfig guard_config{
+        .immediate_data_layout = immediate_data_layout,
+        .nontrivial_numeric_convert_results = options.workarounds.guard_conversions_and_bitcasts,
+        .int_to_float_bitcast_operands = options.workarounds.guard_conversions_and_bitcasts,
+        .f16_to_int_bitcast_results = options.workarounds.guard_conversions_and_bitcasts,
+        .pack_unpack_and_quantize_results = options.workarounds.guard_conversions_and_bitcasts,
+        .u32_div_mod_lhs_operands = options.workarounds.guard_u32_div_mod,
+    };
+    if (guard_config.AnyEnabled()) {
+        TINT_CHECK_RESULT(core::ir::transform::GuardOperandsAndResults(module, guard_config));
+    }
 
     // Immediate data is decomposed after ShaderIO because ShaderIO can introduce new accesses
     // into the immediate block (frag-depth clamping). Decomposing to a u32 array lets f16
@@ -329,6 +387,10 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
         TINT_CHECK_RESULT(raise::PolyfillNestedAggregateConstruct(module));
     }
 
+    if (options.workarounds.polyfill_bool_vec_construct) {
+        TINT_CHECK_RESULT(raise::PolyfillBoolVecConstruct(module));
+    }
+
     // ForkExplicitLayoutTypes must come after DecomposeAccess, since it rewrites
     // host-shareable array types to use the explicitly laid array type defined by the SPIR-V
     // dialect.
@@ -340,6 +402,12 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
                 }));
 
     TINT_CHECK_RESULT(raise::VarForDynamicIndex(module));
+
+    // Must come after ForkExplicitLayoutTypes and VarForDynamicIndex so any array variables they
+    // introduce are also wrapped.
+    if (options.workarounds.wrap_large_array_variables) {
+        TINT_CHECK_RESULT(core::ir::transform::WrapLargeArrayVariables(module));
+    }
 
     return Success;
 }

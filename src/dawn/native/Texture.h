@@ -41,6 +41,7 @@
 #include "src/dawn/common/ityp_bitset.h"
 #include "src/dawn/native/BlockInfo.h"
 #include "src/dawn/native/ChainUtils.h"
+#include "src/dawn/native/CmdRefed.h"
 #include "src/dawn/native/DeviceGuard.h"
 #include "src/dawn/native/Error.h"
 #include "src/dawn/native/Format.h"
@@ -70,6 +71,11 @@ MaybeValError ValidateTextureDescriptor(
 MaybeValError ValidateTextureViewDescriptor(const DeviceBase* device,
                                             const TextureBase* texture,
                                             const UnpackedPtr<TextureViewDescriptor>& descriptor);
+// Validates that `view` (which must be a valid non-error view) matches its texture's compatibility
+// `textureBindingViewDimension` and full array layer range when FlexibleTextureViews is not
+// enabled.
+MaybeValError ValidateTextureBindingViewDimension(const DeviceBase* device,
+                                                  const TextureViewBase* view);
 ResultOrValError<TextureViewDescriptor> GetTextureViewDescriptorWithDefaults(
     const TextureBase* texture,
     const TextureViewDescriptor* descriptor);
@@ -80,7 +86,7 @@ bool IsValidSampleCount(uint32_t sampleCount);
 MaybeError ValidateTextureAllocationSizeForTesting(const DeviceBase* device,
                                                    const TextureDescriptor* descriptor);
 
-MaybeError VerifyBaseLevelFootprint(const DeviceBase* device, const TextureDescriptor* descriptor);
+MaybeError VerifyTextureFootprint(const DeviceBase* device, const TextureDescriptor* descriptor);
 
 // Computes a swizzle which, when applied, is equivalent to applying `firstSwizzle`
 // then `secondSwizzle`, like the order of WGSL swizzles (`value.rgba.rgba`).
@@ -151,7 +157,7 @@ struct TextureViewCacheFuncs {
     bool operator()(const TextureViewQuery& a, const TextureViewQuery& b) const;
 };
 
-class TextureBase : public RefCountedWithExternalCount<SharedResource> {
+class TextureBase : public RefCountedWithExternalCount<SharedResource>, public CmdRefed {
   public:
     enum class ClearValue { Zero, NonZero };
 
@@ -349,7 +355,7 @@ ResultOrUnknownError<Ref<TextureViewBase>> TextureBase::GetOrCreateViewFromCache
     return mTextureViewCache->GetOrCreate(query, createFn);
 }
 
-class TextureViewBase : public ApiObjectBase {
+class TextureViewBase : public ApiObjectBase, public CmdRefed {
   public:
     TextureViewBase(TextureBase* texture, const UnpackedPtr<TextureViewDescriptor>& descriptor);
     ~TextureViewBase() override;

@@ -115,12 +115,12 @@ kernel void entry() {
       if (all((tint_loop_idx == uint2(0u)))) {
         break;
       }
-      {
-        uint const tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint const tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-        if (true) { break; }
+      uint const tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint const tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      if (true) {
+        break;
       }
     }
   }
@@ -146,8 +146,8 @@ using namespace metal;
 kernel void entry() {
   {
     while(true) {
-      {
-        if (true) { break; }
+      if (true) {
+        break;
       }
     }
   }
@@ -182,12 +182,12 @@ kernel void entry() {
         break;
       }
       bool v = true;
-      {
-        uint const tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint const tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-        if (v) { break; }
+      uint const tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint const tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      if (v) {
+        break;
       }
     }
   }
@@ -218,8 +218,8 @@ kernel void entry() {
   {
     while(true) {
       bool v = true;
-      {
-        if (v) { break; }
+      if (v) {
+        break;
       }
     }
   }
@@ -255,12 +255,12 @@ kernel void entry() {
       if (all((tint_loop_idx == uint2(0u)))) {
         break;
       }
-      {
-        uint const tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint const tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-        if (v) { break; }
+      uint const tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint const tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      if (v) {
+        break;
       }
     }
   }
@@ -292,8 +292,8 @@ kernel void entry() {
   {
     bool v = true;
     while(true) {
-      {
-        if (v) { break; }
+      if (v) {
+        break;
       }
     }
   }
@@ -342,9 +342,7 @@ kernel void entry() {
       } else {
         break;
       }
-      {
-        v = (v + 1u);
-      }
+      v = (v + 1u);
     }
   }
 }

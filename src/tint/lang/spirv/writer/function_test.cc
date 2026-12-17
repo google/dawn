@@ -868,5 +868,33 @@ TEST_F(SpirvWriterTest, Function_ShaderIO_GuardSampleRateFragmentShaders_PixelRa
     EXPECT_THAT(output_, testing::Not(testing::HasSubstr("OpBranchConditional")));
 }
 
+TEST_F(SpirvWriterTest, Function_ShaderIO_GuardSubgroupFragmentShaders_UsesSubgroups) {
+    auto* func = b.Function("main", ty.vec4f(), core::ir::Function::PipelineStage::kFragment);
+    func->SetReturnLocation(0);
+    b.Append(func->Block(), [&] {
+        auto* v = b.Call(ty.f32(), core::BuiltinFn::kSubgroupBroadcastFirst, 1_f);
+        b.Return(func, b.Construct(ty.vec4f(), v, 0_f, 0_f, 1_f));
+    });
+
+    Options options;
+    options.workarounds.guard_subgroup_fragment_shaders = true;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure() << output_;
+    EXPECT_INST("OpDecorate %main_position_Input BuiltIn FragCoord");
+    EXPECT_INST("OpINotEqual");
+}
+
+TEST_F(SpirvWriterTest, Function_ShaderIO_GuardSubgroupFragmentShaders_NoSubgroupsUnchanged) {
+    auto* func = b.Function("main", ty.vec4f(), core::ir::Function::PipelineStage::kFragment);
+    func->SetReturnLocation(0);
+    b.Append(func->Block(), [&] { b.Return(func, b.Splat(ty.vec4f(), 0_f)); });
+
+    Options options;
+    options.workarounds.guard_subgroup_fragment_shaders = true;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure() << output_;
+    EXPECT_THAT(output_, testing::Not(testing::HasSubstr("FragCoord")));
+}
+
 }  // namespace
 }  // namespace tint::spirv::writer

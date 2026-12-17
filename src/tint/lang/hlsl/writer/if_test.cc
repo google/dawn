@@ -315,5 +315,38 @@ void main() {
 )");
 }
 
+TEST_F(HlslWriterTest, IfMutatesVarLoadedBeforeIf) {
+    auto* func = b.ComputeFunction("main");
+    b.Append(func->Block(), [&] {
+        auto* x = b.Var("x", 1_i);
+        auto* cond = b.Var("cond", true);
+        auto* val = b.Load(x);
+        auto* if_ = b.If(b.Load(cond));
+        b.Append(if_->True(), [&] {
+            b.Store(x, 42_i);
+            b.ExitIf(if_);
+        });
+        b.Let("res", val);
+        b.Return(func);
+    });
+
+    auto result = Generate();
+    ASSERT_EQ(result, Success) << result.Failure().reason << output_.hlsl;
+
+    EXPECT_EQ(output_.hlsl, R"(
+[numthreads(1, 1, 1)]
+void main() {
+  int x = int(1);
+  bool cond = true;
+  int v = x;
+  if (cond) {
+    x = int(42);
+  }
+  int res = v;
+}
+
+)");
+}
+
 }  // namespace
 }  // namespace tint::hlsl::writer

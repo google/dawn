@@ -10,9 +10,7 @@ void v_2(uint offset, float obj[4]) {
         break;
       }
       v_1.Store((offset + (v_3 * 4u)), asuint(obj[v_3]));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -28,9 +26,7 @@ ary_ret v_4(uint offset) {
         break;
       }
       a[v_5] = asfloat(v.Load((offset + (v_5 * 4u))));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   float v_6[4] = a;

@@ -65,7 +65,6 @@ if (tint_build_unittests) {
       "${tint_src_dir}/lang/core/type:unittests",
       "${tint_src_dir}/utils",
       "${tint_src_dir}/utils:unittests",
-      "${tint_src_dir}/utils/bytes:unittests",
       "${tint_src_dir}/utils/command:unittests",
       "${tint_src_dir}/utils/containers",
       "${tint_src_dir}/utils/containers:unittests",
@@ -164,7 +163,7 @@ if (tint_build_unittests) {
         "${tint_src_dir}/lang/wgsl/reader/lower:unittests",
         "${tint_src_dir}/lang/wgsl/reader/parser:unittests",
         "${tint_src_dir}/lang/wgsl/reader/program_to_ir:unittests",
-        "${tint_src_dir}/lang/wgsl/resolver:unittests",
+        "${tint_src_dir}/lang/wgsl/reader/validation:unittests",
       ]
     }
 
@@ -175,6 +174,7 @@ if (tint_build_unittests) {
         "${tint_src_dir}/lang/wgsl/ast:unittests",
         "${tint_src_dir}/lang/wgsl/ir:unittests",
         "${tint_src_dir}/lang/wgsl/program:unittests",
+        "${tint_src_dir}/lang/wgsl/resolver:unittests",
         "${tint_src_dir}/lang/wgsl/sem:unittests",
       ]
     }

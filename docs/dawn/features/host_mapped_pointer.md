@@ -43,6 +43,8 @@ wgpu::Buffer buffer = device.CreateBuffer(&bufferDesc);
 
 It's expected that the memory pages from wrapped host allocations and mapped files are made resident and then pinned at the time of buffer creation. Thus, the memory should not be paged out when used on the GPU. Explicitly requesting that it be decommitted, for example using `madvise` with `MADV_DONTNEED` or `VirtualFree` with `MEM_DECOMMIT` is undefined behavior.
 
+> **Windows D3D12 note (crbug.com/594518675):** Due to a Windows D3D12 bug where releasing a heap created via `OpenExistingHeapFromAddress` can defer unsecuring the backing pages to another thread, calling `VirtualFree` or `UnmapViewOfFile` immediately inside `disposeCallback` may transiently fail with `ERROR_INVALID_PARAMETER` (`NTSTATUS 0xC0000045`). Callers on Windows should retry `VirtualFree`/`UnmapViewOfFile` with a short sleep/backoff on `ERROR_INVALID_PARAMETER` until the OS fix is available.
+
 ## TODO(crbug.com/dawn/2018):
  - Investigate adding a chained struct for importing from a Windows file HANDLE
  - Expose alignment as a proper WebGPU limit.

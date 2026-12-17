@@ -69,7 +69,7 @@ if (checkout_v8 && dawn_node) {
     public_deps = [
       "${dawn_abseil_dir}:absl",
       "${dawn_root}/src/dawn/common",
-      "//third_party/zlib:minizip",
+      "//third_party/minizip",
     ]
   }
 

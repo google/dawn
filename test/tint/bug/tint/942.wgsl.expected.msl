@@ -40,9 +40,7 @@ void main_inner(uint3 WorkGroupID, uint3 LocalInvocationID, uint tint_local_inde
         break;
       }
       (*tint_module_vars.tile)[(v / 256u)][(v % 256u)].packed = packed_float3(float3(0.0f));
-      {
-        idx = (idx + 64u);
-      }
+      idx = (idx + 64u);
     }
   }
   (threadgroup_barrier(mem_flags::mem_threadgroup));
@@ -73,14 +71,10 @@ void main_inner(uint3 WorkGroupID, uint3 LocalInvocationID, uint tint_local_inde
           float2 const v_4 = (float2(loadIndex) + float2(0.25f));
           float2 const v_5 = (v_4 / float2(dims));
           (*v_3) = packed_float3(tint_module_vars.inputTex.sample(tint_module_vars.samp, v_5, level(0.0f)).xyz);
-          {
-            c = (c + 1u);
-          }
+          c = (c + 1u);
         }
       }
-      {
-        r = (r + 1u);
-      }
+      r = (r + 1u);
     }
   }
   (threadgroup_barrier(mem_flags::mem_threadgroup));
@@ -132,26 +126,20 @@ void main_inner(uint3 WorkGroupID, uint3 LocalInvocationID, uint tint_local_inde
                 float3 const v_8 = acc;
                 float const v_9 = (1.0f / float((*tint_module_vars.params).filterDim));
                 acc = (v_8 + (v_9 * float3((*tint_module_vars.tile)[r][min(i, 255u)].packed)));
-                {
-                  uint const tint_low_inc = (tint_loop_idx.x - 1u);
-                  tint_loop_idx.x = tint_low_inc;
-                  uint const tint_carry = uint((tint_low_inc == 4294967295u));
-                  tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-                  f = (f + 1u);
-                }
+                uint const tint_low_inc = (tint_loop_idx.x - 1u);
+                tint_loop_idx.x = tint_low_inc;
+                uint const tint_carry = uint((tint_low_inc == 4294967295u));
+                tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+                f = (f + 1u);
               }
             }
             uint2 const v_10 = writeIndex;
             (tint_module_vars.outputTex.write(float4(acc, 1.0f), v_10));
           }
-          {
-            c = (c + 1u);
-          }
+          c = (c + 1u);
         }
       }
-      {
-        r = (r + 1u);
-      }
+      r = (r + 1u);
     }
   }
 }

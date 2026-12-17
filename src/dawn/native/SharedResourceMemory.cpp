@@ -66,10 +66,6 @@ bool SharedResourceMemoryContents::HasExclusiveReadAccess() const {
     return mSharedResourceAccessState == SharedResourceAccessState::ExclusiveRead;
 }
 
-int SharedResourceMemoryContents::GetReadAccessCount() const {
-    return mReadAccessCount;
-}
-
 bool SharedResourceMemoryContents::HasAccess() const {
     return mSharedResourceAccessState != SharedResourceAccessState::NotAccessed;
 }

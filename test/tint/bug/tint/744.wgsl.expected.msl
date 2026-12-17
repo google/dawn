@@ -51,13 +51,11 @@ void main_inner(uint3 global_id, tint_module_vars_struct tint_module_vars) {
       uint const a = (i + (resultCell.x * dimInner));
       uint const b = (resultCell.y + (i * dimOutter));
       result = (result + ((*tint_module_vars.firstMatrix).numbers[min(a, (v.tint_array_length_0_2 - 1u))] * (*tint_module_vars.secondMatrix).numbers[min(b, (v.tint_array_length_0_3 - 1u))]));
-      {
-        uint const tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint const tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-        i = (i + 1u);
-      }
+      uint const tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint const tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      i = (i + 1u);
     }
   }
   uint const index = (resultCell.y + (resultCell.x * dimOutter));

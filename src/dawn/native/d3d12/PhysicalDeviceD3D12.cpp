@@ -154,6 +154,7 @@ void PhysicalDevice::InitializeSupportedFeaturesImpl() {
     EnableFeature(Feature::TextureCompressionBC);
     EnableFeature(Feature::TextureCompressionBCSliced3D);
     EnableFeature(Feature::DawnMultiPlanarFormats);
+    EnableFeature(Feature::DawnMultiPlanarPlaneCopy);
     EnableFeature(Feature::Depth32FloatStencil8);
     EnableFeature(Feature::IndirectFirstInstance);
     EnableFeature(Feature::RG11B10UfloatRenderable);
@@ -217,14 +218,9 @@ void PhysicalDevice::InitializeSupportedFeaturesImpl() {
         D3D12_FEATURE_DATA_LINEAR_ALGEBRA_SUPPORT linearAlgebraSupport = {};
         hr = mD3d12Device->CheckFeatureSupport(D3D12_FEATURE_LINEAR_ALGEBRA_SUPPORT,
                                                &linearAlgebraSupport, sizeof(linearAlgebraSupport));
-        // Some preview drivers do not report D3D12_LINEAR_ALGEBRA_TIER_1_0, but do return valid
-        // operation-specific wave-matrix configurations. Use those configurations as a fallback
-        // capability signal while the D3D12 linear-algebra API is still experimental.
-        // TODO(crbug.com/549226780): Remove the fallback once the D3D12 linear-algebra API is no
-        // longer experimental.
         const bool supportsLinearAlgebra =
-            (SUCCEEDED(hr) &&
-             linearAlgebraSupport.LinearAlgebraTier >= D3D12_LINEAR_ALGEBRA_TIER_1_0) ||
+            SUCCEEDED(hr) &&
+            linearAlgebraSupport.LinearAlgebraTier >= D3D12_LINEAR_ALGEBRA_TIER_1_0 &&
             !mDeviceInfo.linAlgWaveMatrixMultiplyEntries.empty();
         if (mDeviceInfo.supportsWaveOps && supportsLinearAlgebra) {
             EnableFeature(Feature::ChromiumExperimentalSubgroupMatrix);
@@ -533,15 +529,14 @@ FeatureValidationResult PhysicalDevice::ValidateFeatureSupportedWithTogglesImpl(
                                     feature));
             }
             break;
-        // Subgroup matrix produces incorrect results on Intel drivers through 101.9034.
-        // Fixed on Intel driver >=101.9150.
+        // Subgroup matrix produces incorrect results on Intel drivers < 101.9261.
         case wgpu::FeatureName::ChromiumExperimentalSubgroupMatrix: {
-            const gpu_info::IntelWindowsDriverVersion kBuggyDriverVersion = {32, 0, 101, 9034};
+            const gpu_info::IntelWindowsDriverVersion kBuggyDriverVersion = {32, 0, 101, 9261};
             if (gpu_info::IsIntel(GetVendorId()) &&
-                gpu_info::IntelWindowsDriverVersion(GetDriverVersion()) <= kBuggyDriverVersion &&
+                gpu_info::IntelWindowsDriverVersion(GetDriverVersion()) < kBuggyDriverVersion &&
                 !toggles.IsEnabled(Toggle::D3D12ForceEnableSubgroupMatrixOnBuggyIntelDrivers)) {
                 return FeatureValidationResult(
-                    absl::StrFormat("Intel D3D12 drivers through version 101.9034 require "
+                    absl::StrFormat("Intel D3D12 drivers version < 101.9261 require "
                                     "`d3d12_force_enable_subgroup_matrix_on_buggy_intel_drivers` "
                                     "to enable %s.",
                                     feature));
@@ -721,6 +716,7 @@ void PhysicalDevice::SetupBackendAdapterToggles(dawn::platform::Platform* platfo
 }
 
 void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platform,
+                                               const FeaturesSet& requiredFeatures,
                                                TogglesState* deviceToggles) const {
 #ifdef DAWN_USE_BUILT_DXC
     const bool dxcAvailable = true;

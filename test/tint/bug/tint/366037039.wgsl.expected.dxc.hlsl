@@ -23,9 +23,7 @@ void v(uint offset, uint3 obj[4]) {
         break;
       }
       sbuffer.Store3((offset + (v_1 * 16u)), obj[v_1]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -48,9 +46,7 @@ ary_ret v_4(uint offset) {
         break;
       }
       a[v_5] = sbuffer.Load3((offset + (v_5 * 16u)));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   uint3 v_6[4] = a;
@@ -76,9 +72,7 @@ ary_ret_1 v_12(uint start_byte_offset) {
         break;
       }
       a[v_13] = ubuffer[((start_byte_offset + (v_13 * 16u)) / 16u)].xyz;
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   uint3 v_14[4] = a;
@@ -107,9 +101,7 @@ void foo_inner(uint tint_local_index) {
         break;
       }
       wbuffer.c[v_21] = (0u).xxx;
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   GroupMemoryBarrierWithGroupSync();

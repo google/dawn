@@ -55,8 +55,13 @@ struct FuzzedOptions {
     bool hoist_constant_array_initializers;
     bool polyfill_pack_unpack_4x8_norm;
     bool polyfill_bool_vec_dynamic_load;
-    bool limit_storage_buffer_key_length;
+    bool limit_member_key_length;
     bool polyfill_pow;
+    bool guard_control_flow_conditions;
+    bool split_entry_block_for_large_arrays;
+    bool guard_conversions_and_bitcasts;
+    bool guard_u32_div_mod;
+    bool wrap_large_array_variables;
 
     /// Reflect the fields of this class so that it can be used by tint::ForeachField()
     TINT_REFLECT(FuzzedOptions,
@@ -72,8 +77,13 @@ struct FuzzedOptions {
                  hoist_constant_array_initializers,
                  polyfill_pack_unpack_4x8_norm,
                  polyfill_bool_vec_dynamic_load,
-                 limit_storage_buffer_key_length,
-                 polyfill_pow);
+                 limit_member_key_length,
+                 polyfill_pow,
+                 guard_control_flow_conditions,
+                 split_entry_block_for_large_arrays,
+                 guard_conversions_and_bitcasts,
+                 guard_u32_div_mod,
+                 wrap_large_array_variables);
     TINT_REFLECT_HASH_CODE(FuzzedOptions);
 };
 
@@ -123,9 +133,16 @@ Result<SuccessType> IRFuzzer(core::ir::Module& module,
         fuzzed_options.polyfill_pack_unpack_4x8_norm;
     options.workarounds.polyfill_bool_vec_dynamic_load =
         fuzzed_options.polyfill_bool_vec_dynamic_load;
-    options.workarounds.limit_storage_buffer_key_length =
-        fuzzed_options.limit_storage_buffer_key_length;
+    options.workarounds.limit_member_key_length = fuzzed_options.limit_member_key_length;
     options.workarounds.polyfill_pow = fuzzed_options.polyfill_pow;
+    options.workarounds.guard_control_flow_conditions =
+        fuzzed_options.guard_control_flow_conditions;
+    options.workarounds.split_entry_block_for_large_arrays =
+        fuzzed_options.split_entry_block_for_large_arrays;
+    options.workarounds.guard_conversions_and_bitcasts =
+        fuzzed_options.guard_conversions_and_bitcasts;
+    options.workarounds.guard_u32_div_mod = fuzzed_options.guard_u32_div_mod;
+    options.workarounds.wrap_large_array_variables = fuzzed_options.wrap_large_array_variables;
 
     options.version = Version(Version::Standard::kES, 3, 1);
 
@@ -140,6 +157,12 @@ Result<SuccessType> IRFuzzer(core::ir::Module& module,
         next_immediate_offset += count * 4;
         return offset;
     };
+
+    if (fuzzed_options.guard_control_flow_conditions ||
+        fuzzed_options.split_entry_block_for_large_arrays ||
+        fuzzed_options.guard_conversions_and_bitcasts || fuzzed_options.guard_u32_div_mod) {
+        options.non_constant_zero_offset = builtin_immediate();
+    }
 
     if (fuzzed_options.use_array_length_from_immediate && !options.bindings.storage.empty()) {
         options.array_length_from_immediate.buffer_sizes_offset =

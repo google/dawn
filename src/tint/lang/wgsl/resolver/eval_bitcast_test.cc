@@ -175,7 +175,7 @@ INSTANTIATE_TEST_SUITE_P(
         Success(Val(AInt(u32::Highest())), Val(u32::Highest())),                      //
         Success(Val(AInt(u32::Lowest())), Val(u32::Lowest())),                        //
         Success(Val(AInt(i32::Highest())), Val(tint::Bitcast<u32>(i32::Highest()))),  //
-        Success(Val(AInt(i32::Lowest())), Val(tint::Bitcast<u32>(i32::Lowest()))),    //
+        Success(Val(0x80000000_a), Val(0x80000000_u)),                                //
         Success(Val(AInt(i32::Highest())), Val(i32::Highest())),                      //
         Success(Val(AInt(i32::Lowest())), Val(i32::Lowest())),                        //
 
@@ -188,7 +188,7 @@ INSTANTIATE_TEST_SUITE_P(
         // Vector tests
         Success(Vec(0_u, 1_u, 123_u), Vec(0_i, 1_i, 123_i)),
         Success(Vec(0.0_f, 1.0_f, 123.0_f), Vec(0_i, 0x3F800000_i, 0x42F60000_i)),
-        Success(Vec(0xffffffff_a, -1_a), Vec(0xffffffff_u, 0xffffffff_u)),
+        Success(Vec(0xffffffff_a, 1_a), Vec(0xffffffff_u, 1_u)),
 
         // Unrepresentable
         Failure<f32>(Val(nan_as_u32)),                 //
@@ -210,9 +210,13 @@ INSTANTIATE_TEST_SUITE_P(
         Failure<vec2<f32>>(Vec(0_u, neg_inf_as_u32)),  //
         Failure<vec2<f32>>(Vec(0_i, neg_inf_as_i32)),  //
 
-        // Abstract too large
+        // Abstract out of range
+        Failure<u32>(Val(-1_a)),                             //
+        Failure<u32>(Val(AInt(i32::Lowest()))),              //
         Failure<u32>(Val(u32_highest_plus_one)),             //
         Failure<u32>(Val(i32_lowest_minus_one)),             //
+        Failure<vec2<u32>>(Vec(0xffffffff_a, -1_a)),         //
+        Failure<vec2<u32>>(Vec(AInt(i32::Lowest()), 0_a)),   //
         Failure<vec2<u32>>(Vec(0_a, u32_highest_plus_one)),  //
         Failure<vec2<u32>>(Vec(i32_lowest_minus_one, 0_a)),  //
     }));

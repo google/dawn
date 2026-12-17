@@ -484,6 +484,24 @@ TEST_P(SpotTests, ImportBuffer) {
     auto buffer = wgpu::Buffer::Acquire(cBuffer);
 }
 
+TEST_P(SpotTests, CreateSurfaceSelectorNotNullTerminated) {
+    EM_ASM({
+        const canvas = document.createElement('canvas');
+        canvas.id = 'spotTestCanvas';
+        document.body.appendChild(canvas);
+    });
+
+    // The selector's length excludes the trailing 'X'.
+    static constexpr char kSelector[] = "#spotTestCanvasX";
+    wgpu::EmscriptenSurfaceSourceCanvasHTMLSelector canvasDesc;
+    canvasDesc.selector = wgpu::StringView(kSelector, sizeof(kSelector) - 2);
+    wgpu::SurfaceDescriptor surfaceDesc{.nextInChain = &canvasDesc};
+    wgpu::Surface surface = mInstance.CreateSurface(&surfaceDesc);
+    EXPECT_TRUE(surface);
+
+    EM_ASM({ document.getElementById('spotTestCanvas').remove(); });
+}
+
 TEST_P(SpotTests, MapReadGetMappedRange) {
     wgpu::BufferDescriptor readbackDesc{
         .usage = wgpu::BufferUsage::CopyDst | wgpu::BufferUsage::MapRead,

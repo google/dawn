@@ -97,6 +97,12 @@ class ResourceAllocatorManager {
 
     void Tick(ExecutionSerial lastCompletedSerial);
 
+    void FreeRecycledAllocations();
+
+    // Returns the last serial that an object is pending deletion after or
+    // kBeginningOfGPUTime if no objects are pending deletion.
+    ExecutionSerial GetLastPendingDeletionSerial() const;
+
     uint64_t GetTotalAllocatedMemory() const;
     uint64_t GetTotalUsedMemory() const;
 
@@ -114,8 +120,6 @@ class ResourceAllocatorManager {
         const D3D12_RESOURCE_DESC& resourceDescriptor,
         const D3D12_CLEAR_VALUE* optimizedClearValue,
         D3D12_RESOURCE_STATES initialUsage);
-
-    void FreeRecycledAllocations();
 
     raw_ptr<Device> mDevice;
 

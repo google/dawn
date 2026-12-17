@@ -640,10 +640,10 @@ ResultOrError<VulkanDeviceKnobs> Device::CreateDevice(VkPhysicalDevice vkPhysica
         featuresChain.Add(&usedKnobs.shaderSubgroupUniformControlFlowFeatures);
     }
 
-    if (mDeviceInfo.HasExt(DeviceExt::ZeroInitializeWorkgroupMemory)) {
+    if (IsToggleEnabled(Toggle::VulkanUseZeroInitializeWorkgroupMemoryExtension)) {
         DAWN_ASSERT(usedKnobs.HasExt(DeviceExt::ZeroInitializeWorkgroupMemory));
 
-        // Always allow initializing workgroup memory with OpConstantNull when available.
+        // Allow initializing workgroup memory with OpConstantNull when available and enabled.
         // Note that the driver still won't initialize workgroup memory unless the workgroup
         // variable is explicitly initialized with OpConstantNull.
         usedKnobs.zeroInitializeWorkgroupMemoryFeatures =
@@ -977,7 +977,7 @@ MaybeError Device::CopyFromStagingToTextureImpl(BufferBase* source,
 
     SubresourceRange range = GetSubresourcesAffectedByCopy(dst, copySizePixels);
 
-    if (IsCompleteSubresourceCopiedTo(dst.texture.Get(), copySizePixels, subresource.mipLevel,
+    if (IsCompleteSubresourceCopiedTo(dst.texture, copySizePixels, subresource.mipLevel,
                                       dst.aspect)) {
         // Since texture has been overwritten, it has been "initialized"
         dst.texture->SetIsSubresourceContentInitialized(true, range);

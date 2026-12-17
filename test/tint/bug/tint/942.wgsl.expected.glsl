@@ -27,9 +27,7 @@ void main_inner(uvec3 WorkGroupID, uvec3 LocalInvocationID, uint tint_local_inde
         break;
       }
       tile[(v_3 / 256u)][(v_3 % 256u)] = vec3(0.0f);
-      {
-        idx = (idx + 64u);
-      }
+      idx = (idx + 64u);
     }
   }
   barrier();
@@ -62,14 +60,10 @@ void main_inner(uvec3 WorkGroupID, uvec3 LocalInvocationID, uint tint_local_inde
           uint v_9 = ((4u * LocalInvocationID.x) + c);
           vec2 v_10 = (vec2(loadIndex) + vec2(0.25f));
           tile[v_8][v_9] = textureLod(inputTex_samp, (v_10 / vec2(dims)), 0.0f).xyz;
-          {
-            c = (c + 1u);
-          }
+          c = (c + 1u);
         }
       }
-      {
-        r = (r + 1u);
-      }
+      r = (r + 1u);
     }
   }
   barrier();
@@ -126,27 +120,21 @@ void main_inner(uvec3 WorkGroupID, uvec3 LocalInvocationID, uint tint_local_inde
                 uint v_18 = r;
                 uint v_19 = min(i, 255u);
                 acc = (v_15 + (v_17 * tile[v_18][v_19]));
-                {
-                  uint tint_low_inc = (tint_loop_idx.x - 1u);
-                  tint_loop_idx.x = tint_low_inc;
-                  uint tint_carry = uint((tint_low_inc == 4294967295u));
-                  tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-                  f = (f + 1u);
-                }
+                uint tint_low_inc = (tint_loop_idx.x - 1u);
+                tint_loop_idx.x = tint_low_inc;
+                uint tint_carry = uint((tint_low_inc == 4294967295u));
+                tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+                f = (f + 1u);
               }
             }
             uvec2 v_20 = writeIndex;
             vec4 v_21 = vec4(acc, 1.0f);
             imageStore(outputTex, ivec2(v_20), v_21);
           }
-          {
-            c = (c + 1u);
-          }
+          c = (c + 1u);
         }
       }
-      {
-        r = (r + 1u);
-      }
+      r = (r + 1u);
     }
   }
 }

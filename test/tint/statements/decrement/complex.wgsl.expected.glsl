@@ -54,20 +54,18 @@ void main() {
       } else {
         break;
       }
-      {
-        uint tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-        int v_9 = idx4();
-        int v_10 = idx5();
-        uint v_11 = (uint(v_1.inner.length()) - 1u);
-        uint v_12 = min(uint(v_9), v_11);
-        uint v_13 = min(uint(v_10), 3u);
-        int v_14 = idx6();
-        int v_15 = int((uint(v_1.inner[v_12].a[v_13][min(uint(v_14), 3u)]) - 1u));
-        v_1.inner[v_12].a[v_13][min(uint(v_14), 3u)] = v_15;
-      }
+      uint tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      int v_9 = idx4();
+      int v_10 = idx5();
+      uint v_11 = (uint(v_1.inner.length()) - 1u);
+      uint v_12 = min(uint(v_9), v_11);
+      uint v_13 = min(uint(v_10), 3u);
+      int v_14 = idx6();
+      int v_15 = int((uint(v_1.inner[v_12].a[v_13][min(uint(v_14), 3u)]) - 1u));
+      v_1.inner[v_12].a[v_13][min(uint(v_14), 3u)] = v_15;
     }
   }
 }

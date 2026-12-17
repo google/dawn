@@ -15,9 +15,7 @@ void main_inner(uint tint_local_index) {
         break;
       }
       b[((v_2 * 4u) / 4u)] = 0u;
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   GroupMemoryBarrierWithGroupSync();
@@ -33,9 +31,7 @@ void main_inner(uint tint_local_index) {
       v.GetDimensions(v_4);
       uint v_5 = ((v_4 / 4u) - 1u);
       b[(v_3 / 4u)] = v.Load((0u + (min(uint(i), v_5) * 4u)));
-      {
-        i = asint((asuint(i) + 1u));
-      }
+      i = asint((asuint(i) + 1u));
     }
   }
   GroupMemoryBarrierWithGroupSync();
@@ -52,9 +48,7 @@ void main_inner(uint tint_local_index) {
       uint v_8 = (min(uint(i), v_7) * 4u);
       uint v_9 = ((min(uint(i), (64u - 1u)) * 4u) / 4u);
       v_1.Store((0u + v_8), b[v_9]);
-      {
-        i = asint((asuint(i) + 1u));
-      }
+      i = asint((asuint(i) + 1u));
     }
   }
 }

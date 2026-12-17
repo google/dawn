@@ -305,6 +305,10 @@ MaybeError Texture::InitializeAsInternalTexture() {
         device->AllocateMemory(resourceHeapKind, resourceDescriptor, D3D12_RESOURCE_STATE_COMMON,
                                bytesPerBlock, forceAllocateAsCommittedResource));
 
+    // The allocator may have padded the resource with extra array slices (see
+    // Toggle::D3D12AllocateExtraMemoryFor2DArrayColorTexture), so record the real size.
+    mAllocatedSize.depthOrArrayLayers = GetD3D12Resource()->GetDesc().DepthOrArraySize;
+
     SetLabelImpl();
 
     if (applyForceClearCopyableDepthStencilTextureOnCreationToggle ||
@@ -344,7 +348,9 @@ MaybeError Texture::InitializeAsSwapChainTexture(ComPtr<ID3D12Resource> d3d12Tex
 }
 
 Texture::Texture(Device* device, const UnpackedPtr<TextureDescriptor>& descriptor)
-    : Base(device, descriptor), mSubresourceStateAndDecay(InitialSubresourceStateAndDecay()) {}
+    : Base(device, descriptor),
+      mAllocatedSize(descriptor->size),
+      mSubresourceStateAndDecay(InitialSubresourceStateAndDecay()) {}
 
 Texture::~Texture() = default;
 
@@ -368,11 +374,16 @@ D3D12_RESOURCE_FLAGS Texture::GetD3D12ResourceFlags() const {
     return mD3D12ResourceFlags;
 }
 
+const Extent3D& Texture::GetAllocatedSize() const {
+    return mAllocatedSize;
+}
+
 DXGI_FORMAT Texture::GetD3D12CopyableSubresourceFormat(Aspect aspect) const {
     DAWN_ASSERT(GetFormat().aspects & aspect);
 
-    wgpu::TextureFormat format = GetFormat().format;
-    switch (format) {
+    // Depth/stencil must come before the single-planar return below. GetD3D12Format() maps
+    // Stencil8 to a typeless R24G8 format, but copies of its stencil aspect need R8_UINT.
+    switch (GetFormat().format) {
         case wgpu::TextureFormat::Depth24PlusStencil8:
         case wgpu::TextureFormat::Depth32FloatStencil8:
         case wgpu::TextureFormat::Stencil8:
@@ -381,7 +392,7 @@ DXGI_FORMAT Texture::GetD3D12CopyableSubresourceFormat(Aspect aspect) const {
                     // The depth24 part of a D24_UNORM_S8_UINT texture cannot be copied with D3D and
                     // is also not supported by WebGPU.
                     // See https://gpuweb.github.io/gpuweb/#depth-formats
-                    DAWN_ASSERT(format == wgpu::TextureFormat::Depth32FloatStencil8);
+                    DAWN_ASSERT(GetFormat().format == wgpu::TextureFormat::Depth32FloatStencil8);
                     return DXGI_FORMAT_R32_FLOAT;
                 case Aspect::Stencil:
                     return DXGI_FORMAT_R8_UINT;
@@ -389,9 +400,18 @@ DXGI_FORMAT Texture::GetD3D12CopyableSubresourceFormat(Aspect aspect) const {
                     DAWN_UNREACHABLE();
             }
         default:
-            DAWN_ASSERT(HasOneBit(GetFormat().aspects));
-            return GetD3D12Format();
+            break;
     }
+
+    // Each plane of a multi-planar color format is a subresource with the plane's own format,
+    // for example R8Unorm for the Y plane and RG8Unorm for the UV plane of NV12.
+    if (GetFormat().IsMultiPlanar()) {
+        return d3d::DXGITextureFormat(GetDevice(), GetFormat().GetAspectInfo(aspect).format);
+    }
+
+    // Any other format has exactly one aspect, so the format maps directly to DXGI.
+    DAWN_ASSERT(HasOneBit(GetFormat().aspects));
+    return GetD3D12Format();
 }
 
 MaybeError Texture::SynchronizeTextureBeforeUse(CommandRecordingContext* commandContext) {
@@ -594,13 +614,17 @@ void Texture::TransitionSubresourceRange(std::vector<D3D12_RESOURCE_BARRIER>* ba
     barrier.Transition.StateBefore = lastState;
     barrier.Transition.StateAfter = newState;
 
+    // If the allocation is padded, ALL_SUBRESOURCES would also transition the extra array slices,
+    // which must never be accessed.
+    const bool isPadded = GetAllocatedSize().depthOrArrayLayers != GetBaseSize().depthOrArrayLayers;
     // Currently Stencil8 is implemented with DXGI_FORMAT_D24_UNORM_S8_UINT, while we can only
     // choose the stencil aspect for Stencil8 textures, so actually we cannot select the full
     // subresource range on the Stencil8 textures.
-    bool isFullRange =
-        range.baseArrayLayer == 0 && range.baseMipLevel == 0 &&
-        range.layerCount == GetArrayLayers() && range.levelCount == GetNumMipLevels() &&
-        range.aspects == GetFormat().aspects && GetFormat().format != wgpu::TextureFormat::Stencil8;
+    bool isFullRange = range.baseArrayLayer == 0 && range.baseMipLevel == 0 &&
+                       range.layerCount == GetArrayLayers() &&
+                       range.levelCount == GetNumMipLevels() &&
+                       range.aspects == GetFormat().aspects &&
+                       GetFormat().format != wgpu::TextureFormat::Stencil8 && !isPadded;
 
     // Use a single transition for all subresources if possible.
     if (isFullRange) {
@@ -889,8 +913,12 @@ MaybeError Texture::ClearTexture(CommandRecordingContext* commandContext,
             uint64_t uploadSize = blockInfo.ToBytes(uploadBlocks);
 
             DAWN_TRY(device->GetDynamicUploader()->WithUploadReservation(
-                uploadSize, blockInfo.byteSize, [&](UploadReservation reservation) -> MaybeError {
-                    reservation.mappedData.FillBytes(std::byte(clearColor));
+                uploadSize, blockInfo.byteSize, [&](UploadReservation& reservation) -> MaybeError {
+                    reservation.GetMappedData().FillBytes(std::byte(clearColor));
+
+                    StagingBuffer staging;
+                    DAWN_TRY_ASSIGN(staging, reservation.FinishWrite());
+                    ID3D12Resource* uploadResource = ToBackend(staging.buffer)->GetD3D12Resource();
 
                     for (uint32_t level = range.baseMipLevel;
                          level < range.baseMipLevel + range.levelCount; ++level) {
@@ -917,9 +945,8 @@ MaybeError Texture::ClearTexture(CommandRecordingContext* commandContext,
                             textureCopy.mipLevel = level;
                             textureCopy.aspect = aspect;
                             RecordBufferTextureCopyWithBufferHandle(
-                                BufferTextureCopyDirection::B2T, commandList,
-                                ToBackend(reservation.buffer)->GetD3D12Resource(),
-                                reservation.offsetInBuffer, blocksPerRow, rowsPerImage, textureCopy,
+                                BufferTextureCopyDirection::B2T, commandList, uploadResource,
+                                staging.offsetInBuffer, blocksPerRow, rowsPerImage, textureCopy,
                                 copySize);
                         }
                     }

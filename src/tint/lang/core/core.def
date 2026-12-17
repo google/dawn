@@ -2229,9 +2229,9 @@ ctor mat4x4<T: f32_f16>(T, T, T, T,
   op | (bool, bool) -> bool
 @must_use @const implicit(N: num)
   op | (vec<N, bool>, vec<N, bool>) -> vec<N, bool>
-@must_use @const implicit(T: iu32)
+@must_use @const implicit(T: u16_iu32)
   op | (T, T) -> T
-@must_use @const implicit(T: iu32, N: num)
+@must_use @const implicit(T: u16_iu32, N: num)
   op | (vec<N, T>, vec<N, T>) -> vec<N, T>
 
 @must_use @const

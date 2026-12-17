@@ -31,9 +31,7 @@
 #include <string>
 #include <vector>
 
-#include "absl/container/flat_hash_set.h"
 #include "partition_alloc/pointers/raw_ptr.h"
-#include "partition_alloc/pointers/raw_ptr_exclusion.h"
 #include "src/dawn/common/StackAllocated.h"
 #include "src/dawn/native/EncodingContext.h"
 #include "src/dawn/native/Error.h"
@@ -61,13 +59,9 @@ class CommandEncoder final : public ApiObjectBase {
     ObjectType GetType() const override;
 
     CommandIterator AcquireCommands();
+    CmdRefs AcquireReferences();
     CommandBufferResourceUsage AcquireResourceUsages();
     ityp::vector<PassIndex, IndirectDrawMetadata> AcquireIndirectDrawMetadata();
-
-    void TrackUsedQuerySet(QuerySetBase* querySet);
-    void TrackUsedRenderPipeline(RenderPipelineBase* pipeline);
-    void TrackUsedComputePipeline(ComputePipelineBase* pipeline);
-    void TrackTopLevelBuffer(BufferBase* buffer);
 
     // Dawn API
     ComputePassEncoder* APIBeginComputePass(const ComputePassDescriptor* descriptor);
@@ -144,18 +138,6 @@ class CommandEncoder final : public ApiObjectBase {
     MaybeValError ValidateFinish() const;
 
     EncodingContext mEncodingContext;
-    // NOTE: these are hot (populated on every copy command) and are moved into
-    // CommandBufferResourceUsage, so they are intentionally left as raw pointers instead of
-    // raw_ptr<T>. See b/551978862.
-    RAW_PTR_EXCLUSION absl::flat_hash_set<BufferBase*> mTopLevelBuffers;
-    RAW_PTR_EXCLUSION absl::flat_hash_set<TextureBase*> mTopLevelTextures;
-    RAW_PTR_EXCLUSION absl::flat_hash_set<QuerySetBase*> mUsedQuerySets;
-    RAW_PTR_EXCLUSION absl::flat_hash_set<ResourceTableBase*> mTopLevelResourceTables;
-    // NOTE: these are hot (populated on every SetPipeline), so they are intentionally left as raw
-    // pointers instead of raw_ptr<T>. The pipelines are kept alive by Ref<...> in
-    // mEncodingContext's commands and cleared before mEncodingContext.Destroy() in DestroyImpl().
-    RAW_PTR_EXCLUSION absl::flat_hash_set<RenderPipelineBase*> mUsedRenderPipelines;
-    RAW_PTR_EXCLUSION absl::flat_hash_set<ComputePipelineBase*> mUsedComputePipelines;
 
     uint64_t mDebugGroupStackSize = 0;
 

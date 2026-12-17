@@ -31,6 +31,9 @@
 #include <spirv-tools/libspirv.hpp>
 #include <sstream>
 #include <string>
+#include <string_view>
+
+#include "src/utils/platform.h"
 
 namespace dawn::native {
 
@@ -97,7 +100,24 @@ void DumpSpirv(LogEmitter* logEmitter,
     } else {
         dumpedMsg << "/* Failed to disassemble SPIRV */";
     }
+
+#if DAWN_PLATFORM_IS(ANDROID)
+    // Android logging sometimes truncates the dumped SPIR-V assembly. Work around this by emitting
+    // it one line at a time.
+    const std::string spv = dumpedMsg.str();
+    std::string_view remaining = spv;
+    while (!remaining.empty()) {
+        size_t next = remaining.find('\n');
+        if (next == std::string_view::npos) {
+            logEmitter->EmitLog(wgpu::LoggingType::Info, remaining);
+            break;
+        }
+        logEmitter->EmitLog(wgpu::LoggingType::Info, remaining.substr(0, next));
+        remaining.remove_prefix(next + 1);
+    }
+#else
     logEmitter->EmitLog(wgpu::LoggingType::Info, dumpedMsg.str().c_str());
+#endif  // DAWN_PLATFORM_IS(ANDROID)
 }
 
 }  // namespace dawn::native

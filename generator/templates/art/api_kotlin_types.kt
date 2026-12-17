@@ -250,11 +250,12 @@
     {% endif %}
 {% endmacro %}
 
-{%- macro generate_kdoc(main_doc, return_doc, arg_docs_map, function_args, line_wrap_prefix, indent_prefix = "") -%}
+{%- macro generate_kdoc(main_doc, return_doc, arg_docs_map, function_args, line_wrap_prefix, indent_prefix = "", throws_docs_map = None) -%}
     {%- set main_doc = main_doc -%}
     {%- set return_doc = return_doc -%}
     {%- set line_wrap_prefix = line_wrap_prefix -%}
     {%- set arg_docs_map = arg_docs_map if arg_docs_map else {} -%}
+    {%- set throws_docs_map = throws_docs_map if throws_docs_map else {} -%}
     {%- set indent_prefix = indent_prefix %}
     //* Check if all of the class's arguments have doc available in the map.
     {%- set all_args_have_doc = do_all_args_have_doc(arg_docs_map, function_args) -%}
@@ -280,6 +281,12 @@
 
         {{indent_prefix}} * @return {{ return_doc | trim | wordwrap(90, break_long_words=False, break_on_hyphens=False, wrapstring = line_wrap_prefix) }}
     {%- endif %}
+    {%- for exc_name, exc_doc in throws_docs_map.items() %}
+        {%- if exc_doc | trim %}
+
+            {{indent_prefix}} * @throws {{ exc_name + " " + (exc_doc | trim | wordwrap(90, break_long_words=False, break_on_hyphens=False, wrapstring = line_wrap_prefix)) }}
+        {%- endif %}
+    {%- endfor %}
 
     {{indent_prefix}} */
 {% endmacro -%}

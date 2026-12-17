@@ -44,19 +44,20 @@ fragment void fs(const constant uint* index [[buffer(0)]], const constant ulong*
   } else {
     v_5 = (0u + (*tint_module_vars.tint_resource_table_metadata).array_length);
   }
-  bool v_6 = false;
+  texture3d<float, access::sample> const v_6 = reinterpret_cast<const constant tint_resource_table_struct_texture_3d_f32*>(tint_module_vars.tint_resource_table)[v_5].resource;
+  bool v_7 = false;
   if ((v < (*tint_module_vars.tint_resource_table_metadata).array_length)) {
-    v_6 = any((uint2((*tint_module_vars.tint_resource_table_metadata).bindings[v]) == uint2(16u, 17u)));
+    v_7 = any((uint2((*tint_module_vars.tint_resource_table_metadata).bindings[v]) == uint2(16u, 17u)));
   } else {
-    v_6 = false;
+    v_7 = false;
   }
-  uint v_7 = 0u;
-  if (v_6) {
-    v_7 = v;
+  uint v_8 = 0u;
+  if (v_7) {
+    v_8 = v;
   } else {
-    v_7 = (0u + (*tint_module_vars.tint_resource_table_metadata).array_length);
+    v_8 = (0u + (*tint_module_vars.tint_resource_table_metadata).array_length);
   }
-  texture3d<float, access::sample> const v_8 = reinterpret_cast<const constant tint_resource_table_struct_texture_3d_f32*>(tint_module_vars.tint_resource_table)[v_7].resource;
-  uint const v_9 = min(0u, (reinterpret_cast<const constant tint_resource_table_struct_texture_3d_f32*>(tint_module_vars.tint_resource_table)[v_5].resource.get_num_mip_levels() - 1u));
-  float4 const texture_load = v_3.read(min(uint3(0u), (uint3(v_8.get_width(v_9), v_8.get_height(v_9), v_8.get_depth(v_9)) - uint3(1u))), v_9);
+  texture3d<float, access::sample> const v_9 = reinterpret_cast<const constant tint_resource_table_struct_texture_3d_f32*>(tint_module_vars.tint_resource_table)[v_8].resource;
+  uint const v_10 = min(0u, (v_6.get_num_mip_levels() - 1u));
+  float4 const texture_load = v_3.read(min(uint3(0u), (uint3(v_9.get_width(v_10), v_9.get_height(v_10), v_9.get_depth(v_10)) - uint3(1u))), v_10);
 }

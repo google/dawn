@@ -90,35 +90,20 @@ ResultOrError<ComPtr<ID3D12Device>> Backend::CreateD3DDevice(IUnknown* adapter) 
 
 MaybeError Backend::EnsureDXC() {
 #if defined(DAWN_USE_BUILT_DXC)
-    // If components are already loaded, return early
-    if (mDxcLibrary != nullptr) {
-        // Since all components are assigned atomically, if one is loaded, all should be loaded
-        DAWN_CHECK(mDxcCompiler);
-        DAWN_CHECK(mDxcValidator);
+    // If the compiler is already loaded, return early.
+    if (mDxcCompiler != nullptr) {
         return {};
     }
 
     DAWN_TRY(const_cast<PlatformFunctions*>(GetFunctions())
                  ->EnsureDXCLibraries(GetInstance()->GetRuntimeSearchPaths()));
 
-    ComPtr<IDxcLibrary> dxcLibrary;
-    DAWN_TRY(
-        CheckHRESULT(GetFunctions()->dxcCreateInstance(CLSID_DxcLibrary, IID_PPV_ARGS(&dxcLibrary)),
-                     "DXC create library"));
-
     ComPtr<IDxcCompiler3> dxcCompiler;
     DAWN_TRY(CheckHRESULT(
         GetFunctions()->dxcCreateInstance(CLSID_DxcCompiler, IID_PPV_ARGS(&dxcCompiler)),
         "DXC create compiler"));
 
-    ComPtr<IDxcValidator> dxcValidator;
-    DAWN_TRY(CheckHRESULT(
-        GetFunctions()->dxcCreateInstance(CLSID_DxcValidator, IID_PPV_ARGS(&dxcValidator)),
-        "DXC create validator"));
-
-    mDxcLibrary = std::move(dxcLibrary);
     mDxcCompiler = std::move(dxcCompiler);
-    mDxcValidator = std::move(dxcValidator);
 
     return {};
 #else
@@ -126,19 +111,9 @@ MaybeError Backend::EnsureDXC() {
 #endif
 }
 
-ComPtr<IDxcLibrary> Backend::GetDxcLibrary() const {
-    DAWN_ASSERT(mDxcLibrary != nullptr);
-    return mDxcLibrary;
-}
-
 ComPtr<IDxcCompiler3> Backend::GetDxcCompiler() const {
     DAWN_ASSERT(mDxcCompiler != nullptr);
     return mDxcCompiler;
-}
-
-ComPtr<IDxcValidator> Backend::GetDxcValidator() const {
-    DAWN_ASSERT(mDxcValidator != nullptr);
-    return mDxcValidator;
 }
 
 ResultOrError<Ref<PhysicalDeviceBase>> Backend::CreatePhysicalDeviceFromIDXGIAdapter(

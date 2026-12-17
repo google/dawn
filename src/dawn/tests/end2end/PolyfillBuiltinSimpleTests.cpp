@@ -38,14 +38,6 @@ namespace {
 
 class PolyfillBuiltinSimpleTests : public DawnTest {
   public:
-    std::vector<wgpu::FeatureName> GetRequiredFeatures() override {
-        std::vector<wgpu::FeatureName> features;
-        if (SupportsFeatures({wgpu::FeatureName::ShaderF16})) {
-            features.push_back(wgpu::FeatureName::ShaderF16);
-        }
-        return features;
-    }
-
     wgpu::Buffer CreateBuffer(const std::vector<uint32_t>& data,
                               wgpu::BufferUsage usage = wgpu::BufferUsage::Storage |
                                                         wgpu::BufferUsage::CopySrc) {
@@ -400,49 +392,43 @@ TEST_P(PolyfillBuiltinSimpleTests, CaseSwitchToIfComplex) {
     EXPECT_BUFFER_U32_RANGE_EQ(expected.data(), output, 0, expected.size());
 }
 
-// Some versions of AMD Mesa (prior to 25.3) have a front-end optimizer bug where unary negation
-// and abs operations on floating point values (f32 and f16) are incorrectly optimized or
-// handled, leading to incorrect results.
-// See crbug.com/448294721 and crbug.com/500099471.
-TEST_P(PolyfillBuiltinSimpleTests, PolyfillFloatUnary) {
-    bool hasF16 = device.HasFeature(wgpu::FeatureName::ShaderF16);
+// Regression test for crbug.com/520781435: PowerVR's shader compiler can crash in
+// ConvertSwitchToArrayLookup when compiling a switch with a large unsigned case range (even after
+// CaseSwitchToIfElse if the driver reconstructs a switch from the lowered if-else chain).
+TEST_P(PolyfillBuiltinSimpleTests, CaseSwitchToIfLargeUnsignedRange) {
+    std::string kShaderCode = R"(
+    @group(0) @binding(0) var<uniform> u : u32;
+    @group(0) @binding(1) var<storage, read_write> output : u32;
 
-    std::string shader = R"(
-        @group(0) @binding(0) var<storage, read> in_f32 : array<f32, 4>;
-        @group(0) @binding(1) var<storage, read_write> out_f32 : array<f32, 8>;
+    var<workgroup> wg : bool;
 
-        @compute @workgroup_size(1)
-        fn main() {
-            out_f32[0] = abs(in_f32[0]);
-            out_f32[1] = -in_f32[1];
-            out_f32[2] = length(in_f32[2]);
-            out_f32[3] = distance(in_f32[3], 2.0);
-    )";
-
-    if (hasF16) {
-        shader = "enable f16;\n" + shader;
-        shader += R"(
-            out_f32[4] = f32(abs(f16(in_f32[0])));
-            out_f32[5] = f32(-f16(in_f32[1]));
-            out_f32[6] = f32(length(f16(in_f32[2])));
-            out_f32[7] = f32(distance(f16(in_f32[3]), 2.0h));
-        )";
+    fn foo(arg : vec2<bool>) -> vec2<bool> {
+        switch u {
+            case 0u: {}
+            case 2147483647u: { return vec2<bool>(); }
+            default: { _ = wg; }
+        }
+        return !arg.xy;
     }
 
-    shader += R"(
+    @compute @workgroup_size(1u)
+    fn main() {
+        _ = foo(vec2<bool>());
+
+        var loop_stop = 0u;
+        while !foo(vec2<bool>(true, wg)).x {
+            if loop_stop >= 1u { break; }
+            loop_stop++;
         }
+        output = loop_stop;
+    }
     )";
 
-    wgpu::ComputePipeline pipeline = CreateComputePipeline(shader);
-
-    std::vector<float> input_data = {-1.5f, 2.0f, -2.5f, 1.0f};
-    wgpu::Buffer input = CreateBuffer(input_data, wgpu::BufferUsage::Storage);
-    wgpu::Buffer output = CreateBuffer(8, 0);
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(kShaderCode);
+    wgpu::Buffer uniformBuffer = CreateBuffer(4, 0u, wgpu::BufferUsage::Uniform);
+    wgpu::Buffer output = CreateBuffer(1, 0u);
     wgpu::BindGroup bindGroup = utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0),
-                                                     {
-                                                         {0, input},
-                                                         {1, output},
-                                                     });
+                                                     {{0, uniformBuffer}, {1, output}});
 
     wgpu::CommandBuffer commands;
     {
@@ -456,16 +442,60 @@ TEST_P(PolyfillBuiltinSimpleTests, PolyfillFloatUnary) {
     }
 
     queue.Submit(1, &commands);
+    EXPECT_BUFFER_U32_EQ(1u, output, 0);
+}
 
-    std::vector<float> expected = {1.5f, -2.0f, 2.5f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f};
-    if (hasF16) {
-        expected[4] = 1.5f;
-        expected[5] = -2.0f;
-        expected[6] = 2.5f;
-        expected[7] = 1.0f;
+// Variant of CaseSwitchToIfLargeUnsignedRange using an explicit if-else chain, which some drivers
+// fold back into a switch (crbug.com/520781435).
+TEST_P(PolyfillBuiltinSimpleTests, CaseSwitchToIfLargeUnsignedRangeIfElse) {
+    std::string kShaderCode = R"(
+    @group(0) @binding(0) var<uniform> u : u32;
+    @group(0) @binding(1) var<storage, read_write> output : u32;
+
+    var<workgroup> wg : bool;
+
+    fn foo(arg : vec2<bool>) -> vec2<bool> {
+        if (u == 0u) {
+        } else if (u == 2147483647u) {
+            return vec2<bool>();
+        } else {
+            _ = wg;
+        }
+        return !arg.xy;
     }
 
-    EXPECT_BUFFER_FLOAT_RANGE_EQ(expected.data(), output, 0, expected.size());
+    @compute @workgroup_size(1u)
+    fn main() {
+        _ = foo(vec2<bool>());
+
+        var loop_stop = 0u;
+        while !foo(vec2<bool>(true, wg)).x {
+            if loop_stop >= 1u { break; }
+            loop_stop++;
+        }
+        output = loop_stop;
+    }
+    )";
+
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(kShaderCode);
+    wgpu::Buffer uniformBuffer = CreateBuffer(4, 0u, wgpu::BufferUsage::Uniform);
+    wgpu::Buffer output = CreateBuffer(1, 0u);
+    wgpu::BindGroup bindGroup = utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0),
+                                                     {{0, uniformBuffer}, {1, output}});
+
+    wgpu::CommandBuffer commands;
+    {
+        wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+        wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+        pass.SetPipeline(pipeline);
+        pass.SetBindGroup(0, bindGroup);
+        pass.DispatchWorkgroups(1);
+        pass.End();
+        commands = encoder.Finish();
+    }
+
+    queue.Submit(1, &commands);
+    EXPECT_BUFFER_U32_EQ(1u, output, 0);
 }
 
 // Test dynamic indexing into a boolean vector. This is a minimal reproducer for a suspected driver
@@ -783,7 +813,6 @@ DAWN_INSTANTIATE_TEST(PolyfillBuiltinSimpleTests,
                       VulkanBackend({"polyfill_pow"}),
                       VulkanBackend({"vulkan_polyfill_switch_with_if"}),
                       VulkanBackend({"vulkan_sample_compare_depth_cube_array_workaround"}),
-                      VulkanBackend({"spirv_polyfill_float_negation", "spirv_polyfill_float_abs"}),
                       D3D11Backend({"scalarize_max_min_clamp"}),
                       D3D11Backend({"polyfill_bool_vec_dynamic_load"}),
                       OpenGLESBackend(),

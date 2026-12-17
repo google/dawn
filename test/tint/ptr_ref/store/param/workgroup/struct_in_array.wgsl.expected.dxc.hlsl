@@ -23,9 +23,7 @@ void main_inner(uint tint_local_index) {
       }
       str v_2 = (str)0;
       S[v_1] = v_2;
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   GroupMemoryBarrierWithGroupSync();

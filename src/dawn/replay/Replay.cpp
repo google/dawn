@@ -227,14 +227,6 @@ class DawnRootCommandVisitor : public RootCommandVisitor {
         return nullptr;
     }
 
-    template <typename T>
-    const std::string& GetLabel(const T& object) const {
-        if (object == nullptr) {
-            return kNotFound;
-        }
-        return GetLabel(GetObjectId(object));
-    }
-
     const std::string& GetLabel(schema::ObjectId id) const {
         auto iter = mResources.find(id);
         if (iter == mResources.end()) {
@@ -244,31 +236,13 @@ class DawnRootCommandVisitor : public RootCommandVisitor {
     }
 
     template <typename T>
-    schema::ObjectId GetObjectId(const T& object) const {
-        auto iter = mResourceToIdMap.find(object.Get());
-        return iter != mResourceToIdMap.end() ? iter->second : 0;
-    }
-
-    template <typename T>
     void AddResource(schema::ObjectId id, const std::string& label, T resource) {
         mResources.emplace(id, LabeledResource{label, resource});
-        mResourceToIdMap.emplace(resource.Get(), id);
     }
 
     template <typename T>
     void OverwriteResource(schema::ObjectId id, const std::string& label, T resource) {
-        auto iter = mResources.find(id);
-        if (iter != mResources.end()) {
-            std::visit(
-                [&](auto& r) {
-                    if constexpr (!std::is_same_v<std::decay_t<decltype(r)>, std::monostate>) {
-                        mResourceToIdMap.erase(r.Get());
-                    }
-                },
-                iter->second.resource);
-            mResources.erase(iter);
-        }
-        AddResource(id, label, resource);
+        mResources.insert_or_assign(id, LabeledResource{label, resource});
     }
 
     void AddResource(schema::ObjectId id, const std::string& label, Resource resource) {
@@ -276,7 +250,6 @@ class DawnRootCommandVisitor : public RootCommandVisitor {
             [&](auto& r) {
                 if constexpr (!std::is_same_v<std::decay_t<decltype(r)>, std::monostate>) {
                     mResources.emplace(id, LabeledResource{label, r});
-                    mResourceToIdMap.emplace(r.Get(), id);
                 }
             },
             resource);
@@ -294,9 +267,6 @@ class DawnRootCommandVisitor : public RootCommandVisitor {
 
     using IdToResourceMap = absl::flat_hash_map<schema::ObjectId, LabeledResource>;
     IdToResourceMap mResources;
-
-    using ResourcePtrToIdMap = absl::flat_hash_map<const void*, schema::ObjectId>;
-    ResourcePtrToIdMap mResourceToIdMap;
 
     absl::flat_hash_map<schema::ObjectId, wgpu::Surface> mSurfaceIds;
 
@@ -1606,20 +1576,6 @@ ResultOrError<ReplayStatus> ReplayImpl::PlayFrameImpl() {
 template <typename T>
 T ReplayImpl::GetObjectByLabel(std::string_view label) const {
     return mVisitor->GetObjectByLabel<T>(label);
-}
-
-template <typename T>
-T ReplayImpl::GetObjectById(schema::ObjectId id) const {
-    return mVisitor->GetObjectById<T>(id);
-}
-
-template <typename T>
-const std::string& ReplayImpl::GetLabel(const T& object) const {
-    return mVisitor->GetLabel(object);
-}
-
-const std::string& ReplayImpl::GetLabel(schema::ObjectId id) const {
-    return mVisitor->GetLabel(id);
 }
 
 }  // namespace dawn::replay

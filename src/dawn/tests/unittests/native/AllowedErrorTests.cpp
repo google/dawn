@@ -545,5 +545,36 @@ TEST_F(AllowedErrorTests, InjectError) {
     device.InjectError(wgpu::ErrorType::OutOfMemory, kOomErrorMessage);
 }
 
+// Tests that non-device-lost errors are squelched while Disconnecting (before DeviceLostEvent
+// clears mCallbackInfos), while a deferred unrecoverable error during Disconnect() still triggers
+// DeviceLostCallback.
+TEST_F(AllowedErrorTests, ErrorsSquelchedWhenDisconnecting) {
+    // Simulate an async backend failure moving the device to Disconnecting before HandleDeviceLost
+    // has been called.
+    mDeviceMock->SetDisconnectingIfAlive();
+    ASSERT_EQ(mDeviceMock->GetState(), DeviceBase::State::Disconnecting);
+
+    // CreateBuffer is a valid call that fails ValidateIsAlive() in Disconnecting, routing a
+    // "device is lost" error through HandleError(). Neither it nor InjectError() may call
+    // mDeviceErrorCallback (a StrictMock).
+    wgpu::BufferDescriptor desc = {};
+    desc.usage = wgpu::BufferUsage::Uniform;
+    desc.size = 16;
+    device.CreateBuffer(&desc);
+    device.InjectError(wgpu::ErrorType::Validation, "validation error while disconnecting");
+    device.InjectError(wgpu::ErrorType::OutOfMemory, kOomErrorMessage);
+
+    // Async backend failures deliver their underlying unrecoverable error later during
+    // Disconnect() -> TickImpl(). Ensure HandleError() does not swallow it while IsLost().
+    std::unique_ptr<UnrecoverableError> err = DAWN_UNRECOVERABLE_ERROR(kUnrecoverableErrorMessage);
+    EXPECT_CALL(*mDeviceMock, TickImpl).WillOnce(Return(ByMove(std::move(err))));
+    EXPECT_CALL(mDeviceLostCallback,
+                Call(CHandleIs(device.Get()), wgpu::DeviceLostReason::Unknown,
+                     SizedStringMatches(HasSubstr(kUnrecoverableErrorMessage))))
+        .Times(1);
+
+    device.Tick();
+}
+
 }  // anonymous namespace
 }  // namespace dawn::native

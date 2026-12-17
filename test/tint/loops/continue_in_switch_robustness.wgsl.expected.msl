@@ -23,14 +23,10 @@ kernel void f() {
         }
       }
       if (tint_continue) {
-        {
-          i = as_type<int>((as_type<uint>(i) + 1u));
-        }
+        i = as_type<int>((as_type<uint>(i) + 1u));
         continue;
       }
-      {
-        i = as_type<int>((as_type<uint>(i) + 1u));
-      }
+      i = as_type<int>((as_type<uint>(i) + 1u));
     }
   }
 }

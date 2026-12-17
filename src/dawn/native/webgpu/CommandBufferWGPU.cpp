@@ -27,6 +27,8 @@
 
 #include "src/dawn/native/webgpu/CommandBufferWGPU.h"
 
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "src/dawn/common/StringViewUtils.h"
@@ -92,10 +94,11 @@ void RecordComputePass(const DawnProcTable& wgpu,
                        WGPUCommandEncoder innerEncoder,
                        CommandIterator& commands,
                        BeginComputePassCmd* computePassCmd,
+                       std::string_view passLabel,
                        const ComputePassResourceUsage& resourceUsages) {
     WGPUComputePassDescriptor passDescriptor{
         .nextInChain = nullptr,
-        .label = ToOutputStringView(computePassCmd->label),
+        .label = ToOutputStringView(passLabel),
         .timestampWrites = nullptr,
     };
     WGPUPassTimestampWrites timestampWrites;
@@ -211,7 +214,8 @@ void RecordComputePass(const DawnProcTable& wgpu,
 void RecordRenderPass(const Device* device,
                       WGPUCommandEncoder innerEncoder,
                       CommandIterator& commands,
-                      BeginRenderPassCmd* renderPassCmd) {
+                      BeginRenderPassCmd* renderPassCmd,
+                      std::string_view passLabel) {
     const DawnProcTable& wgpu = device->wgpu.get();
 
     PerColorAttachment<WGPURenderPassColorAttachment> colorAttachments = {};
@@ -225,7 +229,7 @@ void RecordRenderPass(const Device* device,
 
     WGPURenderPassDescriptor passDescriptor{
         .nextInChain = nullptr,
-        .label = ToOutputStringView(renderPassCmd->label),
+        .label = ToOutputStringView(passLabel),
         .colorAttachmentCount = colorAttachmentCount,
         .colorAttachments = colorAttachments.data(),
         .depthStencilAttachment = nullptr,
@@ -296,7 +300,7 @@ void RecordRenderPass(const Device* device,
 
             case Command::ExecuteBundles: {
                 auto* cmd = commands.NextCommand<ExecuteBundlesCmd>();
-                auto bundles = commands.NextData<Ref<RenderBundleBase>>(cmd->count);
+                auto bundles = commands.NextData<RefedByCmd<RenderBundleBase>>(cmd->count);
                 std::vector<WGPURenderBundle> wgpuBundles;
                 wgpuBundles.reserve(bundles.size());
 
@@ -503,7 +507,7 @@ MaybeError GatherReferencedResourcesFromRenderPass(CaptureContext& captureContex
             }
             case Command::ExecuteBundles: {
                 auto cmd = commands.NextCommand<ExecuteBundlesCmd>();
-                auto bundles = commands.NextData<Ref<RenderBundleBase>>(cmd->count);
+                auto bundles = commands.NextData<RefedByCmd<RenderBundleBase>>(cmd->count);
                 for (const auto& bundle : bundles) {
                     usedResources.renderBundles.push_back(bundle.Get());
                 }
@@ -604,7 +608,7 @@ MaybeError CaptureRenderPass(CaptureContext& captureContext, CommandIterator& co
             }
             case Command::ExecuteBundles: {
                 const auto& cmd = *commands.NextCommand<ExecuteBundlesCmd>();
-                auto bundles = commands.NextData<Ref<RenderBundleBase>>(cmd.count);
+                auto bundles = commands.NextData<RefedByCmd<RenderBundleBase>>(cmd.count);
                 std::vector<schema::ObjectId> bundleIds;
                 for (const auto& bundle : bundles) {
                     bundleIds.push_back(captureContext.GetId(bundle.Get()));
@@ -705,16 +709,17 @@ MaybeError AddReferencedPassResourceUsages(CaptureContext& captureContext,
 }  // anonymous namespace
 
 MaybeError CommandBuffer::AddReferenced(CaptureContext& captureContext) {
+    const auto& references = GetReferences();
+    for (const auto& buffer : references.Get<BufferBase>()) {
+        DAWN_TRY(captureContext.AddResource(ToBackend(buffer.Get())));
+    }
+    for (const auto& texture : references.Get<TextureBase>()) {
+        DAWN_TRY(captureContext.AddResource(ToBackend(texture.Get())));
+    }
+    for (const auto& querySet : references.Get<QuerySetBase>()) {
+        DAWN_TRY(captureContext.AddResource(ToBackend(querySet.Get())));
+    }
     const auto& resourceUsages = GetResourceUsages();
-    for (auto buffer : resourceUsages.topLevelBuffers) {
-        DAWN_TRY(captureContext.AddResource(ToBackend(buffer)));
-    }
-    for (auto texture : resourceUsages.topLevelTextures) {
-        DAWN_TRY(captureContext.AddResource(ToBackend(texture)));
-    }
-    for (auto querySet : resourceUsages.usedQuerySets) {
-        DAWN_TRY(captureContext.AddResource(ToBackend(querySet)));
-    }
     for (const auto& usages : resourceUsages.renderPasses) {
         DAWN_TRY(AddReferencedPassResourceUsages(captureContext, usages));
     }
@@ -732,6 +737,7 @@ MaybeError CommandBuffer::AddReferenced(CaptureContext& captureContext) {
         switch (type) {
             case Command::BeginComputePass: {
                 const auto& cmd = *commands.NextCommand<BeginComputePassCmd>();
+                NextNullTerminatedString(&commands, cmd.labelLength);
                 if (cmd.timestampWrites.querySet != nullptr) {
                     DAWN_TRY(
                         captureContext.AddResource(ToBackend(cmd.timestampWrites.querySet.Get())));
@@ -742,6 +748,7 @@ MaybeError CommandBuffer::AddReferenced(CaptureContext& captureContext) {
             }
             case Command::BeginRenderPass: {
                 const auto& cmd = *commands.NextCommand<BeginRenderPassCmd>();
+                NextNullTerminatedString(&commands, cmd.labelLength);
                 for (const auto& attachment : cmd.colorAttachments) {
                     if (attachment.view != nullptr) {
                         DAWN_TRY(captureContext.AddResource(ToBackend(attachment.view.Get())));
@@ -863,11 +870,13 @@ MaybeError CommandBuffer::CaptureCreationParameters(CaptureContext& captureConte
             }
             case Command::CopyBufferToTexture: {
                 const auto& cmd = *commands.NextCommand<CopyBufferToTextureCmd>();
-                const TypedTexelBlockInfo& blockInfo = GetBlockInfo(cmd.destination);
+                BufferCopy src = cmd.source.ToSpec();
+                TextureCopy dst = cmd.destination.ToSpec();
+                const TypedTexelBlockInfo& blockInfo = GetBlockInfo(dst);
                 schema::CommandBufferCommandCopyBufferToTextureCmd data{{
                     .data = {{
-                        .source = ToSchema(captureContext, cmd.source, blockInfo),
-                        .destination = ToSchema(captureContext, cmd.destination),
+                        .source = ToSchema(captureContext, src, blockInfo),
+                        .destination = ToSchema(captureContext, dst),
                         .copySize = ToSchema(cmd.copySize),
                     }},
                 }};
@@ -876,11 +885,13 @@ MaybeError CommandBuffer::CaptureCreationParameters(CaptureContext& captureConte
             }
             case Command::CopyTextureToBuffer: {
                 const auto& cmd = *commands.NextCommand<CopyTextureToBufferCmd>();
-                const TypedTexelBlockInfo& blockInfo = GetBlockInfo(cmd.source);
+                TextureCopy src = cmd.source.ToSpec();
+                BufferCopy dst = cmd.destination.ToSpec();
+                const TypedTexelBlockInfo& blockInfo = GetBlockInfo(src);
                 schema::CommandBufferCommandCopyTextureToBufferCmd data{{
                     .data = {{
-                        .source = ToSchema(captureContext, cmd.source),
-                        .destination = ToSchema(captureContext, cmd.destination, blockInfo),
+                        .source = ToSchema(captureContext, src),
+                        .destination = ToSchema(captureContext, dst, blockInfo),
                         .copySize = ToSchema(cmd.copySize),
                     }},
                 }};
@@ -891,8 +902,8 @@ MaybeError CommandBuffer::CaptureCreationParameters(CaptureContext& captureConte
                 const auto& cmd = *commands.NextCommand<CopyTextureToTextureCmd>();
                 schema::CommandBufferCommandCopyTextureToTextureCmd data{{
                     .data = {{
-                        .source = ToSchema(captureContext, cmd.source),
-                        .destination = ToSchema(captureContext, cmd.destination),
+                        .source = ToSchema(captureContext, cmd.source.ToSpec()),
+                        .destination = ToSchema(captureContext, cmd.destination.ToSpec()),
                         .copySize = ToSchema(cmd.copySize),
                     }},
                 }};
@@ -926,9 +937,10 @@ MaybeError CommandBuffer::CaptureCreationParameters(CaptureContext& captureConte
             }
             case Command::BeginComputePass: {
                 const auto& cmd = *commands.NextCommand<BeginComputePassCmd>();
+                std::string_view label = NextNullTerminatedString(&commands, cmd.labelLength);
                 schema::CommandBufferCommandBeginComputePassCmd data{{
                     .data = {{
-                        .label = cmd.label,
+                        .label = std::string(label),
                         .timestampWrites = ToSchema(captureContext, cmd.timestampWrites),
                     }},
                 }};
@@ -939,6 +951,7 @@ MaybeError CommandBuffer::CaptureCreationParameters(CaptureContext& captureConte
             }
             case Command::BeginRenderPass: {
                 const auto& cmd = *commands.NextCommand<BeginRenderPassCmd>();
+                std::string_view label = NextNullTerminatedString(&commands, cmd.labelLength);
 
                 // The front end does not store the number of attachments but the API requires that
                 // we provide them for sparse attachments so we initialize colorAttachments with
@@ -966,7 +979,7 @@ MaybeError CommandBuffer::CaptureCreationParameters(CaptureContext& captureConte
 
                 schema::CommandBufferCommandBeginRenderPassCmd data{{
                     .data = {{
-                        .label = cmd.label,
+                        .label = std::string(label),
                         .colorAttachments = colorAttachments,
                         .depthStencilAttachment =
                             ToSchema(captureContext, cmd.depthStencilAttachment),
@@ -1025,13 +1038,15 @@ ResultOrError<WGPUCommandBuffer> CommandBuffer::RecordCommands() {
         switch (type) {
             case Command::BeginComputePass: {
                 BeginComputePassCmd* cmd = mCommands.NextCommand<BeginComputePassCmd>();
-                RecordComputePass(wgpu, innerEncoder, mCommands, cmd,
+                std::string_view label = NextNullTerminatedString(&mCommands, cmd->labelLength);
+                RecordComputePass(wgpu, innerEncoder, mCommands, cmd, label,
                                   GetResourceUsages().computePasses[nextComputePassNumber]);
                 ++nextComputePassNumber;
                 break;
             }
             case Command::BeginRenderPass: {
                 auto cmd = mCommands.NextCommand<BeginRenderPassCmd>();
+                std::string_view label = NextNullTerminatedString(&mCommands, cmd->labelLength);
 
                 // Call PrepareResourcesForSyncScope instead of manually set every texture with
                 // SetInitialized(true) to properly manage initialization state especially for
@@ -1047,7 +1062,7 @@ ResultOrError<WGPUCommandBuffer> CommandBuffer::RecordCommands() {
                         ToBackend(texture)->SetIsSubresourceContentInitialized(true, range);
                         return {};
                     }));
-                RecordRenderPass(ToBackend(GetDevice()), innerEncoder, mCommands, cmd);
+                RecordRenderPass(ToBackend(GetDevice()), innerEncoder, mCommands, cmd, label);
 
                 ++nextRenderPassNumber;
                 break;
@@ -1062,36 +1077,42 @@ ResultOrError<WGPUCommandBuffer> CommandBuffer::RecordCommands() {
             }
             case Command::CopyBufferToTexture: {
                 auto cmd = mCommands.NextCommand<CopyBufferToTextureCmd>();
-                const TypedTexelBlockInfo& blockInfo = GetBlockInfo(cmd->destination);
-                WGPUTexelCopyBufferInfo source = ToWGPU(cmd->source, blockInfo);
-                WGPUTexelCopyTextureInfo destination = ToWGPU(cmd->destination);
+                BufferCopy src = cmd->source.ToSpec();
+                TextureCopy dst = cmd->destination.ToSpec();
+                const TypedTexelBlockInfo& blockInfo = GetBlockInfo(dst);
+                WGPUTexelCopyBufferInfo source = ToWGPU(src, blockInfo);
+                WGPUTexelCopyTextureInfo destination = ToWGPU(dst);
                 WGPUExtent3D size = ToWGPU(cmd->copySize);
-                ToBackend(cmd->destination.texture.Get())->SynchronizeTextureBeforeUse();
+                ToBackend(dst.texture)->SynchronizeTextureBeforeUse();
                 wgpu.commandEncoderCopyBufferToTexture(innerEncoder, &source, &destination, &size);
-                cmd->destination.texture.Get()->SetIsSubresourceContentInitialized(
-                    true, GetSubresourcesAffectedByCopy(cmd->destination, cmd->copySize));
+                dst.texture->SetIsSubresourceContentInitialized(
+                    true, GetSubresourcesAffectedByCopy(dst, cmd->copySize));
                 break;
             }
             case Command::CopyTextureToBuffer: {
                 auto cmd = mCommands.NextCommand<CopyTextureToBufferCmd>();
-                const TypedTexelBlockInfo& blockInfo = GetBlockInfo(cmd->source);
-                WGPUTexelCopyTextureInfo source = ToWGPU(cmd->source);
-                WGPUTexelCopyBufferInfo destination = ToWGPU(cmd->destination, blockInfo);
+                TextureCopy src = cmd->source.ToSpec();
+                BufferCopy dst = cmd->destination.ToSpec();
+                const TypedTexelBlockInfo& blockInfo = GetBlockInfo(src);
+                WGPUTexelCopyTextureInfo source = ToWGPU(src);
+                WGPUTexelCopyBufferInfo destination = ToWGPU(dst, blockInfo);
                 WGPUExtent3D size = ToWGPU(cmd->copySize);
-                ToBackend(cmd->source.texture.Get())->SynchronizeTextureBeforeUse();
+                ToBackend(src.texture)->SynchronizeTextureBeforeUse();
                 wgpu.commandEncoderCopyTextureToBuffer(innerEncoder, &source, &destination, &size);
                 break;
             }
             case Command::CopyTextureToTexture: {
                 auto cmd = mCommands.NextCommand<CopyTextureToTextureCmd>();
-                WGPUTexelCopyTextureInfo source = ToWGPU(cmd->source);
-                WGPUTexelCopyTextureInfo destination = ToWGPU(cmd->destination);
+                TextureCopy src = cmd->source.ToSpec();
+                TextureCopy dst = cmd->destination.ToSpec();
+                WGPUTexelCopyTextureInfo source = ToWGPU(src);
+                WGPUTexelCopyTextureInfo destination = ToWGPU(dst);
                 WGPUExtent3D size = ToWGPU(cmd->copySize);
-                ToBackend(cmd->source.texture.Get())->SynchronizeTextureBeforeUse();
-                ToBackend(cmd->destination.texture.Get())->SynchronizeTextureBeforeUse();
+                ToBackend(src.texture)->SynchronizeTextureBeforeUse();
+                ToBackend(dst.texture)->SynchronizeTextureBeforeUse();
                 wgpu.commandEncoderCopyTextureToTexture(innerEncoder, &source, &destination, &size);
-                cmd->destination.texture.Get()->SetIsSubresourceContentInitialized(
-                    true, GetSubresourcesAffectedByCopy(cmd->destination, cmd->copySize));
+                dst.texture->SetIsSubresourceContentInitialized(
+                    true, GetSubresourcesAffectedByCopy(dst, cmd->copySize));
                 break;
             }
             case Command::ClearBuffer: {

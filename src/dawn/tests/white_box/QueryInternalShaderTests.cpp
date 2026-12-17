@@ -40,12 +40,10 @@ using ::testing::AssertionResult;
 using ::testing::AssertionSuccess;
 
 void EncodeConvertTimestampsToNanoseconds(wgpu::CommandEncoder encoder,
-                                          uint32_t queryCount,
                                           wgpu::Buffer timestamps,
-                                          wgpu::Buffer params) {
+                                          const native::TimestampParams& params) {
     ASSERT_TRUE(native::EncodeConvertTimestampsToNanoseconds(
-                    native::FromAPI(encoder.Get()), queryCount, native::FromAPI(timestamps.Get()),
-                    native::FromAPI(params.Get()))
+                    native::FromAPI(encoder.Get()), native::FromAPI(timestamps.Get()), params)
                     .IsSuccess());
 }
 
@@ -165,6 +163,12 @@ class QueryInternalShaderTests : public DawnTest {
         return expected;
     }
 
+    wgpu::Buffer CreateTimestampBuffer(Span<const uint64_t> values) {
+        return utils::CreateBufferFromData(
+            device, values.data(), values.size() * sizeof(uint64_t),
+            wgpu::BufferUsage::QueryResolve | wgpu::BufferUsage::CopySrc);
+    }
+
     void RunTest(uint32_t firstQuery,
                  uint32_t queryCount,
                  uint32_t destinationOffset,
@@ -174,13 +178,6 @@ class QueryInternalShaderTests : public DawnTest {
 
         uint64_t size = queryCount * sizeof(uint64_t) + destinationOffset;
 
-        // The resolve buffer storing original timestamps and the converted values
-        wgpu::BufferDescriptor timestampsDesc;
-        timestampsDesc.size = size;
-        timestampsDesc.usage = wgpu::BufferUsage::QueryResolve | wgpu::BufferUsage::CopySrc |
-                               wgpu::BufferUsage::CopyDst;
-        wgpu::Buffer timestampsBuffer = device.CreateBuffer(&timestampsDesc);
-
         // Set sentinel values to check the slots before the destination offset should not be
         // converted
         std::vector<uint64_t> timestampValues(size / sizeof(uint64_t), 1u);
@@ -188,16 +185,13 @@ class QueryInternalShaderTests : public DawnTest {
         for (uint32_t i = 0; i < queryCount; i++) {
             timestampValues[start + i] = querySetValues[firstQuery + i];
         }
-        // Write sentinel values and original timestamps to timestamps buffer
-        queue.WriteBuffer(timestampsBuffer, 0, timestampValues.data(), size);
+        // The resolve buffer storing original timestamps and the converted values
+        wgpu::Buffer timestampsBuffer = CreateTimestampBuffer(timestampValues);
 
-        // The params uniform buffer
         native::TimestampParams params(queryCount, destinationOffset, quantizationMask, period);
-        wgpu::Buffer paramsBuffer = utils::CreateBufferFromData(device, &params, sizeof(params),
-                                                                wgpu::BufferUsage::Uniform);
 
         wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
-        EncodeConvertTimestampsToNanoseconds(encoder, queryCount, timestampsBuffer, paramsBuffer);
+        EncodeConvertTimestampsToNanoseconds(encoder, timestampsBuffer, params);
         wgpu::CommandBuffer commands = encoder.Finish();
         queue.Submit(1, &commands);
 
@@ -219,11 +213,9 @@ class QueryInternalShaderTests : public DawnTest {
 //   manually here), and will be used to store the results processed by the compute shader.
 //   Expect 0 for unavailable timestamps and nanoseconds for available timestamps in an expected
 //   error tolerance ratio.
-// - The availability buffer passes the data of which slot in timestamps buffer is an initialized
-//    timestamp.
-// - The params buffer passes the timestamp count, the offset in timestamps buffer and the
-//   timestamp period (here use GPU frequency (HZ) on Intel D3D12 to calculate the period in
-//   ns for testing).
+// - Immediate data passes the timestamp count, the offset in timestamps buffer, the quantization
+//   mask, and the timestamp period (here use GPU frequency (HZ) on Intel D3D12 to calculate the
+//   period in ns for testing).
 TEST_P(QueryInternalShaderTests, TimestampComputeShaderMultiplication) {
     constexpr std::array<float, 5> kPeriodsToTest = {
         1,
@@ -265,6 +257,55 @@ TEST_P(QueryInternalShaderTests, TimestampComputeShaderQuantization) {
         // Test for ResolveQuerySet(querySet, 0, kQueryCount, timestampsBuffer, 0)
         RunTest(0, kQueryCount, 0, quantizationMask, 1);
     }
+}
+
+// Test multiple back-to-back timestamp conversions with different immediate params in the same
+// command encoder.
+TEST_P(QueryInternalShaderTests, MultipleConversionsInSameCommandEncoder) {
+    constexpr uint32_t kFirstQuantizationMask = 0xFFFF0000;
+    constexpr uint32_t kSecondQuantizationMask = 0xFFFFFFFF;
+    constexpr uint32_t kFirstCount = 4;
+    constexpr uint32_t kSecondCount = 6;
+    constexpr uint32_t kSecondOffset = kQueryResolveAlignment;
+    constexpr float kFirstPeriod = 7.0f;
+    constexpr float kSecondPeriod = 1042.0f;
+
+    const uint64_t size = kSecondOffset + kSecondCount * sizeof(uint64_t);
+    std::vector<uint64_t> timestampValues(size / sizeof(uint64_t), 1u);
+    for (uint32_t i = 0; i < kFirstCount; ++i) {
+        timestampValues[i] = querySetValues[i];
+    }
+    const uint32_t secondStart = kSecondOffset / sizeof(uint64_t);
+    for (uint32_t i = 0; i < kSecondCount; ++i) {
+        timestampValues[secondStart + i] = querySetValues[kFirstCount + i];
+    }
+    wgpu::Buffer timestampsBuffer = CreateTimestampBuffer(timestampValues);
+
+    native::TimestampParams firstParams(kFirstCount, 0, kFirstQuantizationMask, kFirstPeriod);
+    native::TimestampParams secondParams(kSecondCount, kSecondOffset, kSecondQuantizationMask,
+                                         kSecondPeriod);
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    EncodeConvertTimestampsToNanoseconds(encoder, timestampsBuffer, firstParams);
+    EncodeConvertTimestampsToNanoseconds(encoder, timestampsBuffer, secondParams);
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    std::vector<uint64_t> expected =
+        GetExpectedResults(timestampValues, 0, 0, kFirstCount, kFirstPeriod);
+    expected = GetExpectedResults(expected, secondStart, kFirstCount, kSecondCount, kSecondPeriod);
+
+    EXPECT_BUFFER(timestampsBuffer, 0, kFirstCount * sizeof(uint64_t),
+                  new InternalShaderExpectation(Span<const uint64_t>(expected).first(kFirstCount),
+                                                kFirstQuantizationMask));
+    const uint32_t gapCount = secondStart - kFirstCount;
+    std::vector<uint64_t> expectedGap(gapCount, 1u);
+    EXPECT_BUFFER_U64_RANGE_EQ(expectedGap.data(), timestampsBuffer, kFirstCount * sizeof(uint64_t),
+                               gapCount);
+    EXPECT_BUFFER(timestampsBuffer, kSecondOffset, kSecondCount * sizeof(uint64_t),
+                  new InternalShaderExpectation(
+                      Span<const uint64_t>(expected).subspan(secondStart, kSecondCount),
+                      kSecondQuantizationMask));
 }
 
 DAWN_INSTANTIATE_TEST(QueryInternalShaderTests, D3D12Backend(), MetalBackend(), VulkanBackend());

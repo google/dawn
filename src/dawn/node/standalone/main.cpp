@@ -363,10 +363,28 @@ class StandaloneRunner {
         return false;
     }
 
+    static void OnPrintRunInfoFulfilled(const Napi::CallbackInfo& info) {
+        auto* loop = static_cast<dawn::node::standalone::EventLoop*>(info.Data());
+        if (info.Length() >= 1 && info[0].IsObject()) {
+            loop->Stop(0);
+        } else {
+            std::cerr << "Error: no adapter found\n";
+            loop->Stop(1);
+        }
+    }
+
+    static void OnPrintRunInfoRejected(const Napi::CallbackInfo& info) {
+        auto* loop = static_cast<dawn::node::standalone::EventLoop*>(info.Data());
+        if (info.Length() >= 1 && !info[0].IsUndefined()) {
+            std::cerr << info[0].ToString().Utf8Value() << "\n";
+        }
+        loop->Stop(1);
+    }
+
     // Requests the adapter that the CTS gets by default, from a GPU created with the Dawn flags
     // and `print-run-info`, which makes dawn.node print the JSON that describes the build and the
-    // adapter. Returns false if dawn.node rejects the Dawn flags.
-    bool PrintRunInfo(Napi::Env env) {
+    // adapter. Stops `loop` with 0 if an adapter was selected, or 1 otherwise.
+    void PrintRunInfo(Napi::Env env, dawn::node::standalone::EventLoop& loop) {
         Napi::Array flags = Napi::Array::New(env);
         for (const std::string& flag : DawnFlags()) {
             flags.Set(flags.Length(), Napi::String::New(env, flag));
@@ -377,15 +395,28 @@ class StandaloneRunner {
         Napi::Value gpu = module.Get("create").As<Napi::Function>().Call({flags});
         if (env.IsExceptionPending()) {
             std::cerr << "Error: " << env.GetAndClearPendingException().Message() << "\n";
-            return false;
+            loop.Stop(1);
+            return;
         }
 
         Napi::Object options = Napi::Object::New(env);
         if (compat_opt_.GetValue()) {
             options.Set("featureLevel", Napi::String::New(env, "compatibility"));
         }
-        gpu.As<Napi::Object>().Get("requestAdapter").As<Napi::Function>().Call(gpu, {options});
-        return true;
+        Napi::Value promise =
+            gpu.As<Napi::Object>().Get("requestAdapter").As<Napi::Function>().Call(gpu, {options});
+        if (env.IsExceptionPending()) {
+            std::cerr << "Error: " << env.GetAndClearPendingException().Message() << "\n";
+            loop.Stop(1);
+            return;
+        }
+
+        Napi::Function on_fulfilled =
+            Napi::Function::New(env, OnPrintRunInfoFulfilled, "onFulfilled", &loop);
+        Napi::Function on_rejected =
+            Napi::Function::New(env, OnPrintRunInfoRejected, "onRejected", &loop);
+        promise.As<Napi::Object>().Get("then").As<Napi::Function>().Call(
+            promise, {on_fulfilled, on_rejected});
     }
 
     // Sets up the Node-API environment, loads the CTS command-line entry point, and runs the event
@@ -410,7 +441,7 @@ class StandaloneRunner {
 
             loop.PostTask([this, env, &loop] {
                 if (print_run_info_opt_.GetValue()) {
-                    loop.Stop(PrintRunInfo(env) ? 0 : 1);
+                    PrintRunInfo(env, loop);
                     return;
                 }
                 if (!list_opt_.GetValue() && RenderDocToggleEnabled()) {

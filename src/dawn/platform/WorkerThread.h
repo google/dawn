@@ -98,6 +98,7 @@ class AsyncWorkerThreadPool : public WorkerTaskPool, public NonCopyable {
   private:
     struct TaskTracking {
         uint32_t numJobs = 0;
+        bool shutdown = false;
         std::queue<dawn::Ref<AsyncTaskHandleImpl>> tasks;
     };
 

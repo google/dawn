@@ -16,9 +16,7 @@ void main_inner(uint tint_local_index) {
         break;
       }
       v[((((v_1 * 4u) / 4u) * 4u) / 4u)] = 0u;
-      {
-        idx = (idx + 32u);
-      }
+      idx = (idx + 32u);
     }
   }
   GroupMemoryBarrierWithGroupSync();

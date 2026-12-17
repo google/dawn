@@ -406,6 +406,7 @@ void PhysicalDevice::SetupBackendAdapterToggles(dawn::platform::Platform* platfo
 }
 
 void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platform,
+                                               const FeaturesSet& requiredFeatures,
                                                TogglesState* deviceToggles) const {
     uint32_t deviceId = GetDeviceId();
     uint32_t vendorId = GetVendorId();
@@ -594,7 +595,7 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         // Confirmed to be fixed starting in macOS 26.6.0 build 25G70, so check for 26.6.1 to be
         // sure that we have the fix.
         if (!IsMacOSVersionAtLeast(26, 6, 1)) {
-            deviceToggles->Default(Toggle::MetalFixU32DivMod, true);
+            deviceToggles->Default(Toggle::GuardU32DivMod, true);
         }
 
         // Workaround for Apple Metal compiler bug with extract_bits(x, 32, 0) causing UB
@@ -625,6 +626,12 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
     // https://crbug.com/42241269: Bool in workgroup storage causes problems on Mac AMD and Intel.
     if (gpu_info::IsAMD(vendorId) || gpu_info::IsIntel(vendorId)) {
         deviceToggles->Default(Toggle::MetalReplaceWorkgroupBoolWithU32, true);
+    }
+
+    // Non-Apple Metal GPUs require CopyBufferToBuffer sizes to be a multiple of 4 bytes
+    // (https://github.com/gpuweb/gpuweb/issues/5203).
+    if (![*mDevice supportsFamily:MTLGPUFamilyApple1]) {
+        deviceToggles->Default(Toggle::EmulateUnalignedCopyBufferToBuffer, true);
     }
 
     // Enable the integer range analysis for shader robustness by default if the corresponding

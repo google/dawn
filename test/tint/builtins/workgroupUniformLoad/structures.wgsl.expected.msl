@@ -75,9 +75,7 @@ void main_inner(uint tint_local_index, tint_module_vars_struct tint_module_vars)
         break;
       }
       (tint_store_struct_packed_vec3((&(*tint_module_vars.v).a[v_8]), Inner{}));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   (threadgroup_barrier(mem_flags::mem_threadgroup));

@@ -40,10 +40,13 @@ namespace dawn::native {
 enum class ObjectType : uint32_t;
 
 class AdapterBase;
+class AttachmentState;
 class BindGroupBase;
 class BindGroupLayoutBase;
 class BindGroupLayoutInternalBase;
 class BufferBase;
+class CmdRefed;
+class CmdRefs;
 class SharedBufferMemoryBase;
 class ComputePipelineBase;
 class CommandBufferBase;

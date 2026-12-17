@@ -50,9 +50,7 @@ void tint_store_and_preserve_padding_1(device array<tint_packed_vec3_u32_array_e
         break;
       }
       (*target)[v].packed = packed_uint3(value_param[v]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -96,9 +94,7 @@ void foo_inner(uint tint_local_index, tint_module_vars_struct tint_module_vars) 
         break;
       }
       (*tint_module_vars.wbuffer).c[v_5].packed = packed_uint3(uint3(0u));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   (threadgroup_barrier(mem_flags::mem_threadgroup));

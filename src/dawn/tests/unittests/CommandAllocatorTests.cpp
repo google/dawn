@@ -94,7 +94,6 @@ TEST(CommandAllocator, DoNothingAllocator) {
 TEST(CommandAllocator, DoNothingAllocatorWithIterator) {
     CommandAllocatorAndPool allocator;
     CommandIterator iterator(std::move(allocator));
-    iterator.MakeEmptyAsDataWasDestroyed();
 }
 
 // Test basic usage of allocator + iterator
@@ -138,8 +137,6 @@ TEST(CommandAllocator, Basic) {
 
         hasNext = iterator.NextCommandId(&type);
         ASSERT_FALSE(hasNext);
-
-        iterator.MakeEmptyAsDataWasDestroyed();
     }
 }
 
@@ -182,8 +179,6 @@ TEST(CommandAllocator, BasicWithData) {
 
         hasNext = iterator.NextCommandId(&type);
         ASSERT_FALSE(hasNext);
-
-        iterator.MakeEmptyAsDataWasDestroyed();
     }
 }
 
@@ -227,8 +222,6 @@ TEST(CommandAllocator, MultipleIterations) {
 
         hasNext = iterator.NextCommandId(&type);
         ASSERT_FALSE(hasNext);
-
-        iterator.MakeEmptyAsDataWasDestroyed();
     }
 }
 // Test large commands work
@@ -260,8 +253,6 @@ TEST(CommandAllocator, LargeCommands) {
         numCommands++;
     }
     ASSERT_EQ(numCommands, kCommandCount);
-
-    iterator.MakeEmptyAsDataWasDestroyed();
 }
 
 // Test many small commands work
@@ -290,8 +281,6 @@ TEST(CommandAllocator, ManySmallCommands) {
         numCommands++;
     }
     ASSERT_EQ(numCommands, kCommandCount);
-
-    iterator.MakeEmptyAsDataWasDestroyed();
 }
 
 /*        ________
@@ -355,8 +344,6 @@ TEST(CommandAllocator, IteratorReset) {
 
         hasNext = iterator.NextCommandId(&type);
         ASSERT_FALSE(hasNext);
-
-        iterator.MakeEmptyAsDataWasDestroyed();
     }
 }
 
@@ -369,8 +356,6 @@ TEST(CommandAllocator, EmptyIterator) {
         CommandType type;
         bool hasNext = iterator.NextCommandId(&type);
         ASSERT_FALSE(hasNext);
-
-        iterator.MakeEmptyAsDataWasDestroyed();
     }
     {
         CommandAllocatorAndPool allocator;
@@ -380,8 +365,6 @@ TEST(CommandAllocator, EmptyIterator) {
         CommandType type;
         bool hasNext = iterator2.NextCommandId(&type);
         ASSERT_FALSE(hasNext);
-
-        iterator2.MakeEmptyAsDataWasDestroyed();
     }
     {
         CommandIterator iterator1;
@@ -390,8 +373,6 @@ TEST(CommandAllocator, EmptyIterator) {
         CommandType type;
         bool hasNext = iterator2.NextCommandId(&type);
         ASSERT_FALSE(hasNext);
-
-        iterator2.MakeEmptyAsDataWasDestroyed();
     }
 }
 
@@ -449,7 +430,6 @@ TEST(CommandAllocator, AllocateDefaultInitializes) {
     ASSERT_EQ(int44->value, 44);
 
     CommandIterator iterator(std::move(allocator));
-    iterator.MakeEmptyAsDataWasDestroyed();
 }
 
 // Test that the allocator correctly default-initalizes data for AllocateData
@@ -472,7 +452,6 @@ TEST(CommandAllocator, AllocateDataDefaultInitializes) {
     ASSERT_EQ(int35[2].value, 35);
 
     CommandIterator iterator(std::move(allocator));
-    iterator.MakeEmptyAsDataWasDestroyed();
 }
 
 // Tests flattening of multiple CommandAllocators into a single CommandIterator using
@@ -535,7 +514,77 @@ TEST(CommandAllocator, AcquireCommandBlocks) {
     }
     CommandType type;
     ASSERT_FALSE(iterator.NextCommandId(&type));
-    iterator.MakeEmptyAsDataWasDestroyed();
+}
+
+// CommandAllocator and CommandIterator only allow trivially destructible types.
+struct NonTrivialCommand {
+    ~NonTrivialCommand();
+};
+
+template <typename T>
+concept CanAllocateCommand = requires(CommandAllocator& a) { a.Allocate<T>(CommandType::Draw); };
+template <typename T>
+concept CanAllocateData = requires(CommandAllocator& a) { a.AllocateData<T>(size_t{1}); };
+template <typename T>
+concept CanNextCommand = requires(CommandIterator& i) { i.NextCommand<T>(); };
+template <typename T>
+concept CanNextData = requires(CommandIterator& i) { i.NextData<T>(size_t{1}); };
+
+static_assert(CanAllocateCommand<CommandDraw>);
+static_assert(!CanAllocateCommand<NonTrivialCommand>);
+static_assert(CanAllocateData<uint32_t>);
+static_assert(!CanAllocateData<NonTrivialCommand>);
+static_assert(CanNextCommand<CommandDraw>);
+static_assert(!CanNextCommand<NonTrivialCommand>);
+static_assert(CanNextData<uint32_t>);
+static_assert(!CanNextData<NonTrivialCommand>);
+
+// Test explicit Destroy() (including idempotent destruction), destructor block recycling, and
+// move-assigning over a non-empty CommandIterator.
+TEST(CommandAllocator, IteratorDestroyAndMoveAssign) {
+    MemoryBlockAllocator pool;
+
+    CommandAllocator allocator1(&pool);
+    allocator1.Allocate<CommandDraw>(CommandType::Draw)->first = 1;
+    CommandIterator iterator1(std::move(allocator1));
+
+    CommandAllocator allocator2(&pool);
+    allocator2.Allocate<CommandDraw>(CommandType::Draw)->first = 2;
+    CommandIterator iterator2(std::move(allocator2));
+    EXPECT_EQ(pool.GetRecycledBlockCountForTesting(), 0u);
+
+    // Overwriting a non-empty iterator returns its blocks before taking ownership of the new ones.
+    iterator1 = std::move(iterator2);
+    EXPECT_EQ(pool.GetRecycledBlockCountForTesting(), 1u);
+
+    CommandType type;
+    ASSERT_TRUE(iterator1.NextCommandId(&type));
+    ASSERT_EQ(type, CommandType::Draw);
+    ASSERT_EQ(iterator1.NextCommand<CommandDraw>()->first, 2u);
+    ASSERT_FALSE(iterator1.NextCommandId(&type));
+
+    // Self-move-assignment must leave the iterator intact.
+    CommandIterator& alias = iterator1;
+    iterator1 = std::move(alias);
+    EXPECT_EQ(pool.GetRecycledBlockCountForTesting(), 1u);
+    ASSERT_TRUE(iterator1.NextCommandId(&type));
+    ASSERT_EQ(iterator1.NextCommand<CommandDraw>()->first, 2u);
+
+    // Explicit Destroy() clears the iterator, and repeated Destroy() / destruction is a no-op.
+    iterator1.Destroy();
+    EXPECT_EQ(pool.GetRecycledBlockCountForTesting(), 2u);
+    iterator1.Destroy();
+    EXPECT_EQ(pool.GetRecycledBlockCountForTesting(), 2u);
+    ASSERT_FALSE(iterator1.NextCommandId(&type));
+
+    // Destroying a non-empty CommandIterator on scope exit returns its blocks to the pool.
+    {
+        CommandAllocator allocator3(&pool);
+        allocator3.Allocate<CommandDraw>(CommandType::Draw)->first = 3;
+        EXPECT_EQ(pool.GetRecycledBlockCountForTesting(), 1u);
+        CommandIterator iterator3(std::move(allocator3));
+    }
+    EXPECT_EQ(pool.GetRecycledBlockCountForTesting(), 2u);
 }
 
 }  // anonymous namespace

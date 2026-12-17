@@ -154,6 +154,8 @@ struct Options {
     bool enable_robustness = true;
     bool polyfill_bool_vec_dynamic_load = false;
     bool polyfill_pow = false;
+    bool split_entry_block_for_large_arrays = false;
+    bool wrap_large_array_variables = false;
 
     bool dump_ir = false;
     bool enable_ir_validation_asserts = true;
@@ -176,6 +178,9 @@ struct Options {
     bool use_float_controls_32bit = false;
     bool use_float_controls_16bit = false;
     bool polyfill_nested_aggregate_construct = false;
+    bool polyfill_bool_vec_construct = false;
+    bool disguise_transpose_matrix_multiply = false;
+    bool split_large_blocks = false;
     tint::spirv::writer::SpvVersion spirv_version = tint::spirv::writer::SpvVersion::kSpv13;
 
     std::unordered_set<tint::BindingPoint> ycbcr_bindings;
@@ -367,6 +372,19 @@ If not provided, will be inferred from input filename extension:
         "polyfill-pow", "Polyfill pow(x, y) with exp2(y * log2(x))", Default{false});
     TINT_DEFER(opts->polyfill_pow = *polyfill_pow.value);
 
+    auto& split_entry_block_for_large_arrays = options.Add<BoolOption>(
+        "split-entry-block-for-large-arrays",
+        "Insert a never-taken early return at entry points when large local arrays are present",
+        Default{false});
+    TINT_DEFER(opts->split_entry_block_for_large_arrays =
+                   *split_entry_block_for_large_arrays.value);
+
+    auto& wrap_large_array_variables = options.Add<BoolOption>(
+        "wrap-large-array-variables",
+        "Wrap large function- and private-scope array variables in a single-member struct",
+        Default{false});
+    TINT_DEFER(opts->wrap_large_array_variables = *wrap_large_array_variables.value);
+
 #if TINT_BUILD_WGSL_WRITER
     auto& minify = options.Add<BoolOption>("minify", "Minify the output WGSL", Default{false});
     TINT_DEFER(opts->wgsl_writer_options.minify = *minify.value);
@@ -534,6 +552,24 @@ subgroup uniformity violations that may be produced)",
         Default{false});
     TINT_DEFER(opts->polyfill_nested_aggregate_construct =
                    *polyfill_nested_aggregate_construct.value);
+
+    auto& polyfill_bool_vec_construct = options.Add<BoolOption>(
+        "polyfill-bool-vec-construct",
+        "Build boolean vectors with mixed components from an integer vector (SPIR-V only)",
+        Default{false});
+    TINT_DEFER(opts->polyfill_bool_vec_construct = *polyfill_bool_vec_construct.value);
+
+    auto& disguise_transpose_matrix_multiply = options.Add<BoolOption>(
+        "disguise-transpose-matrix-multiply",
+        "Disguise non-square matrix multiplications with a transposed matrix operand (SPIR-V only)",
+        Default{false});
+    TINT_DEFER(opts->disguise_transpose_matrix_multiply =
+                   *disguise_transpose_matrix_multiply.value);
+
+    auto& split_large_blocks = options.Add<BoolOption>(
+        "split-large-blocks",
+        "Split large basic blocks with compiler-opaque branches (SPIR-V only)", Default{false});
+    TINT_DEFER(opts->split_large_blocks = *split_large_blocks.value);
 
     tint::Vector<EnumName<tint::spirv::writer::SpvVersion>, 2> version_enum_names{
         EnumName(tint::spirv::writer::SpvVersion::kSpv13, "1.3"),
@@ -1163,7 +1199,14 @@ std::string Disassemble(const std::vector<uint32_t>& data) {
     gen_options.workarounds.polyfill_bool_vec_dynamic_load = options.polyfill_bool_vec_dynamic_load;
     gen_options.workarounds.polyfill_nested_aggregate_construct =
         options.polyfill_nested_aggregate_construct;
+    gen_options.workarounds.polyfill_bool_vec_construct = options.polyfill_bool_vec_construct;
     gen_options.workarounds.polyfill_pow = options.polyfill_pow;
+    gen_options.workarounds.disguise_transpose_matrix_multiply =
+        options.disguise_transpose_matrix_multiply;
+    gen_options.workarounds.split_large_blocks = options.split_large_blocks;
+    gen_options.workarounds.split_entry_block_for_large_arrays =
+        options.split_entry_block_for_large_arrays;
+    gen_options.workarounds.wrap_large_array_variables = options.wrap_large_array_variables;
 
     auto entry_point = inspector.GetEntryPoint(options.ep_name);
 
@@ -1198,6 +1241,11 @@ std::string Disassemble(const std::vector<uint32_t>& data) {
         // any).
         gen_options.depth_range_offsets = {offset + 0, offset + 4};
         offset += 8;
+    }
+
+    if (options.split_large_blocks || options.split_entry_block_for_large_arrays) {
+        gen_options.non_constant_zero_offset = offset;
+        offset += 4;
     }
 
     gen_options.bindings =
@@ -1615,6 +1663,9 @@ tint::msl::writer::ArrayLengthOptions GenerateArrayLengthFromConstants(tint::cor
     gen_options.has_gl_ext_conservative_depth = options.glsl_has_conservative_depth;
     gen_options.workarounds.polyfill_bool_vec_dynamic_load = options.polyfill_bool_vec_dynamic_load;
     gen_options.workarounds.polyfill_pow = options.polyfill_pow;
+    gen_options.workarounds.split_entry_block_for_large_arrays =
+        options.split_entry_block_for_large_arrays;
+    gen_options.workarounds.wrap_large_array_variables = options.wrap_large_array_variables;
 
     // Run SubstituteOverrides to replace override instructions with constants.
     // This needs to run after SingleEntryPoint which removes unused overrides.
@@ -1639,6 +1690,10 @@ tint::msl::writer::ArrayLengthOptions GenerateArrayLengthFromConstants(tint::cor
     if (entry_point.frag_depth_used) {
         gen_options.depth_range_offsets = {offset + 0, offset + 4};
         offset += 8;
+    }
+    if (options.split_entry_block_for_large_arrays) {
+        gen_options.non_constant_zero_offset = offset;
+        offset += 4;
     }
 
     for (auto idx : options.bgra_swizzle) {

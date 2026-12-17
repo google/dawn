@@ -27,254 +27,34 @@
 
 #include "src/dawn/native/Commands.h"
 
-#include "src/dawn/native/BindGroup.h"
+#include <algorithm>
+
 #include "src/dawn/native/Buffer.h"
 #include "src/dawn/native/CommandAllocator.h"
-#include "src/dawn/native/ComputePipeline.h"
 #include "src/dawn/native/IntegerTypes.h"
-#include "src/dawn/native/QuerySet.h"
 #include "src/dawn/native/RenderBundle.h"
-#include "src/dawn/native/RenderPipeline.h"
-#include "src/dawn/native/ResourceTable.h"
 #include "src/dawn/native/Texture.h"
 #include "src/utils/compiler.h"
 
 namespace dawn::native {
 
-void FreeCommands(CommandIterator* commands) {
-    commands->Reset();
-
-    Command type;
-    while (commands->NextCommandId(&type)) {
-        switch (type) {
-            case Command::BeginComputePass: {
-                BeginComputePassCmd* begin = commands->NextCommand<BeginComputePassCmd>();
-                begin->~BeginComputePassCmd();
-                break;
-            }
-            case Command::BeginOcclusionQuery: {
-                BeginOcclusionQueryCmd* begin = commands->NextCommand<BeginOcclusionQueryCmd>();
-                begin->~BeginOcclusionQueryCmd();
-                break;
-            }
-            case Command::BeginRenderPass: {
-                BeginRenderPassCmd* begin = commands->NextCommand<BeginRenderPassCmd>();
-                begin->~BeginRenderPassCmd();
-                break;
-            }
-            case Command::CopyBufferToBuffer: {
-                CopyBufferToBufferCmd* copy = commands->NextCommand<CopyBufferToBufferCmd>();
-                copy->~CopyBufferToBufferCmd();
-                break;
-            }
-            case Command::CopyBufferToTexture: {
-                CopyBufferToTextureCmd* copy = commands->NextCommand<CopyBufferToTextureCmd>();
-                copy->~CopyBufferToTextureCmd();
-                break;
-            }
-            case Command::CopyTextureToBuffer: {
-                CopyTextureToBufferCmd* copy = commands->NextCommand<CopyTextureToBufferCmd>();
-                copy->~CopyTextureToBufferCmd();
-                break;
-            }
-            case Command::CopyTextureToTexture: {
-                CopyTextureToTextureCmd* copy = commands->NextCommand<CopyTextureToTextureCmd>();
-                copy->~CopyTextureToTextureCmd();
-                break;
-            }
-            case Command::Dispatch: {
-                DispatchCmd* dispatch = commands->NextCommand<DispatchCmd>();
-                dispatch->~DispatchCmd();
-                break;
-            }
-            case Command::DispatchIndirect: {
-                DispatchIndirectCmd* dispatch = commands->NextCommand<DispatchIndirectCmd>();
-                dispatch->~DispatchIndirectCmd();
-                break;
-            }
-            case Command::Draw: {
-                DrawCmd* draw = commands->NextCommand<DrawCmd>();
-                draw->~DrawCmd();
-                break;
-            }
-            case Command::DrawIndexed: {
-                DrawIndexedCmd* draw = commands->NextCommand<DrawIndexedCmd>();
-                draw->~DrawIndexedCmd();
-                break;
-            }
-            case Command::DrawIndirect: {
-                DrawIndirectCmd* draw = commands->NextCommand<DrawIndirectCmd>();
-                draw->~DrawIndirectCmd();
-                break;
-            }
-            case Command::DrawIndexedIndirect: {
-                DrawIndexedIndirectCmd* draw = commands->NextCommand<DrawIndexedIndirectCmd>();
-                draw->~DrawIndexedIndirectCmd();
-                break;
-            }
-            case Command::MultiDrawIndirect: {
-                MultiDrawIndirectCmd* cmd = commands->NextCommand<MultiDrawIndirectCmd>();
-                cmd->~MultiDrawIndirectCmd();
-                break;
-            }
-            case Command::MultiDrawIndexedIndirect: {
-                MultiDrawIndexedIndirectCmd* cmd =
-                    commands->NextCommand<MultiDrawIndexedIndirectCmd>();
-                cmd->~MultiDrawIndexedIndirectCmd();
-                break;
-            }
-
-            case Command::EndComputePass: {
-                EndComputePassCmd* cmd = commands->NextCommand<EndComputePassCmd>();
-                cmd->~EndComputePassCmd();
-                break;
-            }
-            case Command::EndOcclusionQuery: {
-                EndOcclusionQueryCmd* cmd = commands->NextCommand<EndOcclusionQueryCmd>();
-                cmd->~EndOcclusionQueryCmd();
-                break;
-            }
-            case Command::EndRenderPass: {
-                EndRenderPassCmd* cmd = commands->NextCommand<EndRenderPassCmd>();
-                cmd->~EndRenderPassCmd();
-                break;
-            }
-            case Command::ExecuteBundles: {
-                ExecuteBundlesCmd* cmd = commands->NextCommand<ExecuteBundlesCmd>();
-                auto bundles = commands->NextData<RenderBundleBase*>(cmd->count);
-                for (auto bundle : bundles) {
-                    Ref<RenderBundleBase> ref = AcquireRef(bundle);
-                }
-                cmd->~ExecuteBundlesCmd();
-                break;
-            }
-            case Command::ClearBuffer: {
-                ClearBufferCmd* cmd = commands->NextCommand<ClearBufferCmd>();
-                cmd->~ClearBufferCmd();
-                break;
-            }
-            case Command::PixelLocalStorageBarrier: {
-                PixelLocalStorageBarrierCmd* cmd =
-                    commands->NextCommand<PixelLocalStorageBarrierCmd>();
-                cmd->~PixelLocalStorageBarrierCmd();
-                break;
-            }
-            case Command::InsertDebugMarker: {
-                InsertDebugMarkerCmd* cmd = commands->NextCommand<InsertDebugMarkerCmd>();
-                commands->NextData<char>(cmd->length);
-                cmd->~InsertDebugMarkerCmd();
-                break;
-            }
-            case Command::PopDebugGroup: {
-                PopDebugGroupCmd* cmd = commands->NextCommand<PopDebugGroupCmd>();
-                cmd->~PopDebugGroupCmd();
-                break;
-            }
-            case Command::PushDebugGroup: {
-                PushDebugGroupCmd* cmd = commands->NextCommand<PushDebugGroupCmd>();
-                commands->NextData<char>(cmd->length);
-                cmd->~PushDebugGroupCmd();
-                break;
-            }
-            case Command::ResolveQuerySet: {
-                ResolveQuerySetCmd* cmd = commands->NextCommand<ResolveQuerySetCmd>();
-                cmd->~ResolveQuerySetCmd();
-                break;
-            }
-            case Command::SetComputePipeline: {
-                SetComputePipelineCmd* cmd = commands->NextCommand<SetComputePipelineCmd>();
-                cmd->~SetComputePipelineCmd();
-                break;
-            }
-            case Command::SetRenderPipeline: {
-                SetRenderPipelineCmd* cmd = commands->NextCommand<SetRenderPipelineCmd>();
-                cmd->~SetRenderPipelineCmd();
-                break;
-            }
-            case Command::SetStencilReference: {
-                SetStencilReferenceCmd* cmd = commands->NextCommand<SetStencilReferenceCmd>();
-                cmd->~SetStencilReferenceCmd();
-                break;
-            }
-            case Command::SetViewport: {
-                SetViewportCmd* cmd = commands->NextCommand<SetViewportCmd>();
-                cmd->~SetViewportCmd();
-                break;
-            }
-            case Command::SetScissorRect: {
-                SetScissorRectCmd* cmd = commands->NextCommand<SetScissorRectCmd>();
-                cmd->~SetScissorRectCmd();
-                break;
-            }
-            case Command::SetBlendConstant: {
-                SetBlendConstantCmd* cmd = commands->NextCommand<SetBlendConstantCmd>();
-                cmd->~SetBlendConstantCmd();
-                break;
-            }
-            case Command::SetBindGroup: {
-                SetBindGroupCmd* cmd = commands->NextCommand<SetBindGroupCmd>();
-                if (cmd->dynamicOffsetCount > DynamicOffsetsIndex{0u}) {
-                    commands->NextData<BufferDynamicOffset>(cmd->dynamicOffsetCount);
-                }
-                cmd->~SetBindGroupCmd();
-                break;
-            }
-            case Command::SetImmediates: {
-                SetImmediatesCmd* cmd = commands->NextCommand<SetImmediatesCmd>();
-                commands->NextData<uint8_t>(cmd->size);
-                cmd->~SetImmediatesCmd();
-                break;
-            }
-            case Command::SetIndexBuffer: {
-                SetIndexBufferCmd* cmd = commands->NextCommand<SetIndexBufferCmd>();
-                cmd->~SetIndexBufferCmd();
-                break;
-            }
-            case Command::SetVertexBuffer: {
-                SetVertexBufferCmd* cmd = commands->NextCommand<SetVertexBufferCmd>();
-                cmd->~SetVertexBufferCmd();
-                break;
-            }
-            case Command::SetResourceTable: {
-                SetResourceTableCmd* cmd = commands->NextCommand<SetResourceTableCmd>();
-                cmd->~SetResourceTableCmd();
-                break;
-            }
-            case Command::SetResourceUsage: {
-                SetResourceUsageCmd* cmd = commands->NextCommand<SetResourceUsageCmd>();
-                cmd->~SetResourceUsageCmd();
-                break;
-            }
-            case Command::WriteBuffer: {
-                WriteBufferCmd* write = commands->NextCommand<WriteBufferCmd>();
-                commands->NextData<uint8_t>(write->size);
-                write->~WriteBufferCmd();
-                break;
-            }
-            case Command::WriteTimestamp: {
-                WriteTimestampCmd* cmd = commands->NextCommand<WriteTimestampCmd>();
-                cmd->~WriteTimestampCmd();
-                break;
-            }
-        }
-    }
-
-    commands->MakeEmptyAsDataWasDestroyed();
-}
-
 void SkipCommand(CommandIterator* commands, Command type) {
     switch (type) {
-        case Command::BeginComputePass:
-            commands->NextCommand<BeginComputePassCmd>();
+        case Command::BeginComputePass: {
+            BeginComputePassCmd* cmd = commands->NextCommand<BeginComputePassCmd>();
+            NextNullTerminatedString(commands, cmd->labelLength);
             break;
+        }
 
         case Command::BeginOcclusionQuery:
             commands->NextCommand<BeginOcclusionQueryCmd>();
             break;
 
-        case Command::BeginRenderPass:
-            commands->NextCommand<BeginRenderPassCmd>();
+        case Command::BeginRenderPass: {
+            BeginRenderPassCmd* cmd = commands->NextCommand<BeginRenderPassCmd>();
+            NextNullTerminatedString(commands, cmd->labelLength);
             break;
+        }
 
         case Command::CopyBufferToBuffer:
             commands->NextCommand<CopyBufferToBufferCmd>();
@@ -338,7 +118,7 @@ void SkipCommand(CommandIterator* commands, Command type) {
 
         case Command::ExecuteBundles: {
             auto* cmd = commands->NextCommand<ExecuteBundlesCmd>();
-            commands->NextData<Ref<RenderBundleBase>>(cmd->count);
+            commands->NextData<RefedByCmd<RenderBundleBase>>(cmd->count);
             break;
         }
 
@@ -352,7 +132,7 @@ void SkipCommand(CommandIterator* commands, Command type) {
 
         case Command::InsertDebugMarker: {
             InsertDebugMarkerCmd* cmd = commands->NextCommand<InsertDebugMarkerCmd>();
-            commands->NextData<char>(cmd->length);
+            NextNullTerminatedString(commands, cmd->length);
             break;
         }
 
@@ -362,7 +142,7 @@ void SkipCommand(CommandIterator* commands, Command type) {
 
         case Command::PushDebugGroup: {
             PushDebugGroupCmd* cmd = commands->NextCommand<PushDebugGroupCmd>();
-            commands->NextData<char>(cmd->length);
+            NextNullTerminatedString(commands, cmd->length);
             break;
         }
 
@@ -444,6 +224,11 @@ void SkipCommand(CommandIterator* commands, Command type) {
 std::string_view AddNullTerminatedString(CommandAllocator* allocator,
                                          std::string_view s,
                                          size_t* length) {
+    if (s.empty()) {
+        *length = 0;
+        return "";
+    }
+
     *length = s.length() + 1;
 
     // Include extra null-terminator character. The string_view may not be null-terminated. It also
@@ -455,111 +240,43 @@ std::string_view AddNullTerminatedString(CommandAllocator* allocator,
     std::ranges::copy(s, out.begin());
     out[s.length()] = '\0';
 
-    return {out.begin(), out.end()};
+    std::string_view view(out.begin(), out.end());
+    view.remove_suffix(1);
+    return view;
 }
 
 std::string_view NextNullTerminatedString(CommandIterator* iterator, size_t length) {
+    if (length == 0) {
+        return "";
+    }
+
     Span<const char> data = iterator->NextData<char>(length);
     DAWN_ASSERT(data[data.size() - 1] == '\0');  // The string is null-terminated.
-    return {data.begin(), data.end()};
+    std::string_view view(data.begin(), data.end());
+    view.remove_suffix(1);
+    return view;
 }
-
-TimestampWrites::TimestampWrites() = default;
-TimestampWrites::~TimestampWrites() = default;
-
-BeginComputePassCmd::BeginComputePassCmd() = default;
-BeginComputePassCmd::~BeginComputePassCmd() = default;
-
-BeginOcclusionQueryCmd::BeginOcclusionQueryCmd() = default;
-BeginOcclusionQueryCmd::~BeginOcclusionQueryCmd() = default;
-
-RenderPassColorAttachmentInfo::RenderPassColorAttachmentInfo() = default;
-RenderPassColorAttachmentInfo::~RenderPassColorAttachmentInfo() = default;
-
-RenderPassStorageAttachmentInfo::RenderPassStorageAttachmentInfo() = default;
-RenderPassStorageAttachmentInfo::~RenderPassStorageAttachmentInfo() = default;
-
-RenderPassDepthStencilAttachmentInfo::RenderPassDepthStencilAttachmentInfo() = default;
-RenderPassDepthStencilAttachmentInfo::~RenderPassDepthStencilAttachmentInfo() = default;
 
 bool ResolveRect::HasValue() const {
     return updateWidth != 0 && updateHeight != 0;
 }
 
-BeginRenderPassCmd::BeginRenderPassCmd() = default;
-BeginRenderPassCmd::~BeginRenderPassCmd() = default;
-
-BufferCopy::BufferCopy() = default;
-BufferCopy::BufferCopy(BufferCopy&&) = default;
-BufferCopy& BufferCopy::operator=(BufferCopy&&) = default;
-BufferCopy::~BufferCopy() = default;
-
-TextureCopy::TextureCopy() = default;
-TextureCopy::TextureCopy(const TextureCopy&) = default;
-TextureCopy& TextureCopy::operator=(const TextureCopy&) = default;
-TextureCopy::TextureCopy(TextureCopy&&) = default;
-TextureCopy& TextureCopy::operator=(TextureCopy&&) = default;
-TextureCopy::~TextureCopy() = default;
-
-const TexelBlockInfo& GetBlockInfo(const TextureCopy& t) {
-    return t.texture->GetFormat().GetAspectInfo(t.aspect).block;
+BufferCopy BufferCopyCmd::ToSpec() const {
+    BufferCopy copy;
+    copy.buffer = buffer.Get();
+    copy.offset = offset;
+    copy.blocksPerRow = blocksPerRow;
+    copy.rowsPerImage = rowsPerImage;
+    return copy;
 }
 
-CopyBufferToBufferCmd::CopyBufferToBufferCmd() = default;
-CopyBufferToBufferCmd::~CopyBufferToBufferCmd() = default;
-
-DispatchIndirectCmd::DispatchIndirectCmd() = default;
-DispatchIndirectCmd::~DispatchIndirectCmd() = default;
-
-DrawIndirectCmd::DrawIndirectCmd() = default;
-DrawIndirectCmd::~DrawIndirectCmd() = default;
-
-MultiDrawIndirectCmd::MultiDrawIndirectCmd() = default;
-MultiDrawIndirectCmd::~MultiDrawIndirectCmd() = default;
-
-EndComputePassCmd::EndComputePassCmd() = default;
-EndComputePassCmd::~EndComputePassCmd() = default;
-
-EndOcclusionQueryCmd::EndOcclusionQueryCmd() = default;
-EndOcclusionQueryCmd::~EndOcclusionQueryCmd() = default;
-
-EndRenderPassCmd::EndRenderPassCmd() = default;
-EndRenderPassCmd::~EndRenderPassCmd() = default;
-
-ClearBufferCmd::ClearBufferCmd() = default;
-ClearBufferCmd::~ClearBufferCmd() = default;
-
-ResolveQuerySetCmd::ResolveQuerySetCmd() = default;
-ResolveQuerySetCmd::~ResolveQuerySetCmd() = default;
-
-SetComputePipelineCmd::SetComputePipelineCmd() = default;
-SetComputePipelineCmd::~SetComputePipelineCmd() = default;
-
-SetRenderPipelineCmd::SetRenderPipelineCmd() = default;
-SetRenderPipelineCmd::~SetRenderPipelineCmd() = default;
-
-SetBindGroupCmd::SetBindGroupCmd() = default;
-SetBindGroupCmd::~SetBindGroupCmd() = default;
-
-SetImmediatesCmd::SetImmediatesCmd() = default;
-SetImmediatesCmd::~SetImmediatesCmd() = default;
-
-SetIndexBufferCmd::SetIndexBufferCmd() = default;
-SetIndexBufferCmd::~SetIndexBufferCmd() = default;
-
-SetVertexBufferCmd::SetVertexBufferCmd() = default;
-SetVertexBufferCmd::~SetVertexBufferCmd() = default;
-
-SetResourceTableCmd::SetResourceTableCmd() = default;
-SetResourceTableCmd::~SetResourceTableCmd() = default;
-
-SetResourceUsageCmd::SetResourceUsageCmd() = default;
-SetResourceUsageCmd::~SetResourceUsageCmd() = default;
-
-WriteBufferCmd::WriteBufferCmd() = default;
-WriteBufferCmd::~WriteBufferCmd() = default;
-
-WriteTimestampCmd::WriteTimestampCmd() = default;
-WriteTimestampCmd::~WriteTimestampCmd() = default;
+TextureCopy TextureCopyCmd::ToSpec() const {
+    TextureCopy copy;
+    copy.texture = texture.Get();
+    copy.mipLevel = mipLevel;
+    copy.origin = origin;
+    copy.aspect = aspect;
+    return copy;
+}
 
 }  // namespace dawn::native

@@ -58,7 +58,7 @@ Var* Var::Clone(CloneContext& ctx) {
     new_var->attributes_ = attributes_;
 
     if (auto* init = Initializer()) {
-        new_var->SetInitializer(ctx.Clone(init));
+        new_var->SetInitializer(ctx.Remap(init));
     }
 
     auto name = ctx.ir.NameOf(this);

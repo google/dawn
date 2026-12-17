@@ -28,9 +28,7 @@ void main_inner(uint3 WorkGroupID, uint3 LocalInvocationID, uint tint_local_inde
         break;
       }
       tile[(v / 256u)][(v % 256u)] = (0.0f).xxx;
-      {
-        idx = (idx + 64u);
-      }
+      idx = (idx + 64u);
     }
   }
   GroupMemoryBarrierWithGroupSync();
@@ -62,14 +60,10 @@ void main_inner(uint3 WorkGroupID, uint3 LocalInvocationID, uint tint_local_inde
           uint v_4 = ((4u * LocalInvocationID.x) + c);
           float2 v_5 = (float2(loadIndex) + (0.25f).xx);
           tile[v_3][v_4] = inputTex.SampleLevel(samp, (v_5 / float2(dims)), 0.0f).xyz;
-          {
-            c = (c + 1u);
-          }
+          c = (c + 1u);
         }
       }
-      {
-        r = (r + 1u);
-      }
+      r = (r + 1u);
     }
   }
   GroupMemoryBarrierWithGroupSync();
@@ -123,26 +117,20 @@ void main_inner(uint3 WorkGroupID, uint3 LocalInvocationID, uint tint_local_inde
                 uint v_10 = r;
                 uint v_11 = min(i, 255u);
                 acc = (v_8 + (v_9 * tile[v_10][v_11]));
-                {
-                  uint tint_low_inc = (tint_loop_idx.x - 1u);
-                  tint_loop_idx.x = tint_low_inc;
-                  uint tint_carry = uint((tint_low_inc == 4294967295u));
-                  tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-                  f = (f + 1u);
-                }
+                uint tint_low_inc = (tint_loop_idx.x - 1u);
+                tint_loop_idx.x = tint_low_inc;
+                uint tint_carry = uint((tint_low_inc == 4294967295u));
+                tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+                f = (f + 1u);
               }
             }
             uint2 v_12 = writeIndex;
             outputTex[v_12] = float4(acc, 1.0f);
           }
-          {
-            c = (c + 1u);
-          }
+          c = (c + 1u);
         }
       }
-      {
-        r = (r + 1u);
-      }
+      r = (r + 1u);
     }
   }
 }

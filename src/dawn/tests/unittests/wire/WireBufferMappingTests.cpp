@@ -27,6 +27,7 @@
 
 #include <limits>
 #include <memory>
+#include <string_view>
 
 #include "dawn/wire/WireClient.h"
 #include "src/dawn/common/StringViewUtils.h"
@@ -58,6 +59,7 @@ namespace dawn::wire {
 namespace {
 
 using ::testing::_;
+using ::testing::InSequence;
 using ::testing::Return;
 using ::testing::SizedString;
 using ::testing::WithArg;
@@ -104,6 +106,8 @@ class WireBufferMappingTestShared : public WireBufferMappingTestBase {
         wgpu::BufferUsage usage = wgpu::BufferUsage::MapRead;
         if (mapMode == wgpu::MapMode::Read) {
             usage = wgpu::BufferUsage::MapRead;
+            ON_CALL(api, BufferGetConstMappedRange(apiBuffer, 0, kBufferSize))
+                .WillByDefault(Return(&mappedBufferContents));
         } else if (mapMode == wgpu::MapMode::Write) {
             usage = wgpu::BufferUsage::MapWrite;
         }
@@ -167,6 +171,7 @@ class WireBufferMappingTestShared : public WireBufferMappingTestBase {
             // Otherwise, the callback will fire when we flush them.
             cancelMapping();
             FlushClient();
+            FlushFutures();
             ExpectWireCallbacksWhen([&](auto& mockCb) {
                 EXPECT_CALL(mockCb, Call(expected, SizedString(expectedMessage))).Times(1);
 
@@ -213,6 +218,7 @@ class WireBufferMappingTestShared : public WireBufferMappingTestBase {
             // Otherwise, the callback will fire when we flush them.
             cancelMapping();
             FlushClient();
+            FlushFutures();
             ExpectWireCallbacksWhen([&](auto& mockCb) {
                 EXPECT_CALL(mockCb, Call(expected, SizedString(expectedMessage))).Times(1);
 
@@ -1041,6 +1047,123 @@ TEST_P(WireBufferMappingTests, DestroyBeforeSpontaneousMapCompletion) {
         buffer.Destroy();
         FlushCallbacks();
     });
+}
+
+// Verify that a late server MapAsync Success arriving while the aborted TrackedEvent is already
+// Complete (and still in EventManager's tracked map during ProcessEvents/WaitAny) does not revert
+// TrackedEvent::mEventState back to Ready or trigger teardown assertions.
+TEST_P(WireBufferMappingTests, DestroyServerSuccessAfterAbortCompletesDoesNotRegressEventState) {
+    if (IsSpontaneous()) {
+        GTEST_SKIP() << "Non-spontaneous callbacks required for this test.";
+    }
+
+    wgpu::MapMode mapMode = GetMapMode();
+    MapAsync(mapMode, 0, kBufferSize);
+    EXPECT_CALL(
+        api, OnBufferMapAsync(apiBuffer, static_cast<WGPUMapMode>(mapMode), 0, kBufferSize, _, _))
+        .WillOnce(WithArg<5>([&](WGPUFuture future) {
+            api.CallBufferMapAsyncCallback(apiBuffer, WGPUMapAsyncStatus_Success,
+                                           kEmptyOutputStringView, future);
+        }));
+    FlushClient();
+
+    // Queue a second MapAsync that becomes immediately Ready with Error so completing the batch
+    // finishes the aborted first event (leaving it Complete in mTrackedEvents) and then runs this
+    // second callback, which flushes the late server Success for event 1.
+    MapAsync(mapMode, 0, kBufferSize);
+
+    buffer.Destroy();
+
+    ExpectWireCallbacksWhen([&](auto& mockCb) {
+        InSequence sequence;
+        EXPECT_CALL(mockCb, Call(wgpu::MapAsyncStatus::Aborted,
+                                 SizedString("Buffer was destroyed before mapping was resolved.")))
+            .Times(1);
+        EXPECT_CALL(mockCb, Call(wgpu::MapAsyncStatus::Error, _)).WillOnce([&] { FlushServer(); });
+
+        FlushCallbacks();
+    });
+    EXPECT_EQ(buffer.GetMapState(), wgpu::BufferMapState::Unmapped);
+
+    EXPECT_CALL(api, BufferDestroy(apiBuffer)).Times(1);
+    FlushClient();
+}
+
+// Verify that a late server MapAsync Success arriving while the aborted TrackedEvent is Running
+// does not revert TrackedEvent::mEventState back to Ready (which would cause a re-entrant
+// ProcessEvents() inside the callback to re-enter Complete() and deadlock in std::call_once).
+TEST_P(WireBufferMappingTests, DestroyServerSuccessWhileAbortCallbackRunningDoesNotDeadlock) {
+    if (GetParam().callbackMode != wgpu::CallbackMode::AllowProcessEvents) {
+        GTEST_SKIP() << "AllowProcessEvents callback mode required for this test.";
+    }
+
+    wgpu::MapMode mapMode = GetMapMode();
+    MapAsync(mapMode, 0, kBufferSize);
+    EXPECT_CALL(
+        api, OnBufferMapAsync(apiBuffer, static_cast<WGPUMapMode>(mapMode), 0, kBufferSize, _, _))
+        .WillOnce(WithArg<5>([&](WGPUFuture future) {
+            api.CallBufferMapAsyncCallback(apiBuffer, WGPUMapAsyncStatus_Success,
+                                           kEmptyOutputStringView, future);
+        }));
+    FlushClient();
+
+    buffer.Destroy();
+    EXPECT_CALL(api, BufferDestroy(apiBuffer)).Times(1);
+    FlushClient();
+
+    ExpectWireCallbacksWhen([&](auto& mockCb) {
+        EXPECT_CALL(mockCb, Call(wgpu::MapAsyncStatus::Aborted,
+                                 SizedString("Buffer was destroyed before mapping was resolved.")))
+            .WillOnce([&] {
+                // Deliver the late server Success while this event is Running, then re-entrantly
+                // poll events.
+                FlushServer();
+                instance.ProcessEvents();
+            });
+
+        FlushCallbacks();
+    });
+    EXPECT_EQ(buffer.GetMapState(), wgpu::BufferMapState::Unmapped);
+}
+
+// Verify that a late server MapAsync reply arriving while a spontaneous abort callback is Running
+// does not invoke ReadyHook, overwrite the message string backing the active callback argument,
+// revert TrackedEvent::mEventState, or self-deadlock in std::call_once.
+TEST_P(WireBufferMappingTests,
+       DestroyServerReplyWhileSpontaneousAbortCallbackRunningDoesNotDeadlock) {
+    if (!IsSpontaneous()) {
+        GTEST_SKIP() << "Spontaneous callbacks required for this test.";
+    }
+
+    wgpu::MapMode mapMode = GetMapMode();
+    MapAsync(mapMode, 0, kBufferSize);
+    EXPECT_CALL(
+        api, OnBufferMapAsync(apiBuffer, static_cast<WGPUMapMode>(mapMode), 0, kBufferSize, _, _))
+        .WillOnce(WithArg<5>([&](WGPUFuture future) {
+            api.CallBufferMapAsyncCallback(
+                apiBuffer, WGPUMapAsyncStatus_Error,
+                ToOutputStringView("Late server error message that must not overwrite abort"),
+                future);
+        }));
+    FlushClient();
+
+    ExpectWireCallbacksWhen([&](auto& mockCb) {
+        EXPECT_CALL(mockCb, Call(wgpu::MapAsyncStatus::Aborted,
+                                 SizedString("Buffer was destroyed before mapping was resolved.")))
+            .WillOnce([&](wgpu::MapAsyncStatus, wgpu::StringView message) {
+                // Deliver the late server reply while this spontaneous event is Running.
+                FlushServer();
+                // The message view passed to this callback must remain intact.
+                EXPECT_EQ(std::string_view(message),
+                          "Buffer was destroyed before mapping was resolved.");
+            });
+
+        buffer.Destroy();
+    });
+    EXPECT_EQ(buffer.GetMapState(), wgpu::BufferMapState::Unmapped);
+
+    EXPECT_CALL(api, BufferDestroy(apiBuffer)).Times(1);
+    FlushClient();
 }
 
 }  // anonymous namespace

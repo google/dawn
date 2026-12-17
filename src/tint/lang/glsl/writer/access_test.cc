@@ -1447,9 +1447,7 @@ vec3[5] v_2(uint start_byte_offset) {
         break;
       }
       a[v_3] = uintBitsToFloat(v_1.inner[((start_byte_offset + (v_3 * 16u)) / 16u)].xyz);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   return a;
@@ -1498,9 +1496,7 @@ f16vec3[5] v_2(uint start_byte_offset) {
       uint v_4 = (start_byte_offset + (v_3 * 8u));
       uvec4 v_5 = v_1.inner[(v_4 / 16u)];
       a[v_3] = tint_bitcast_to_16bit(mix(v_5.xy, v_5.zw, bvec2((((v_4 & 15u) >> 2u) == 2u)))).xyz;
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   return a;
@@ -1543,9 +1539,7 @@ vec3[42] v_2(uint start_byte_offset) {
         break;
       }
       a[v_3] = uintBitsToFloat(v_1.inner[((start_byte_offset + (v_3 * 16u)) / 16u)].xyz);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   return a;
@@ -1719,9 +1713,7 @@ vec3[5] v_2(uint start_byte_offset) {
         break;
       }
       a[v_3] = uintBitsToFloat(v_1.inner[((start_byte_offset + (v_3 * 16u)) / 16u)].xyz);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   return a;
@@ -2155,9 +2147,7 @@ void tint_store_and_preserve_padding(vec3 value_param[5]) {
         break;
       }
       v_1.inner[v_2] = value_param[v_2];
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -2454,9 +2444,7 @@ void tint_store_and_preserve_padding_4(vec3 value_param[5]) {
         break;
       }
       v_1.inner.b.y.t[v_2] = value_param[v_2];
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }

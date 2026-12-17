@@ -33,19 +33,17 @@ int foo_inner(float v, float2 coord) {
         break;
       }
       result = asint((asuint(result) + asuint(i)));
-      {
-        uint tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-        int v_1 = int(0);
-        if (continue_execution) {
-          int v_2 = int(0);
-          a.InterlockedAdd(0u, int(1), v_2);
-          v_1 = v_2;
-        }
-        i = v_1;
+      uint tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      int v_1 = int(0);
+      if (continue_execution) {
+        int v_2 = int(0);
+        a.InterlockedAdd(0u, int(1), v_2);
+        v_1 = v_2;
       }
+      i = v_1;
     }
   }
   return result;

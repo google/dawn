@@ -304,12 +304,17 @@ MaybeError Queue::SubmitPendingCommandsImpl() {
 
     Device* device = ToBackend(GetDevice());
 
+    // Capture the pending command serial before IncrementLastSubmittedCommandSerial() so that
+    // RecycleRecordingContext() tracks against this submission's serial whether submission
+    // succeeds or fails early.
+    const ExecutionSerial pendingSerial = GetPendingCommandSerial();
+
     // Ensure that after calling this method we have a fresh recording context even if one of the
     // DAWN_TRY calls below fail.
-    absl::Cleanup recycleContext = [&]() {
+    absl::Cleanup recycleContext = [&, pendingSerial]() {
         std::ignore = GetDevice()->ConsumedError(
-            RecycleRecordingContext(), "Recycling recording context after submit failed for %s",
-            this);
+            RecycleRecordingContext(pendingSerial),
+            "Recycling recording context after submit failed for %s", this);
     };
 
     if (!mRecordingContext.mappableBuffersForEagerTransition.empty()) {
@@ -355,10 +360,10 @@ MaybeError Queue::SubmitPendingCommandsImpl() {
         DAWN_TRY_WITH_CLEANUP(
             CheckVkSuccess(device->fn.QueueSubmit(mQueue, 1, &submitInfo, fence), "vkQueueSubmit"),
             {
-                // If submitting to the queue fails, move the fence back into the unused fence
-                // list, as if it were never acquired. Not doing so would leak the fence since
-                // it would be neither in the unused list nor in the in-flight list.
-                mUnusedFences->push_back(fence);
+                // On VK_ERROR_DEVICE_LOST, the fence may still be associated with a pending queue
+                // operation until the queue is idle. Defer destruction via FencedDeleter instead
+                // of returning it to mUnusedFences where it could be reset while still in flight.
+                device->GetFencedDeleter()->DeleteWhenUnused(fence);
             });
     }
     timer.RecordMicroseconds("Vulkan.VkQueueSubmitUS");
@@ -379,12 +384,10 @@ MaybeError Queue::SubmitPendingCommandsImpl() {
     return {};
 }
 
-MaybeError Queue::RecycleRecordingContext() {
-    ExecutionSerial lastSubmittedSerial = GetLastSubmittedCommandSerial();
-
+MaybeError Queue::RecycleRecordingContext(ExecutionSerial pendingSerial) {
     std::vector<CommandPoolAndBuffer> commandsList = mRecordingContext.AcquireCommands();
     if (!commandsList.empty()) {
-        TrackSerialTask(QueuePriority::UserVisible, lastSubmittedSerial,
+        TrackSerialTask(QueuePriority::UserVisible, pendingSerial,
                         [commandsList = std::move(commandsList), this]() {
                             Device* device = ToBackend(GetDevice());
                             VkDevice vkDevice = device->GetVkDevice();

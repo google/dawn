@@ -21,9 +21,7 @@ void main() {
         break;
       }
       foo();
-      {
-        i = asint((asuint(i) + 1u));
-      }
+      i = asint((asuint(i) + 1u));
     }
   }
 }
