@@ -58,7 +58,6 @@
 #include "src/dawn/native/opengl/SamplerGL.h"
 #include "src/dawn/native/opengl/TextureGL.h"
 #include "src/dawn/native/opengl/UtilsGL.h"
-#include "src/utils/compiler.h"
 #include "src/utils/numeric.h"
 
 namespace dawn::native::opengl {
@@ -930,17 +929,11 @@ MaybeError CommandBuffer::RecordCommands(const OpenGLFunctions& gl) {
                          (copySize.height - 1)) *
                             dataLayout.bytesPerRow +
                         uint64_t{copySize.width} * 4u);
-                    void* mappedPointer = DAWN_GL_TRY(
-                        gl,
-                        MapBufferRange(GL_PIXEL_UNPACK_BUFFER, checked_cast<GLintptr>(src.offset),
-                                       checked_cast<GLsizeiptr>(size), GL_MAP_READ_BIT));
-                    DAWN_UNRECOVERABLE_ERROR_IF(mappedPointer == nullptr,
-                                                "Failed to map %s to swizzle bgra8unorm data.",
-                                                buffer);
-                    const auto* mappedBytes = static_cast<const std::byte*>(mappedPointer);
-                    // SAFETY: A successful call to glMapBufferRange returns a pointer to `size`
-                    // bytes of data.
-                    Span<const std::byte> mapped = DAWN_UNSAFE_BUFFERS({mappedBytes, size});
+                    Span<std::byte> mapped;
+                    DAWN_TRY_ASSIGN_CONTEXT(mapped,
+                                            MapBufferRange(gl, GL_PIXEL_UNPACK_BUFFER, src.offset,
+                                                           size, GL_MAP_READ_BIT),
+                                            "mapping %s to swizzle bgra8unorm data", buffer);
                     std::vector<std::byte> data(mapped.begin(), mapped.end());
                     DAWN_GL_TRY(gl, UnmapBuffer(GL_PIXEL_UNPACK_BUFFER));
                     DAWN_GL_TRY(gl, BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0));

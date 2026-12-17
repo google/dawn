@@ -35,7 +35,6 @@
 #include "src/dawn/native/CommandBuffer.h"
 #include "src/dawn/native/opengl/DeviceGL.h"
 #include "src/dawn/native/opengl/UtilsGL.h"
-#include "src/utils/compiler.h"
 #include "src/utils/numeric.h"
 
 namespace dawn::native::opengl {
@@ -220,13 +219,11 @@ MaybeError Buffer::MapAtCreationImpl() {
     return device->ExecuteGL(
         ExecutionQueueBase::SubmitMode::Normal, [this](const OpenGLFunctions& gl) -> MaybeError {
             DAWN_GL_TRY(gl, BindBuffer(GL_ARRAY_BUFFER, mBuffer));
-            void* mappedPointer = DAWN_GL_TRY_ALWAYS_CHECK(
-                gl, MapBufferRange(GL_ARRAY_BUFFER, 0, checked_cast<GLsizeiptr>(GetAllocatedSize()),
-                                   GL_MAP_WRITE_BIT));
-            // SAFETY: A successful call to glMapBufferRange returns a pointer to `length` bytes of
-            // data.
-            mMappedData = DAWN_UNSAFE_BUFFERS(
-                {static_cast<std::byte*>(mappedPointer), checked_cast<size_t>(GetAllocatedSize())});
+            Span<std::byte> mappedData;
+            DAWN_TRY_ASSIGN(mappedData, MapBufferRange(gl, GL_ARRAY_BUFFER, 0,
+                                                       checked_cast<size_t>(GetAllocatedSize()),
+                                                       GL_MAP_WRITE_BIT));
+            mMappedData = mappedData;
             return {};
         });
 }
@@ -255,22 +252,16 @@ MaybeError Buffer::MapAsyncImpl(wgpu::MapMode mode, size_t offset, size_t size) 
             // This does GPU->CPU synchronization, we could require a high
             // version of OpenGL that would let us map the buffer unsynchronized.
             DAWN_GL_TRY(gl, BindBuffer(GL_ARRAY_BUFFER, self->mBuffer));
-            void* mappedPointer = nullptr;
-            if (mode & wgpu::MapMode::Read) {
-                mappedPointer =
-                    DAWN_GL_TRY(gl, MapBufferRange(GL_ARRAY_BUFFER, offset, size, GL_MAP_READ_BIT));
-            } else {
-                DAWN_ASSERT(mode & wgpu::MapMode::Write);
-                mappedPointer =
-                    DAWN_GL_TRY(gl, MapBufferRange(GL_ARRAY_BUFFER, offset, size,
-                                                   GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT));
-            }
+            DAWN_ASSERT(mode == wgpu::MapMode::Read || mode == wgpu::MapMode::Write);
+            const GLbitfield access = (mode & wgpu::MapMode::Read)
+                                          ? GL_MAP_READ_BIT
+                                          : GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT;
+            Span<std::byte> mappedData;
+            DAWN_TRY_ASSIGN(mappedData, MapBufferRange(gl, GL_ARRAY_BUFFER, offset, size, access));
             // The mapped data becomes visible to the application.
             DAWN_TRY(CheckPendingErrorBeforeUserVisibleData(gl, "Mapping a buffer"));
 
-            // SAFETY: A successful call to glMapBufferRange returns a pointer to `length`
-            // bytes of data.
-            self->mMappedData = DAWN_UNSAFE_BUFFERS({static_cast<std::byte*>(mappedPointer), size});
+            self->mMappedData = mappedData;
             return {};
         });
 }
@@ -303,14 +294,10 @@ void Buffer::UnmapImpl(BufferState oldState, BufferState newState) {
         device->EnqueueGL([self = Ref<Buffer>(this)](const OpenGLFunctions& gl) -> MaybeError {
             DAWN_GL_TRY(gl, BindBuffer(GL_ARRAY_BUFFER, self->mBuffer));
             if (self->mCPUStaging.size() > 0) {
-                void* mappedPointer = DAWN_GL_TRY_ALWAYS_CHECK(
-                    gl, MapBufferRange(GL_ARRAY_BUFFER, self->mMappedDataOffsetInBuffer,
-                                       self->mCPUStaging.size(), GL_MAP_WRITE_BIT));
-
-                // SAFETY: A successful call to glMapBufferRange returns a pointer to `length` bytes
-                // of data.
-                Span<std::byte> mappedData = DAWN_UNSAFE_BUFFERS(
-                    {static_cast<std::byte*>(mappedPointer), self->mCPUStaging.size()});
+                Span<std::byte> mappedData;
+                DAWN_TRY_ASSIGN(mappedData,
+                                MapBufferRange(gl, GL_ARRAY_BUFFER, self->mMappedDataOffsetInBuffer,
+                                               self->mCPUStaging.size(), GL_MAP_WRITE_BIT));
                 mappedData.CopyFrom(self->mCPUStaging);
                 self->mCPUStaging.resize(0);
             }

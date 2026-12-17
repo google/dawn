@@ -31,6 +31,7 @@
 #include "src/dawn/native/Format.h"
 #include "src/dawn/native/dawn_platform.h"
 #include "src/dawn/native/opengl/opengl_platform.h"
+#include "src/utils/span.h"
 
 namespace dawn::native::opengl {
 struct OpenGLFunctions;
@@ -84,6 +85,16 @@ MaybeError CheckPendingErrorBeforeUserVisibleData(const OpenGLFunctions& gl,
 // readback unwritten. Call it before results of GPU work become visible to the application. Returns
 // a device lost error if a reset happened.
 MaybeError CheckGraphicsResetStatus(const OpenGLFunctions& gl, const char* description);
+
+// Maps `size` bytes starting at `offset` of the buffer bound to `target` with glMapBufferRange and
+// returns the mapped memory. GL errors are always checked, and a null mapping is an error, so the
+// returned span always covers `size` bytes of mapped memory. `size` must not be 0 as it is an error
+// to map an empty range in OpenGL.
+ResultOrError<Span<std::byte>> MapBufferRange(const OpenGLFunctions& gl,
+                                              GLenum target,
+                                              uint64_t offset,
+                                              size_t size,
+                                              GLbitfield access);
 
 // Errors left pending by earlier unchecked calls are not cleared, so that they are reported by
 // CheckError instead of being silently dropped.
