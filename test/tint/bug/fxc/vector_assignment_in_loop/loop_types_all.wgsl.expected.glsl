@@ -33,9 +33,7 @@ void main() {
       v2b[i] = true;
       v3b[i] = true;
       v4b[i] = true;
-      {
-        i = int((uint(i) + 1u));
-      }
+      i = int((uint(i) + 1u));
     }
   }
 }

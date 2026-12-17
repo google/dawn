@@ -219,16 +219,14 @@ MaybeUnknownError TranslateToHLSL(d3d::HlslCompilationRequest r,
     r.tintOptions.strip_all_names = !r.disableSymbolRenaming;
 
     TRACE_EVENT(DAWN_TRACE_CATEGORY(), "tint::hlsl::writer::Generate");
+    auto shaderModule = r.inputProgram.UnsafeGetValue();
+    auto inputProgram = shaderModule->GetTintProgram();
 
     // Convert the AST program to an IR module.
     tint::Result<tint::core::ir::Module> ir;
     {
         SCOPED_DAWN_HISTOGRAM_TIMER_MICROS(tracePlatform.UnsafeGetValue(),
                                            "ShaderModuleProgramToIR");
-
-        // Requires Tint Program here right before actual using.
-        auto shaderModule = r.inputProgram.UnsafeGetValue();
-        auto inputProgram = shaderModule->GetTintProgram();
         auto device = shaderModule->GetDevice();
         const tint::Program* tintInputProgram = &(inputProgram->program);
 

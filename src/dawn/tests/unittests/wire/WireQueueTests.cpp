@@ -341,6 +341,31 @@ TEST_P(WireQueueTests, QueueSubmitDoesOnSubmittedWorkDone) {
     });
 }
 
+// Test that the implicit OnSubmittedWorkDone from QueueSubmit releases its reference to the queue
+// even when it completes with a non-success status. Otherwise the queue would be leaked and never
+// released on the server.
+TEST_F(WireQueueTests, QueueSubmitWorkDoneErrorDoesNotLeakQueue) {
+    queue.Submit(0, nullptr);
+    EXPECT_CALL(api, QueueSubmit(apiQueue, _, _));
+    EXPECT_CALL(api, OnQueueOnSubmittedWorkDone(apiQueue, _, _))
+        .WillOnce(WithArg<2>([&](WGPUFuture future) {
+            api.CallQueueOnSubmittedWorkDoneCallback(apiQueue, WGPUQueueWorkDoneStatus_Error,
+                                                     ToOutputStringView("Some message"), future);
+        }));
+    FlushClient();
+
+    // The implicit callback uses AllowSpontaneous, so it is called when the server is flushed.
+    FlushServer();
+
+    // Drop all external references. The queue should be released.
+    queue = nullptr;
+    device = nullptr;
+
+    EXPECT_CALL(api, QueueRelease(apiQueue));
+    EXPECT_CALL(api, DeviceRelease(apiDevice));
+    FlushClient();
+}
+
 // Only one default queue is supported now so we cannot test ~Queue triggering ClearAllCallbacks
 // since it is always destructed after the test TearDown, and we cannot create a new queue obj
 // with wgpuDeviceGetQueue

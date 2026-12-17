@@ -976,11 +976,6 @@ BeginEndRange<BindingIndex> BindGroupLayoutInternalBase::GetTextureIndices() con
                  GetBindingTypeEnd(BindingTypeOrder_InputAttachment));
 }
 
-BeginEndRange<BindingIndex> BindGroupLayoutInternalBase::GetSamplerIndices() const {
-    return Range(GetBindingTypeStart(BindingTypeOrder_StaticSampler),
-                 GetBindingTypeEnd(BindingTypeOrder_RegularSampler));
-}
-
 BeginEndRange<BindingIndex> BindGroupLayoutInternalBase::GetStaticSamplerIndices() const {
     return Range(GetBindingTypeStart(BindingTypeOrder_StaticSampler),
                  GetBindingTypeEnd(BindingTypeOrder_StaticSampler));

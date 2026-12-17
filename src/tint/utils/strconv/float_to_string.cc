@@ -179,10 +179,6 @@ std::string FloatToBitPreservingString(float f) {
     return ToBitPreservingString(f);
 }
 
-std::string DoubleToString(double f) {
-    return ToString(f);
-}
-
 std::string DoubleToBitPreservingString(double f) {
     return ToBitPreservingString(f);
 }

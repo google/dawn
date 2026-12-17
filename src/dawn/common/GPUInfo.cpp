@@ -28,7 +28,6 @@
 #include "src/dawn/common/GPUInfo.h"
 
 #include <algorithm>
-#include <array>
 #include <iterator>
 #include <sstream>
 
@@ -38,12 +37,6 @@
 
 namespace dawn::gpu_info {
 namespace {
-// Intel
-// Referenced from the following Mesa source code:
-// https://gitlab.freedesktop.org/mesa/mesa/-/blob/main/include/pci_ids/iris_pci_ids.h
-// gen9
-const std::array<PCIDeviceID, 2> IrisPlus655 = {{0x3EA5, 0x3EA8}};
-
 // ARM
 const PCIDeviceID kMaliG68 = 0x92041010;
 
@@ -82,9 +75,19 @@ std::string DriverVersion::ToString() const {
 }
 
 std::strong_ordering DriverVersion::operator<=>(const DriverVersion& other) const {
-    return std::lexicographical_compare_three_way(mDriverVersion.begin(), mDriverVersion.end(),
-                                                  other.mDriverVersion.begin(),
-                                                  other.mDriverVersion.end());
+    const size_t maxSize = std::max(mDriverVersion.size(), other.mDriverVersion.size());
+    for (size_t i = 0; i < maxSize; ++i) {
+        const uint16_t a = i < mDriverVersion.size() ? mDriverVersion[i] : 0;
+        const uint16_t b = i < other.mDriverVersion.size() ? other.mDriverVersion[i] : 0;
+        if (auto cmp = a <=> b; cmp != 0) {
+            return cmp;
+        }
+    }
+    return std::strong_ordering::equal;
+}
+
+bool DriverVersion::operator==(const DriverVersion& other) const {
+    return (*this <=> other) == std::strong_ordering::equal;
 }
 
 // According to Intel graphics driver version schema, build number is generated from the
@@ -103,10 +106,6 @@ IntelWindowsDriverVersion::IntelWindowsDriverVersion(const std::initializer_list
 // Intel GPUs
 bool IsSkylake(PCIDeviceID deviceId) {
     return (deviceId & 0xFF00) == 0x1900;
-}
-
-bool IsIrisPlus655(PCIDeviceID deviceId) {
-    return std::find(IrisPlus655.cbegin(), IrisPlus655.cend(), deviceId) != IrisPlus655.cend();
 }
 
 IntelGen GetIntelGen(PCIVendorID venderId, PCIDeviceID deviceId) {

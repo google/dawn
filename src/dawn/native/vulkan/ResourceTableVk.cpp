@@ -237,8 +237,25 @@ MaybeError ResourceTable::UpdateMetadataBuffer(CommandRecordingContext* recordin
     // Allocate enough space for all the data to modify and schedule the copies.
     return device->GetDynamicUploader()->WithUploadReservation(
         sizeof(uint32_t) * updates.size(), kCopyBufferToBufferOffsetAlignment,
-        [&](UploadReservation reservation) -> MaybeError {
-            Span<uint32_t> stagedData = ReinterpretSpan<uint32_t>(reservation.mappedData);
+        [&](UploadReservation& reservation) -> MaybeError {
+            Span<uint32_t> stagedData = ReinterpretSpan<uint32_t>(reservation.GetMappedData());
+            for (auto [i, update] : Enumerate(updates)) {
+                stagedData[i] = update.data;
+            }
+
+            StagingBuffer staging;
+            DAWN_TRY_ASSIGN(staging, reservation.FinishWrite());
+
+            // Prepare the copies.
+            std::vector<VkBufferCopy> copies(updates.size());
+            for (auto [i, update] : Enumerate(updates)) {
+                VkBufferCopy copy{
+                    .srcOffset = staging.offsetInBuffer + i * sizeof(uint32_t),
+                    .dstOffset = update.offset,
+                    .size = sizeof(uint32_t),
+                };
+                copies[i] = copy;
+            }
 
             // The metadata buffer will be copied to.
             Buffer* metadataBuffer = ToBackend(GetMetadataBuffer());
@@ -246,22 +263,9 @@ MaybeError ResourceTable::UpdateMetadataBuffer(CommandRecordingContext* recordin
             auto scopedUseMetadataBuffer = metadataBuffer->UseInternal();
             metadataBuffer->TransitionUsageNow(recordingContext, wgpu::BufferUsage::CopyDst);
 
-            // Prepare the copies.
-            std::vector<VkBufferCopy> copies(updates.size());
-            for (auto [i, update] : Enumerate(updates)) {
-                stagedData[i] = update.data;
-
-                VkBufferCopy copy{
-                    .srcOffset = reservation.offsetInBuffer + i * sizeof(uint32_t),
-                    .dstOffset = update.offset,
-                    .size = sizeof(uint32_t),
-                };
-                copies[i] = copy;
-            }
-
             // Enqueue the copy commands all at once.
             device->fn.CmdCopyBuffer(
-                recordingContext->commandBuffer, ToBackend(reservation.buffer)->GetHandle(),
+                recordingContext->commandBuffer, ToBackend(staging.buffer)->GetHandle(),
                 metadataBuffer->GetHandle(), checked_cast<uint32_t>(copies.size()), copies.data());
 
             // Transition the buffer back to be used as storage as that's how it will be used for

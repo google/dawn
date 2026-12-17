@@ -42,22 +42,18 @@ kernel void v() {
                 }
               }
               if (tint_continue_1) {
-                {
-                  uint const tint_low_inc_1 = (tint_loop_idx_1.x - 1u);
-                  tint_loop_idx_1.x = tint_low_inc_1;
-                  uint const tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
-                  tint_loop_idx_1.y = (tint_loop_idx_1.y - tint_carry_1);
-                  j = as_type<int>((as_type<uint>(j) + 2u));
-                }
-                continue;
-              }
-              {
                 uint const tint_low_inc_1 = (tint_loop_idx_1.x - 1u);
                 tint_loop_idx_1.x = tint_low_inc_1;
                 uint const tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
                 tint_loop_idx_1.y = (tint_loop_idx_1.y - tint_carry_1);
                 j = as_type<int>((as_type<uint>(j) + 2u));
+                continue;
               }
+              uint const tint_low_inc_1 = (tint_loop_idx_1.x - 1u);
+              tint_loop_idx_1.x = tint_low_inc_1;
+              uint const tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
+              tint_loop_idx_1.y = (tint_loop_idx_1.y - tint_carry_1);
+              j = as_type<int>((as_type<uint>(j) + 2u));
             }
           }
           tint_continue = true;
@@ -69,22 +65,18 @@ kernel void v() {
         }
       }
       if (tint_continue) {
-        {
-          uint const tint_low_inc = (tint_loop_idx.x - 1u);
-          tint_loop_idx.x = tint_low_inc;
-          uint const tint_carry = uint((tint_low_inc == 4294967295u));
-          tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-          i = as_type<int>((as_type<uint>(i) + 2u));
-        }
-        continue;
-      }
-      {
         uint const tint_low_inc = (tint_loop_idx.x - 1u);
         tint_loop_idx.x = tint_low_inc;
         uint const tint_carry = uint((tint_low_inc == 4294967295u));
         tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
         i = as_type<int>((as_type<uint>(i) + 2u));
+        continue;
       }
+      uint const tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint const tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      i = as_type<int>((as_type<uint>(i) + 2u));
     }
   }
 }

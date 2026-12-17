@@ -41,13 +41,11 @@ void main_inner(uvec3 global_id) {
       uint v_5 = firstMatrix.numbers[v_4];
       uint v_6 = min(b, (uint(secondMatrix.numbers.length()) - 1u));
       result = (v_3 + (v_5 * secondMatrix.numbers[v_6]));
-      {
-        uint tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-        i = (i + 1u);
-      }
+      uint tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      i = (i + 1u);
     }
   }
   uint index = (resultCell.y + (resultCell.x * dimOutter));

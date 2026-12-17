@@ -62,7 +62,18 @@ namespace dawn::native::vulkan {
 
 namespace {
 
-gpu_info::DriverVersion DecodeVulkanDriverVersion(uint32_t vendorID, uint32_t versionRaw) {
+gpu_info::DriverVersion DecodeVulkanDriverVersion(const VulkanDeviceInfo& deviceInfo) {
+    const uint32_t vendorID = deviceInfo.properties.vendorID;
+    const uint32_t versionRaw = deviceInfo.properties.driverVersion;
+
+    // Check Mesa first. It can cover many GPUs including the exceptional
+    // cases below.
+    if (deviceInfo.IsMesaDriver()) {
+        return {static_cast<uint16_t>(versionRaw >> 22),
+                static_cast<uint16_t>((versionRaw >> 12) & 0x3FF),
+                static_cast<uint16_t>(versionRaw & 0xFFF)};
+    }
+
     gpu_info::DriverVersion driverVersion;
     switch (vendorID) {
         case gpu_info::kVendorID_Nvidia:
@@ -183,14 +194,13 @@ bool PhysicalDevice::IsTextureCompressionASTCSliced3DSupported(VkFormat format) 
 MaybeError PhysicalDevice::InitializeImpl() {
     DAWN_TRY_ASSIGN(mDeviceInfo, GatherDeviceInfo(*this));
 
-    mDriverVersion = DecodeVulkanDriverVersion(mDeviceInfo.properties.vendorID,
-                                               mDeviceInfo.properties.driverVersion);
+    mDriverVersion = DecodeVulkanDriverVersion(mDeviceInfo);
     const std::string driverVersionStr = mDriverVersion.ToString();
 
     // Disable Vulkan adapter on Windows Intel driver < 30.0.101.2111 due to flaky
     // issues.
     const gpu_info::IntelWindowsDriverVersion kDriverVersion({30, 0, 101, 2111});
-    if (IsWindows() && gpu_info::IsIntel(mDeviceInfo.properties.vendorID) &&
+    if (IsWindows() && !IsMesaDriver() && gpu_info::IsIntel(mDeviceInfo.properties.vendorID) &&
         gpu_info::IntelWindowsDriverVersion(mDriverVersion) < kDriverVersion) {
         return DAWN_UNRECOVERABLE_ERROR(
             "Disable Intel Vulkan adapter on Windows driver version %s. See "
@@ -1061,6 +1071,7 @@ void PhysicalDevice::SetupBackendAdapterToggles(dawn::platform::Platform* platfo
 }
 
 void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platform,
+                                               const FeaturesSet& requiredFeatures,
                                                TogglesState* deviceToggles) const {
     // TODO(crbug.com/dawn/857): tighten this workaround when this issue is fixed in both
     // Vulkan SPEC and drivers.
@@ -1119,6 +1130,48 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         // crbug.com/592333142: Qualcomm's shader compiler crashes on some pow() calls.
         // TODO(crbug.com/593149887): Gate this on driver version once a fixed driver is available.
         deviceToggles->Default(Toggle::PolyfillPow, true);
+
+        // crbug.com/593056791: Qualcomm's shader compiler crashes when compiling some shaders with
+        // large basic blocks.
+        // TODO(https://crbug.com/594305821): Gate this on driver version once a fixed driver is
+        // available.
+        deviceToggles->Default(Toggle::VulkanSplitLargeBlocks, true);
+
+        // crbug.com/594317280: Qualcomm's shader compiler crashes on some boolean vectors with
+        // mixed components.
+        // TODO(crbug.com/595167850): Gate this on driver version once a fixed driver is available.
+        deviceToggles->Default(Toggle::VulkanPolyfillBoolVecConstruct, true);
+
+        // crbug.com/593271721: Qualcomm's shader compiler crashes or miscompiles some
+        // shaders with large constant arrays.
+        // TODO(crbug.com/594820149): Gate this on driver version once a fixed driver is available.
+        deviceToggles->Default(Toggle::SplitEntryBlockForLargeArrays, true);
+
+        // crbug.com/595106524: Qualcomm's shader compiler crashes when optimizing some loops
+        // containing nested control flow in large shaders.
+        // TODO(https://crbug.com/595758504): Gate this on driver version once a fixed driver is
+        // available.
+        deviceToggles->Default(Toggle::GuardControlFlowConditions, true);
+
+        // crbug.com/594317281: Work around a shader compiler crash on fragment shaders with
+        // subgroup operations.
+        // TODO(https://crbug.com/595767518): Gate this on driver version once a fixed driver is
+        // available.
+        deviceToggles->Default(Toggle::VulkanGuardSubgroupFragmentShaders, true);
+
+        // Adreno drivers incorrectly treat the stride operand to cooperative matrix load and store
+        // instructions as matrix elements instead of a source/dest pointee elements.
+        // See crbug.com/594790765
+        deviceToggles->Default(Toggle::VulkanCooperativeMatrixStrideIsMatrixElements, true);
+
+        // Adreno drivers misinterpret constant operands in cooperative matrix operations.
+        // Mix a non-constant zero into several parameters. See crbug.com/594790765
+        deviceToggles->Default(Toggle::GuardSubgroupMatrixOperands, true);
+
+        // crbug.com/595619212: Qualcomm's shader compiler can crash or miscompile shaders that
+        // copy large local arrays.
+        // TODO(crbug.com/596985539): Gate this on driver version once a fixed driver is available.
+        deviceToggles->Default(Toggle::WrapLargeArrayVariables, true);
     }
 
     if (MayBeImaginationProprietary()) {
@@ -1129,9 +1182,10 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         // TODO(https://crbug.com/540087398): Limit this to old drivers once there's a driver fix.
         deviceToggles->Default(Toggle::VulkanDisallowNPOTDepthStencilMipmaps, true);
 
-        // crbug.com/497202432 - Driver bug in when POT-rounded 3D texture footprint is >= 4 GiB.
-        // TODO(https://crbug.com/497202432): Limit this to old drivers once there's a driver fix.
-        deviceToggles->Default(Toggle::Limit3DTexturePotFootprintTo4GB, true);
+        // crbug.com/497202432, crbug.com/587464242 - Driver bug when POT-rounded texture footprint
+        // is >= 4 GiB.
+        // TODO(https://crbug.com/587464242): Limit this to old drivers once there's a driver fix.
+        deviceToggles->Default(Toggle::LimitTexturePotFootprintTo4GB, true);
 
         // crbug.com/589728740 - Driver bug in SplitSampleRateCalc / LivenessDF when splitting
         // multisampled sample-rate fragment shaders.
@@ -1146,18 +1200,24 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         // structs decorated with explicit matrix layout.
         // TODO(https://crbug.com/591192563): Limit this to old drivers once there's a driver fix.
         deviceToggles->Default(Toggle::VulkanForkExplicitLayoutMatrixStructs, true);
-    }
 
-    // AMD Mesa front end optimizer bug for unary negation and abs.
-    // Fixed in 25.3 - See crbug.com/448294721 and crbug.com/500099471
-    // See crbug.com/93692702 for variations of this bug.
-    if (IsAmdMesa()) {
-        const gpu_info::DriverVersion kGoodMesaDriver = {25, 3, 0, 0};
-        const bool badDriver = GetDriverVersion() < kGoodMesaDriver;
-        if (badDriver) {
-            deviceToggles->Default(Toggle::VulkanPolyfillFloatAbs, true);
-            deviceToggles->Default(Toggle::VulkanPolyfillFloatNegation, true);
-        }
+        // crbug.com/594316115: Guard dynamic control-flow conditions with a non-constant zero
+        // immediate to work around an out-of-bounds read/write in PowerVR USC when removing an
+        // unreachable switch default after merging duplicate successors.
+        // TODO(https://crbug.com/594316115): Limit this to old drivers once there's a driver fix.
+        // TODO(https://crbug.com/520781435): This is also needed for another switch-case bug, so
+        // only remove this guard when both driver bugs are fixed.
+        deviceToggles->Default(Toggle::GuardControlFlowConditions, true);
+
+        // crbug.com/591193238 - Driver clears pending command buffer recording errors when
+        // recording VK_EXT_debug_utils command buffer labels.
+        // TODO(https://crbug.com/591193238): Limit this to old drivers once there's a driver fix.
+        deviceToggles->ForceSet(Toggle::UseUserDefinedDebugMarkersInBackend, false);
+
+        // crbug.com/595259345: Mix a non-constant zero immediate into the LHS of unsigned 32-bit
+        // integer divide and modulo instructions to work around a PowerVR shader compiler bug.
+        // TODO(https://crbug.com/595259345): Limit this to old drivers once there's a driver fix.
+        deviceToggles->Default(Toggle::GuardU32DivMod, true);
     }
 
     if (MayBeArmProprietary()) {
@@ -1194,7 +1254,13 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         // immediate to work around a use-after-free in Mali's CodeGenPrepare when all incoming
         // values of a PHI fold to zero.
         // TODO(https://crbug.com/589368929): Limit this to old drivers once there's a driver fix.
-        deviceToggles->Default(Toggle::VulkanGuardControlFlowConditions, true);
+        deviceToggles->Default(Toggle::GuardControlFlowConditions, true);
+
+        // crbug.com/592786300, crbug.com/592782546, crbug.com/593169617: Mix a non-constant zero
+        // immediate into type conversions, pack/unpack/quantize builtins, and int->float / f16->int
+        // bitcasts to work around Mali's fold_combiners and transform_bitwise_cast bugs.
+        // TODO(https://crbug.com/592786300): Limit this to old drivers once there's a driver fix.
+        deviceToggles->Default(Toggle::GuardConversionsAndBitcasts, true);
     }
 
     if (IsAndroidSamsung() || IsAndroidQualcomm() || IsAndroidHuawei()) {
@@ -1346,18 +1412,27 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
     // The environment can only request to use VK_KHR_zero_initialize_workgroup_memory when the
     // extension is available. Override the decision if it is not applicable or
     // zeroInitializeWorkgroupMemoryFeatures.shaderZeroInitializeWorkgroupMemory == VK_FALSE.
-    // Never use the extension on Mali devices due to a known bug (see crbug.com/tint/2101).
-    // Pixel 10 workgroup zero init does not always work as expected (see crbug.com/479242793). We
-    // have conservatively enabled this for all of imagination.
     if (!GetDeviceInfo().HasExt(DeviceExt::ZeroInitializeWorkgroupMemory) ||
         GetDeviceInfo().zeroInitializeWorkgroupMemoryFeatures.shaderZeroInitializeWorkgroupMemory ==
-            VK_FALSE ||
-        gpu_info::IsARM(GetVendorId()) || gpu_info::IsImgTec(GetVendorId())) {
+            VK_FALSE) {
         deviceToggles->ForceSet(Toggle::VulkanUseZeroInitializeWorkgroupMemoryExtension, false);
+    } else if (gpu_info::IsARM(GetVendorId())) {
+        // Never use the extension on Mali devices due to a known bug (see crbug.com/tint/2101).
+        deviceToggles->Default(Toggle::VulkanUseZeroInitializeWorkgroupMemoryExtension, false);
+    } else if (gpu_info::IsImgTec(GetVendorId())) {
+        // Pixel 10 workgroup zero init does not always work as expected (see crbug.com/479242793).
+        // We have conservatively disabled this for all of imagination.
+        deviceToggles->Default(Toggle::VulkanUseZeroInitializeWorkgroupMemoryExtension, false);
+    } else if (MayBeQualcommProprietary() &&
+               requiredFeatures.IsEnabled(Feature::ChromiumExperimentalSubgroupMatrix)) {
+        // Adreno drivers have a bad interaction between VK_KHR_zero_initialize_workgroup_memory and
+        // VK_KHR_cooperative_matrix (see crbug.com/594790765).
+        deviceToggles->Default(Toggle::VulkanUseZeroInitializeWorkgroupMemoryExtension, false);
+    } else {
+        // By default try to initialize workgroup memory with OpConstantNull according to the Vulkan
+        // extension VK_KHR_zero_initialize_workgroup_memory.
+        deviceToggles->Default(Toggle::VulkanUseZeroInitializeWorkgroupMemoryExtension, true);
     }
-    // By default try to initialize workgroup memory with OpConstantNull according to the Vulkan
-    // extension VK_KHR_zero_initialize_workgroup_memory.
-    deviceToggles->Default(Toggle::VulkanUseZeroInitializeWorkgroupMemoryExtension, true);
 
     // Spirv OpKill does not do demote to helper and has also been deprecated. Use
     // OpDemoteToHelperInvocation where the extension is available to get correct platform demote to
@@ -1493,9 +1568,10 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
 
         // TODO(590533194): re-enable IMG when the bug is fixed.
         // TODO(590821313): re-enable Nvidia when the bug is fixed.
+        // TODO(594866575): re-enable QC when the bug is fixed.
         if (GetDeviceInfo().HasExt(DeviceExt::FloatControls2) &&
             GetDeviceInfo().floatControls2Features.shaderFloatControls2 == VK_TRUE &&
-            !(IsAndroidImgTec() || IsNvidia())) {
+            !(IsAndroidImgTec() || IsNvidia() || IsAndroidQualcomm())) {
             if (preserve32Bit) {
                 setFC2_32Bit = true;
                 deviceToggles->Default(Toggle::SpirvFloatControls2_32bit, true);
@@ -1551,6 +1627,12 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         deviceToggles->ForceSet(Toggle::VulkanUseRasterizationOrderAttachmentAccess, false);
     } else {
         deviceToggles->Default(Toggle::VulkanUseRasterizationOrderAttachmentAccess, true);
+    }
+
+    // Work around a Mesa SPIR-V to NIR bug where it incorrectly lowers some
+    // matrix multiply operations.  TODO(crbug.com/591905810)
+    if (IsMesaDriver() && GetDriverVersion() < gpu_info::DriverVersion({27, 0, 0})) {
+        deviceToggles->Default(Toggle::VulkanDisguiseTransposeMatrixMultiply, true);
     }
 }
 
@@ -1673,6 +1755,10 @@ bool PhysicalDevice::IsPixel10() const {
 
 bool PhysicalDevice::IsNvidia() const {
     return gpu_info::IsNvidia(GetVendorId());
+}
+
+bool PhysicalDevice::IsMesaDriver() const {
+    return mDeviceInfo.IsMesaDriver();
 }
 
 bool PhysicalDevice::IsIntelMesa() const {

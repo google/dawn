@@ -101,6 +101,24 @@ access to the memory at a time.
 
 `SharedBufferMemoryDescriptor` accepts different chained structs corresponding to the memory type.
 
+## `SharedBufferMemoryHostPointerDescriptor`
+
+Enabled by `wgpu::FeatureName::SharedBufferMemoryHostPointer`. Imports a caller-allocated CPU
+memory region specified by `pointer` and `size`.
+
+The caller must keep the host memory valid until Dawn is finished using it. If
+`disposeCallbackInfo.callback` is provided, it is called once: with an error status if import
+fails, or with `wgpu::CallbackStatus::Success` after the `SharedBufferMemory` and all
+`wgpu::Buffer`s created from it have been destroyed and any GPU work referencing them has
+completed.
+
+> **Windows D3D12 note (crbug.com/594518675):** Due to a Windows D3D12 bug where releasing a heap
+> created via `OpenExistingHeapFromAddress` can defer unsecuring the backing pages to another
+> thread, calling `VirtualFree` or `UnmapViewOfFile` immediately after
+> `disposeCallbackInfo.callback` runs may transiently fail with `ERROR_INVALID_PARAMETER`
+> (`NTSTATUS 0xC0000045`). Callers on Windows should retry `VirtualFree`/`UnmapViewOfFile` with a
+> short sleep/backoff on `ERROR_INVALID_PARAMETER` until the OS fix is available.
+
 # Synchronization
 
 The Begin/End access descriptors are used to pass [Shared Fences](./shared_fence.md) necessary to

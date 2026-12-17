@@ -68,6 +68,12 @@ class Texture final : public TextureBase {
     DXGI_FORMAT GetD3D12CopyableSubresourceFormat(Aspect aspect) const;
     D3D12_RESOURCE_FLAGS GetD3D12ResourceFlags() const;
 
+    // The size of the underlying D3D12 resource. It is equal to GetBaseSize() unless the allocation
+    // was padded with extra array slices (see
+    // Toggle::D3D12AllocateExtraMemoryFor2DArrayColorTexture). The padding must never be accessed,
+    // so whole-resource operations can't be used when the two sizes differ.
+    const Extent3D& GetAllocatedSize() const;
+
     D3D12_RENDER_TARGET_VIEW_DESC GetRTVDescriptor(const Format& format,
                                                    uint32_t mipLevel,
                                                    uint32_t baseSlice,
@@ -164,6 +170,8 @@ class Texture final : public TextureBase {
     std::vector<FenceAndSignalValue> mWaitFences;
 
     bool mIsExternalSwapChainTexture = false;
+
+    Extent3D mAllocatedSize;
 
     SubresourceStorage<StateAndDecay> mSubresourceStateAndDecay;
 };

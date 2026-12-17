@@ -1,0 +1,17 @@
+Name: LiteRT-LM
+Short Name: litert-lm
+URL: https://github.com/google-ai-edge/LiteRT-LM
+Version: N/A
+Revision: DEPS
+Update Mechanism: Manual
+License: Apache-2.0
+License File: src/LICENSE
+Security Critical: no
+Shipped: no
+
+Description:
+Google's on-device LLM inference runtime, optionally built in standalone Dawn
+for WebGPU compute benchmarking.
+
+Local Modifications:
+None

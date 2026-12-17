@@ -334,7 +334,8 @@ MaybeError CommandBuffer::RecordCommands(
     while (mCommands.NextCommandId(&type)) {
         switch (type) {
             case Command::BeginComputePass: {
-                mCommands.NextCommand<BeginComputePassCmd>();
+                auto* cmd = mCommands.NextCommand<BeginComputePassCmd>();
+                NextNullTerminatedString(&mCommands, cmd->labelLength);
                 for (const SyncScopeResourceUsage& scope :
                      GetResourceUsages().computePasses[nextComputePassNumber].dispatchUsages) {
                     for (TextureBase* texture : scope.textures) {
@@ -350,6 +351,7 @@ MaybeError CommandBuffer::RecordCommands(
 
             case Command::BeginRenderPass: {
                 auto* cmd = mCommands.NextCommand<BeginRenderPassCmd>();
+                NextNullTerminatedString(&mCommands, cmd->labelLength);
                 for (TextureBase* texture :
                      GetResourceUsages().renderPasses[nextRenderPassNumber].textures) {
                     DAWN_TRY(ToBackend(texture)->SynchronizeTextureBeforeUse(commandContext));
@@ -399,8 +401,8 @@ MaybeError CommandBuffer::RecordCommands(
                     continue;
                 }
 
-                DAWN_TRY(Texture::CopyFromBuffer(commandContext, copy->source, copy->destination,
-                                                 copy->copySize));
+                DAWN_TRY(Texture::CopyFromBuffer(commandContext, copy->source.ToSpec(),
+                                                 copy->destination.ToSpec(), copy->copySize));
                 break;
             }
 
@@ -411,14 +413,14 @@ MaybeError CommandBuffer::RecordCommands(
                     continue;
                 }
 
-                auto& src = copy->source;
-                auto& dst = copy->destination;
+                TextureCopy src = copy->source.ToSpec();
+                BufferCopy dst = copy->destination.ToSpec();
 
-                Buffer* buffer = ToBackend(dst.buffer.Get());
+                Buffer* buffer = ToBackend(dst.buffer);
                 DAWN_TRY(buffer->TrackUsage(commandContext, pendingSerial));
 
                 SubresourceRange subresources = GetSubresourcesAffectedByCopy(src, copy->copySize);
-                Texture* texture = ToBackend(src.texture.Get());
+                Texture* texture = ToBackend(src.texture);
                 DAWN_TRY(texture->SynchronizeTextureBeforeUse(commandContext));
                 DAWN_TRY(
                     texture->EnsureSubresourceContentInitialized(commandContext, subresources));
@@ -454,11 +456,11 @@ MaybeError CommandBuffer::RecordCommands(
                     continue;
                 }
 
-                DAWN_TRY(ToBackend(copy->source.texture.Get())
-                             ->SynchronizeTextureBeforeUse(commandContext));
-                DAWN_TRY(ToBackend(copy->destination.texture.Get())
-                             ->SynchronizeTextureBeforeUse(commandContext));
-                DAWN_TRY(Texture::Copy(commandContext, copy));
+                TextureCopy src = copy->source.ToSpec();
+                TextureCopy dst = copy->destination.ToSpec();
+                DAWN_TRY(ToBackend(src.texture)->SynchronizeTextureBeforeUse(commandContext));
+                DAWN_TRY(ToBackend(dst.texture)->SynchronizeTextureBeforeUse(commandContext));
+                DAWN_TRY(Texture::Copy(commandContext, src, dst, copy->copySize));
                 break;
             }
 
@@ -572,7 +574,7 @@ MaybeError CommandBuffer::RecordComputePass(
 
             case Command::SetComputePipeline: {
                 SetComputePipelineCmd* cmd = mCommands.NextCommand<SetComputePipelineCmd>();
-                lastPipeline = ToBackend(cmd->pipeline).Get();
+                lastPipeline = ToBackend(cmd->pipeline);
                 lastPipeline->ApplyNow(pipelineStateTracker);
                 bindGroupTracker.OnSetPipeline(lastPipeline);
                 immediates.OnSetPipeline(lastPipeline);
@@ -1003,7 +1005,7 @@ MaybeError CommandBuffer::RecordRenderPass(
 
             case Command::ExecuteBundles: {
                 ExecuteBundlesCmd* cmd = mCommands.NextCommand<ExecuteBundlesCmd>();
-                auto bundles = mCommands.NextData<Ref<RenderBundleBase>>(cmd->count);
+                auto bundles = mCommands.NextData<RefedByCmd<RenderBundleBase>>(cmd->count);
                 for (const auto& bundle : bundles) {
                     CommandIterator* iter = bundle->GetCommands();
                     iter->Reset();
@@ -1049,7 +1051,7 @@ void CommandBuffer::HandleDebugCommands(
     switch (command) {
         case Command::InsertDebugMarker: {
             InsertDebugMarkerCmd* cmd = iter->NextCommand<InsertDebugMarkerCmd>();
-            std::wstring label = UTF8ToWStr(iter->NextData<char>(cmd->length).data());
+            std::wstring label = UTF8ToWStr(NextNullTerminatedString(iter, cmd->length).data());
             commandContext->GetD3DUserDefinedAnnotation()->SetMarker(label.c_str());
             break;
         }
@@ -1062,7 +1064,7 @@ void CommandBuffer::HandleDebugCommands(
 
         case Command::PushDebugGroup: {
             PushDebugGroupCmd* cmd = iter->NextCommand<PushDebugGroupCmd>();
-            std::wstring label = UTF8ToWStr(iter->NextData<char>(cmd->length).data());
+            std::wstring label = UTF8ToWStr(NextNullTerminatedString(iter, cmd->length).data());
             commandContext->GetD3DUserDefinedAnnotation()->BeginEvent(label.c_str());
             break;
         }

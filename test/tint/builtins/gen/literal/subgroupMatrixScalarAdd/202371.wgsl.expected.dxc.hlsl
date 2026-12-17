@@ -14,9 +14,7 @@ Matrix_result_u8_8x8 tint_subgroup_matrix_scalar_op(Matrix_result_u8_8x8 m, uint
         break;
       }
       result.Set(v, (result.Get(v) + s));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   return result.Cast<ComponentType::U8>();

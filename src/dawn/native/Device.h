@@ -50,8 +50,8 @@
 #include "src/dawn/common/ThreadLocal.h"
 #include "src/dawn/common/WGPUDeviceCallbackInfos.h"
 #include "src/dawn/native/AsyncTask.h"
+#include "src/dawn/native/BufferTextureCopy.h"
 #include "src/dawn/native/CacheKey.h"
-#include "src/dawn/native/Commands.h"
 #include "src/dawn/native/ComputePipeline.h"
 #include "src/dawn/native/CreatePipelineAsyncEvent.h"
 #include "src/dawn/native/DeviceGuard.h"
@@ -461,6 +461,7 @@ class DeviceBase : public ErrorSink,
 
     PipelineCompatibilityToken GetNextPipelineCompatibilityToken();
     PassTrackerID GetNextPassTrackerID();
+    CmdRefsID GetNextCmdRefsID();
 
     const CacheKey& GetCacheKey() const;
     const std::string& GetLabel() const;
@@ -696,6 +697,7 @@ class DeviceBase : public ErrorSink,
     std::atomic_uint64_t mLazyClearCountForTesting = 0;
     std::atomic_uint64_t mNextPipelineCompatibilityToken;
     std::atomic_uint64_t mNextPassTrackerID = 1;
+    std::atomic_uint64_t mNextCmdRefsID = 1;
 
     CombinedLimits mLimits;
     FeaturesSet mEnabledFeatures;

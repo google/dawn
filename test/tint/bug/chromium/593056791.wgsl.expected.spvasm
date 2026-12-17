@@ -1,0 +1,709 @@
+; SPIR-V
+; Version: 1.3
+; Generator: Google Tint Compiler; 1
+; Bound: 523
+; Schema: 0
+               OpCapability Shader
+         %42 = OpExtInstImport "GLSL.std.450"
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main" %main_global_invocation_id_Input
+               OpExecutionMode %main LocalSize 1 1 1
+               OpMemberName %out_block_tint_explicit_layout 0 "inner"
+               OpName %out_block_tint_explicit_layout "out_block_tint_explicit_layout"
+               OpMemberName %fb_block_tint_explicit_layout 0 "inner"
+               OpName %fb_block_tint_explicit_layout "fb_block_tint_explicit_layout"
+               OpMemberName %tint_immediate_data_block_tint_explicit_layout 0 "inner"
+               OpName %tint_immediate_data_block_tint_explicit_layout "tint_immediate_data_block_tint_explicit_layout"
+               OpName %main_global_invocation_id_Input "main_global_invocation_id_Input"
+               OpName %main_inner "main_inner"
+               OpName %g "g"
+               OpName %k "k"
+               OpName %lx "lx"
+               OpName %a "a"
+               OpName %t0 "t0"
+               OpName %t1 "t1"
+               OpName %s "s"
+               OpName %a_0 "a"
+               OpName %t0_0 "t0"
+               OpName %t1_0 "t1"
+               OpName %s_0 "s"
+               OpName %a_1 "a"
+               OpName %t0_1 "t0"
+               OpName %t1_1 "t1"
+               OpName %s_1 "s"
+               OpName %a_2 "a"
+               OpName %t0_2 "t0"
+               OpName %t1_2 "t1"
+               OpName %s_2 "s"
+               OpName %a_3 "a"
+               OpName %t0_3 "t0"
+               OpName %t1_3 "t1"
+               OpName %s_3 "s"
+               OpName %a_4 "a"
+               OpName %t0_4 "t0"
+               OpName %t1_4 "t1"
+               OpName %s_4 "s"
+               OpName %a_5 "a"
+               OpName %t0_5 "t0"
+               OpName %t1_5 "t1"
+               OpName %s_5 "s"
+               OpName %a_6 "a"
+               OpName %t0_6 "t0"
+               OpName %t1_6 "t1"
+               OpName %s_6 "s"
+               OpName %a_7 "a"
+               OpName %t0_7 "t0"
+               OpName %t1_7 "t1"
+               OpName %s_7 "s"
+               OpName %a_8 "a"
+               OpName %t0_8 "t0"
+               OpName %t1_8 "t1"
+               OpName %s_8 "s"
+               OpName %a_9 "a"
+               OpName %t0_9 "t0"
+               OpName %t1_9 "t1"
+               OpName %s_9 "s"
+               OpName %a_10 "a"
+               OpName %t0_10 "t0"
+               OpName %t1_10 "t1"
+               OpName %s_10 "s"
+               OpName %a_11 "a"
+               OpName %t0_11 "t0"
+               OpName %t1_11 "t1"
+               OpName %s_11 "s"
+               OpName %a_12 "a"
+               OpName %t0_12 "t0"
+               OpName %t1_12 "t1"
+               OpName %s_12 "s"
+               OpName %a_13 "a"
+               OpName %t0_13 "t0"
+               OpName %t1_13 "t1"
+               OpName %s_13 "s"
+               OpName %a_14 "a"
+               OpName %t0_14 "t0"
+               OpName %t1_14 "t1"
+               OpName %s_14 "s"
+               OpName %a_15 "a"
+               OpName %t0_15 "t0"
+               OpName %t1_15 "t1"
+               OpName %s_15 "s"
+               OpName %a_16 "a"
+               OpName %t0_16 "t0"
+               OpName %t1_16 "t1"
+               OpName %s_16 "s"
+               OpName %a_17 "a"
+               OpName %t0_17 "t0"
+               OpName %t1_17 "t1"
+               OpName %s_17 "s"
+               OpName %a_18 "a"
+               OpName %t0_18 "t0"
+               OpName %t1_18 "t1"
+               OpName %s_18 "s"
+               OpName %a_19 "a"
+               OpName %t0_19 "t0"
+               OpName %t1_19 "t1"
+               OpName %s_19 "s"
+               OpName %a_20 "a"
+               OpName %t0_20 "t0"
+               OpName %t1_20 "t1"
+               OpName %s_20 "s"
+               OpName %a_21 "a"
+               OpName %t0_21 "t0"
+               OpName %t1_21 "t1"
+               OpName %s_21 "s"
+               OpName %main "main"
+               OpDecorate %_arr_float_uint_64 ArrayStride 4
+               OpMemberDecorate %out_block_tint_explicit_layout 0 Offset 0
+               OpDecorate %out_block_tint_explicit_layout Block
+               OpDecorate %1 DescriptorSet 0
+               OpDecorate %1 Binding 0
+               OpDecorate %1 Coherent
+               OpDecorate %_arr_v4float_uint_64 ArrayStride 16
+               OpMemberDecorate %fb_block_tint_explicit_layout 0 Offset 0
+               OpDecorate %fb_block_tint_explicit_layout Block
+               OpDecorate %8 DescriptorSet 0
+               OpDecorate %8 Binding 1
+               OpDecorate %8 NonWritable
+               OpDecorate %_arr_uint_uint_1 ArrayStride 4
+               OpMemberDecorate %tint_immediate_data_block_tint_explicit_layout 0 Offset 0
+               OpDecorate %tint_immediate_data_block_tint_explicit_layout Block
+               OpDecorate %main_global_invocation_id_Input BuiltIn GlobalInvocationId
+      %float = OpTypeFloat 32
+       %uint = OpTypeInt 32 0
+    %uint_64 = OpConstant %uint 64
+%_arr_float_uint_64 = OpTypeArray %float %uint_64
+%out_block_tint_explicit_layout = OpTypeStruct %_arr_float_uint_64
+%_ptr_StorageBuffer_out_block_tint_explicit_layout = OpTypePointer StorageBuffer %out_block_tint_explicit_layout
+          %1 = OpVariable %_ptr_StorageBuffer_out_block_tint_explicit_layout StorageBuffer
+    %v4float = OpTypeVector %float 4
+%_arr_v4float_uint_64 = OpTypeArray %v4float %uint_64
+%fb_block_tint_explicit_layout = OpTypeStruct %_arr_v4float_uint_64
+%_ptr_StorageBuffer_fb_block_tint_explicit_layout = OpTypePointer StorageBuffer %fb_block_tint_explicit_layout
+          %8 = OpVariable %_ptr_StorageBuffer_fb_block_tint_explicit_layout StorageBuffer
+     %uint_1 = OpConstant %uint 1
+%_arr_uint_uint_1 = OpTypeArray %uint %uint_1
+%tint_immediate_data_block_tint_explicit_layout = OpTypeStruct %_arr_uint_uint_1
+%_ptr_PushConstant_tint_immediate_data_block_tint_explicit_layout = OpTypePointer PushConstant %tint_immediate_data_block_tint_explicit_layout
+         %13 = OpVariable %_ptr_PushConstant_tint_immediate_data_block_tint_explicit_layout PushConstant
+     %v3uint = OpTypeVector %uint 3
+%_ptr_Input_v3uint = OpTypePointer Input %v3uint
+%main_global_invocation_id_Input = OpVariable %_ptr_Input_v3uint Input
+       %void = OpTypeVoid
+         %24 = OpTypeFunction %void %v3uint
+%_ptr_PushConstant__arr_uint_uint_1 = OpTypePointer PushConstant %_arr_uint_uint_1
+     %uint_0 = OpConstant %uint 0
+%_ptr_PushConstant_uint = OpTypePointer PushConstant %uint
+       %bool = OpTypeBool
+    %uint_31 = OpConstant %uint 31
+%_ptr_Function_float = OpTypePointer Function %float
+    %float_0 = OpConstant %float 0
+    %uint_63 = OpConstant %uint 63
+%_ptr_StorageBuffer_v4float = OpTypePointer StorageBuffer %v4float
+    %float_4 = OpConstant %float 4
+    %float_9 = OpConstant %float 9
+    %float_1 = OpConstant %float 1
+         %49 = OpConstantComposite %v4float %float_4 %float_4 %float_9 %float_1
+  %float_0_5 = OpConstant %float 0.5
+%_ptr_StorageBuffer_float = OpTypePointer StorageBuffer %float
+     %uint_2 = OpConstant %uint 2
+     %uint_3 = OpConstant %uint 3
+     %uint_4 = OpConstant %uint 4
+     %uint_5 = OpConstant %uint 5
+     %uint_6 = OpConstant %uint 6
+     %uint_7 = OpConstant %uint 7
+     %uint_8 = OpConstant %uint 8
+     %uint_9 = OpConstant %uint 9
+    %uint_10 = OpConstant %uint 10
+    %uint_11 = OpConstant %uint 11
+    %uint_12 = OpConstant %uint 12
+    %uint_13 = OpConstant %uint 13
+    %uint_14 = OpConstant %uint 14
+    %uint_15 = OpConstant %uint 15
+    %uint_16 = OpConstant %uint 16
+    %uint_17 = OpConstant %uint 17
+    %uint_18 = OpConstant %uint 18
+    %uint_19 = OpConstant %uint 19
+    %uint_20 = OpConstant %uint 20
+    %uint_21 = OpConstant %uint 21
+    %uint_22 = OpConstant %uint 22
+    %uint_23 = OpConstant %uint 23
+        %513 = OpTypeFunction %void
+ %main_inner = OpFunction %void None %24
+          %g = OpFunctionParameter %v3uint
+         %25 = OpLabel
+         %lx = OpVariable %_ptr_Function_float Function
+         %26 = OpAccessChain %_ptr_PushConstant__arr_uint_uint_1 %13 %uint_0
+         %29 = OpAccessChain %_ptr_PushConstant_uint %26 %uint_0
+         %31 = OpLoad %uint %29 None
+         %32 = OpINotEqual %bool %31 %uint_0
+         %34 = OpCompositeExtract %uint %g 0
+          %k = OpBitwiseAnd %uint %34 %uint_31
+               OpStore %lx %float_0
+         %40 = OpIAdd %uint %k %uint_0
+         %41 = OpExtInst %uint %42 UMin %40 %uint_63
+         %44 = OpAccessChain %_ptr_StorageBuffer_v4float %8 %uint_0 %41
+          %a = OpLoad %v4float %44 None
+         %47 = OpFMul %v4float %a %a
+         %t0 = OpFAdd %v4float %47 %49
+         %53 = OpExtInst %v4float %42 FAbs %t0
+         %54 = OpExtInst %v4float %42 Sqrt %53
+         %t1 = OpVectorTimesScalar %v4float %54 %float_0_5
+         %57 = OpCompositeExtract %float %t1 0
+         %58 = OpCompositeExtract %float %t1 1
+         %59 = OpCompositeExtract %float %t1 2
+         %60 = OpFMul %float %58 %59
+         %61 = OpFAdd %float %57 %60
+         %62 = OpCompositeExtract %float %t1 3
+          %s = OpFSub %float %61 %62
+         %64 = OpIAdd %uint %k %uint_0
+         %65 = OpExtInst %uint %42 UMin %64 %uint_63
+         %66 = OpAccessChain %_ptr_StorageBuffer_float %1 %uint_0 %65
+               OpStore %66 %s None
+               OpStore %lx %s None
+         %68 = OpIAdd %uint %k %uint_1
+         %69 = OpExtInst %uint %42 UMin %68 %uint_63
+         %70 = OpAccessChain %_ptr_StorageBuffer_v4float %8 %uint_0 %69
+        %a_0 = OpLoad %v4float %70 None
+         %72 = OpFMul %v4float %a_0 %a_0
+       %t0_0 = OpFAdd %v4float %72 %49
+         %74 = OpExtInst %v4float %42 FAbs %t0_0
+         %75 = OpExtInst %v4float %42 Sqrt %74
+       %t1_0 = OpVectorTimesScalar %v4float %75 %float_0_5
+         %77 = OpCompositeExtract %float %t1_0 0
+         %78 = OpCompositeExtract %float %t1_0 1
+         %79 = OpCompositeExtract %float %t1_0 2
+         %80 = OpFMul %float %78 %79
+         %81 = OpFAdd %float %77 %80
+         %82 = OpCompositeExtract %float %t1_0 3
+        %s_0 = OpFSub %float %81 %82
+         %84 = OpIAdd %uint %k %uint_1
+         %85 = OpExtInst %uint %42 UMin %84 %uint_63
+         %86 = OpAccessChain %_ptr_StorageBuffer_float %1 %uint_0 %85
+               OpStore %86 %s_0 None
+               OpStore %lx %s_0 None
+         %87 = OpIAdd %uint %k %uint_2
+         %89 = OpExtInst %uint %42 UMin %87 %uint_63
+         %90 = OpAccessChain %_ptr_StorageBuffer_v4float %8 %uint_0 %89
+        %a_1 = OpLoad %v4float %90 None
+         %92 = OpFMul %v4float %a_1 %a_1
+       %t0_1 = OpFAdd %v4float %92 %49
+         %94 = OpExtInst %v4float %42 FAbs %t0_1
+         %95 = OpExtInst %v4float %42 Sqrt %94
+       %t1_1 = OpVectorTimesScalar %v4float %95 %float_0_5
+         %97 = OpCompositeExtract %float %t1_1 0
+         %98 = OpCompositeExtract %float %t1_1 1
+         %99 = OpCompositeExtract %float %t1_1 2
+        %100 = OpFMul %float %98 %99
+        %101 = OpFAdd %float %97 %100
+        %102 = OpCompositeExtract %float %t1_1 3
+        %s_1 = OpFSub %float %101 %102
+        %104 = OpIAdd %uint %k %uint_2
+        %105 = OpExtInst %uint %42 UMin %104 %uint_63
+        %106 = OpAccessChain %_ptr_StorageBuffer_float %1 %uint_0 %105
+               OpStore %106 %s_1 None
+               OpStore %lx %s_1 None
+        %107 = OpIAdd %uint %k %uint_3
+        %109 = OpExtInst %uint %42 UMin %107 %uint_63
+        %110 = OpAccessChain %_ptr_StorageBuffer_v4float %8 %uint_0 %109
+        %a_2 = OpLoad %v4float %110 None
+        %112 = OpFMul %v4float %a_2 %a_2
+       %t0_2 = OpFAdd %v4float %112 %49
+        %114 = OpExtInst %v4float %42 FAbs %t0_2
+        %115 = OpExtInst %v4float %42 Sqrt %114
+       %t1_2 = OpVectorTimesScalar %v4float %115 %float_0_5
+        %117 = OpCompositeExtract %float %t1_2 0
+        %118 = OpCompositeExtract %float %t1_2 1
+        %119 = OpCompositeExtract %float %t1_2 2
+        %120 = OpFMul %float %118 %119
+        %121 = OpFAdd %float %117 %120
+        %122 = OpCompositeExtract %float %t1_2 3
+        %s_2 = OpFSub %float %121 %122
+        %124 = OpIAdd %uint %k %uint_3
+        %125 = OpExtInst %uint %42 UMin %124 %uint_63
+        %126 = OpAccessChain %_ptr_StorageBuffer_float %1 %uint_0 %125
+               OpStore %126 %s_2 None
+               OpStore %lx %s_2 None
+        %127 = OpIAdd %uint %k %uint_4
+        %129 = OpExtInst %uint %42 UMin %127 %uint_63
+        %130 = OpAccessChain %_ptr_StorageBuffer_v4float %8 %uint_0 %129
+        %a_3 = OpLoad %v4float %130 None
+        %132 = OpFMul %v4float %a_3 %a_3
+       %t0_3 = OpFAdd %v4float %132 %49
+        %134 = OpExtInst %v4float %42 FAbs %t0_3
+        %135 = OpExtInst %v4float %42 Sqrt %134
+       %t1_3 = OpVectorTimesScalar %v4float %135 %float_0_5
+        %137 = OpCompositeExtract %float %t1_3 0
+        %138 = OpCompositeExtract %float %t1_3 1
+        %139 = OpCompositeExtract %float %t1_3 2
+        %140 = OpFMul %float %138 %139
+        %141 = OpFAdd %float %137 %140
+        %142 = OpCompositeExtract %float %t1_3 3
+        %s_3 = OpFSub %float %141 %142
+        %144 = OpIAdd %uint %k %uint_4
+        %145 = OpExtInst %uint %42 UMin %144 %uint_63
+        %146 = OpAccessChain %_ptr_StorageBuffer_float %1 %uint_0 %145
+               OpStore %146 %s_3 None
+               OpStore %lx %s_3 None
+        %147 = OpIAdd %uint %k %uint_5
+        %149 = OpExtInst %uint %42 UMin %147 %uint_63
+        %150 = OpAccessChain %_ptr_StorageBuffer_v4float %8 %uint_0 %149
+        %a_4 = OpLoad %v4float %150 None
+        %152 = OpFMul %v4float %a_4 %a_4
+       %t0_4 = OpFAdd %v4float %152 %49
+        %154 = OpExtInst %v4float %42 FAbs %t0_4
+        %155 = OpExtInst %v4float %42 Sqrt %154
+       %t1_4 = OpVectorTimesScalar %v4float %155 %float_0_5
+        %157 = OpCompositeExtract %float %t1_4 0
+        %158 = OpCompositeExtract %float %t1_4 1
+        %159 = OpCompositeExtract %float %t1_4 2
+        %160 = OpFMul %float %158 %159
+        %161 = OpFAdd %float %157 %160
+        %162 = OpCompositeExtract %float %t1_4 3
+        %s_4 = OpFSub %float %161 %162
+        %164 = OpIAdd %uint %k %uint_5
+        %165 = OpExtInst %uint %42 UMin %164 %uint_63
+        %166 = OpAccessChain %_ptr_StorageBuffer_float %1 %uint_0 %165
+               OpStore %166 %s_4 None
+               OpStore %lx %s_4 None
+        %167 = OpIAdd %uint %k %uint_6
+        %169 = OpExtInst %uint %42 UMin %167 %uint_63
+        %170 = OpAccessChain %_ptr_StorageBuffer_v4float %8 %uint_0 %169
+        %a_5 = OpLoad %v4float %170 None
+        %172 = OpFMul %v4float %a_5 %a_5
+       %t0_5 = OpFAdd %v4float %172 %49
+        %174 = OpExtInst %v4float %42 FAbs %t0_5
+        %175 = OpExtInst %v4float %42 Sqrt %174
+       %t1_5 = OpVectorTimesScalar %v4float %175 %float_0_5
+        %177 = OpCompositeExtract %float %t1_5 0
+        %178 = OpCompositeExtract %float %t1_5 1
+        %179 = OpCompositeExtract %float %t1_5 2
+        %180 = OpFMul %float %178 %179
+        %181 = OpFAdd %float %177 %180
+        %182 = OpCompositeExtract %float %t1_5 3
+        %s_5 = OpFSub %float %181 %182
+        %184 = OpIAdd %uint %k %uint_6
+        %185 = OpExtInst %uint %42 UMin %184 %uint_63
+        %186 = OpAccessChain %_ptr_StorageBuffer_float %1 %uint_0 %185
+               OpStore %186 %s_5 None
+               OpStore %lx %s_5 None
+        %187 = OpIAdd %uint %k %uint_7
+        %189 = OpExtInst %uint %42 UMin %187 %uint_63
+        %190 = OpAccessChain %_ptr_StorageBuffer_v4float %8 %uint_0 %189
+        %a_6 = OpLoad %v4float %190 None
+        %192 = OpFMul %v4float %a_6 %a_6
+       %t0_6 = OpFAdd %v4float %192 %49
+        %194 = OpExtInst %v4float %42 FAbs %t0_6
+        %195 = OpExtInst %v4float %42 Sqrt %194
+       %t1_6 = OpVectorTimesScalar %v4float %195 %float_0_5
+        %197 = OpCompositeExtract %float %t1_6 0
+        %198 = OpCompositeExtract %float %t1_6 1
+        %199 = OpCompositeExtract %float %t1_6 2
+        %200 = OpFMul %float %198 %199
+        %201 = OpFAdd %float %197 %200
+        %202 = OpCompositeExtract %float %t1_6 3
+        %s_6 = OpFSub %float %201 %202
+        %204 = OpIAdd %uint %k %uint_7
+        %205 = OpExtInst %uint %42 UMin %204 %uint_63
+        %206 = OpAccessChain %_ptr_StorageBuffer_float %1 %uint_0 %205
+               OpStore %206 %s_6 None
+               OpStore %lx %s_6 None
+        %207 = OpIAdd %uint %k %uint_8
+        %209 = OpExtInst %uint %42 UMin %207 %uint_63
+        %210 = OpAccessChain %_ptr_StorageBuffer_v4float %8 %uint_0 %209
+        %a_7 = OpLoad %v4float %210 None
+        %212 = OpFMul %v4float %a_7 %a_7
+       %t0_7 = OpFAdd %v4float %212 %49
+        %214 = OpExtInst %v4float %42 FAbs %t0_7
+        %215 = OpExtInst %v4float %42 Sqrt %214
+       %t1_7 = OpVectorTimesScalar %v4float %215 %float_0_5
+        %217 = OpCompositeExtract %float %t1_7 0
+        %218 = OpCompositeExtract %float %t1_7 1
+        %219 = OpCompositeExtract %float %t1_7 2
+        %220 = OpFMul %float %218 %219
+        %221 = OpFAdd %float %217 %220
+        %222 = OpCompositeExtract %float %t1_7 3
+        %s_7 = OpFSub %float %221 %222
+        %224 = OpIAdd %uint %k %uint_8
+        %225 = OpExtInst %uint %42 UMin %224 %uint_63
+        %226 = OpAccessChain %_ptr_StorageBuffer_float %1 %uint_0 %225
+               OpStore %226 %s_7 None
+               OpStore %lx %s_7 None
+        %227 = OpIAdd %uint %k %uint_9
+        %229 = OpExtInst %uint %42 UMin %227 %uint_63
+        %230 = OpAccessChain %_ptr_StorageBuffer_v4float %8 %uint_0 %229
+        %a_8 = OpLoad %v4float %230 None
+        %232 = OpFMul %v4float %a_8 %a_8
+       %t0_8 = OpFAdd %v4float %232 %49
+        %234 = OpExtInst %v4float %42 FAbs %t0_8
+        %235 = OpExtInst %v4float %42 Sqrt %234
+       %t1_8 = OpVectorTimesScalar %v4float %235 %float_0_5
+        %237 = OpCompositeExtract %float %t1_8 0
+        %238 = OpCompositeExtract %float %t1_8 1
+        %239 = OpCompositeExtract %float %t1_8 2
+        %240 = OpFMul %float %238 %239
+        %241 = OpFAdd %float %237 %240
+        %242 = OpCompositeExtract %float %t1_8 3
+        %s_8 = OpFSub %float %241 %242
+        %244 = OpIAdd %uint %k %uint_9
+        %245 = OpExtInst %uint %42 UMin %244 %uint_63
+        %246 = OpAccessChain %_ptr_StorageBuffer_float %1 %uint_0 %245
+               OpStore %246 %s_8 None
+               OpStore %lx %s_8 None
+        %247 = OpIAdd %uint %k %uint_10
+        %249 = OpExtInst %uint %42 UMin %247 %uint_63
+        %250 = OpAccessChain %_ptr_StorageBuffer_v4float %8 %uint_0 %249
+        %a_9 = OpLoad %v4float %250 None
+        %252 = OpFMul %v4float %a_9 %a_9
+       %t0_9 = OpFAdd %v4float %252 %49
+        %254 = OpExtInst %v4float %42 FAbs %t0_9
+        %255 = OpExtInst %v4float %42 Sqrt %254
+       %t1_9 = OpVectorTimesScalar %v4float %255 %float_0_5
+        %257 = OpCompositeExtract %float %t1_9 0
+        %258 = OpCompositeExtract %float %t1_9 1
+        %259 = OpCompositeExtract %float %t1_9 2
+        %260 = OpFMul %float %258 %259
+        %261 = OpFAdd %float %257 %260
+        %262 = OpCompositeExtract %float %t1_9 3
+        %s_9 = OpFSub %float %261 %262
+        %264 = OpIAdd %uint %k %uint_10
+        %265 = OpExtInst %uint %42 UMin %264 %uint_63
+        %266 = OpAccessChain %_ptr_StorageBuffer_float %1 %uint_0 %265
+               OpStore %266 %s_9 None
+               OpStore %lx %s_9 None
+        %267 = OpIAdd %uint %k %uint_11
+        %269 = OpExtInst %uint %42 UMin %267 %uint_63
+        %270 = OpAccessChain %_ptr_StorageBuffer_v4float %8 %uint_0 %269
+       %a_10 = OpLoad %v4float %270 None
+        %272 = OpFMul %v4float %a_10 %a_10
+      %t0_10 = OpFAdd %v4float %272 %49
+        %274 = OpExtInst %v4float %42 FAbs %t0_10
+        %275 = OpExtInst %v4float %42 Sqrt %274
+      %t1_10 = OpVectorTimesScalar %v4float %275 %float_0_5
+        %277 = OpCompositeExtract %float %t1_10 0
+        %278 = OpCompositeExtract %float %t1_10 1
+        %279 = OpCompositeExtract %float %t1_10 2
+        %280 = OpFMul %float %278 %279
+        %281 = OpFAdd %float %277 %280
+        %282 = OpCompositeExtract %float %t1_10 3
+       %s_10 = OpFSub %float %281 %282
+        %284 = OpIAdd %uint %k %uint_11
+        %285 = OpExtInst %uint %42 UMin %284 %uint_63
+        %286 = OpAccessChain %_ptr_StorageBuffer_float %1 %uint_0 %285
+               OpStore %286 %s_10 None
+               OpStore %lx %s_10 None
+        %287 = OpIAdd %uint %k %uint_12
+        %289 = OpExtInst %uint %42 UMin %287 %uint_63
+        %290 = OpAccessChain %_ptr_StorageBuffer_v4float %8 %uint_0 %289
+       %a_11 = OpLoad %v4float %290 None
+        %292 = OpFMul %v4float %a_11 %a_11
+      %t0_11 = OpFAdd %v4float %292 %49
+        %294 = OpExtInst %v4float %42 FAbs %t0_11
+        %295 = OpExtInst %v4float %42 Sqrt %294
+      %t1_11 = OpVectorTimesScalar %v4float %295 %float_0_5
+        %297 = OpCompositeExtract %float %t1_11 0
+        %298 = OpCompositeExtract %float %t1_11 1
+        %299 = OpCompositeExtract %float %t1_11 2
+        %300 = OpFMul %float %298 %299
+        %301 = OpFAdd %float %297 %300
+        %302 = OpCompositeExtract %float %t1_11 3
+       %s_11 = OpFSub %float %301 %302
+        %304 = OpIAdd %uint %k %uint_12
+        %305 = OpExtInst %uint %42 UMin %304 %uint_63
+        %306 = OpAccessChain %_ptr_StorageBuffer_float %1 %uint_0 %305
+               OpStore %306 %s_11 None
+               OpStore %lx %s_11 None
+        %307 = OpIAdd %uint %k %uint_13
+        %309 = OpExtInst %uint %42 UMin %307 %uint_63
+        %310 = OpAccessChain %_ptr_StorageBuffer_v4float %8 %uint_0 %309
+       %a_12 = OpLoad %v4float %310 None
+        %312 = OpFMul %v4float %a_12 %a_12
+      %t0_12 = OpFAdd %v4float %312 %49
+        %314 = OpExtInst %v4float %42 FAbs %t0_12
+        %315 = OpExtInst %v4float %42 Sqrt %314
+      %t1_12 = OpVectorTimesScalar %v4float %315 %float_0_5
+        %317 = OpCompositeExtract %float %t1_12 0
+        %318 = OpCompositeExtract %float %t1_12 1
+        %319 = OpCompositeExtract %float %t1_12 2
+        %320 = OpFMul %float %318 %319
+        %321 = OpFAdd %float %317 %320
+        %322 = OpCompositeExtract %float %t1_12 3
+       %s_12 = OpFSub %float %321 %322
+        %324 = OpIAdd %uint %k %uint_13
+        %325 = OpExtInst %uint %42 UMin %324 %uint_63
+        %326 = OpAccessChain %_ptr_StorageBuffer_float %1 %uint_0 %325
+               OpStore %326 %s_12 None
+               OpStore %lx %s_12 None
+        %327 = OpIAdd %uint %k %uint_14
+        %329 = OpExtInst %uint %42 UMin %327 %uint_63
+        %330 = OpAccessChain %_ptr_StorageBuffer_v4float %8 %uint_0 %329
+       %a_13 = OpLoad %v4float %330 None
+        %332 = OpFMul %v4float %a_13 %a_13
+      %t0_13 = OpFAdd %v4float %332 %49
+        %334 = OpExtInst %v4float %42 FAbs %t0_13
+        %335 = OpExtInst %v4float %42 Sqrt %334
+      %t1_13 = OpVectorTimesScalar %v4float %335 %float_0_5
+        %337 = OpCompositeExtract %float %t1_13 0
+        %338 = OpCompositeExtract %float %t1_13 1
+        %339 = OpCompositeExtract %float %t1_13 2
+        %340 = OpFMul %float %338 %339
+        %341 = OpFAdd %float %337 %340
+        %342 = OpCompositeExtract %float %t1_13 3
+       %s_13 = OpFSub %float %341 %342
+        %344 = OpIAdd %uint %k %uint_14
+        %345 = OpExtInst %uint %42 UMin %344 %uint_63
+        %346 = OpAccessChain %_ptr_StorageBuffer_float %1 %uint_0 %345
+               OpStore %346 %s_13 None
+               OpStore %lx %s_13 None
+        %347 = OpIAdd %uint %k %uint_15
+        %349 = OpExtInst %uint %42 UMin %347 %uint_63
+        %350 = OpAccessChain %_ptr_StorageBuffer_v4float %8 %uint_0 %349
+       %a_14 = OpLoad %v4float %350 None
+        %352 = OpFMul %v4float %a_14 %a_14
+      %t0_14 = OpFAdd %v4float %352 %49
+        %354 = OpExtInst %v4float %42 FAbs %t0_14
+        %355 = OpExtInst %v4float %42 Sqrt %354
+      %t1_14 = OpVectorTimesScalar %v4float %355 %float_0_5
+        %357 = OpCompositeExtract %float %t1_14 0
+        %358 = OpCompositeExtract %float %t1_14 1
+        %359 = OpCompositeExtract %float %t1_14 2
+        %360 = OpFMul %float %358 %359
+        %361 = OpFAdd %float %357 %360
+        %362 = OpCompositeExtract %float %t1_14 3
+       %s_14 = OpFSub %float %361 %362
+        %364 = OpIAdd %uint %k %uint_15
+        %365 = OpExtInst %uint %42 UMin %364 %uint_63
+        %366 = OpAccessChain %_ptr_StorageBuffer_float %1 %uint_0 %365
+               OpStore %366 %s_14 None
+               OpStore %lx %s_14 None
+        %367 = OpIAdd %uint %k %uint_16
+        %369 = OpExtInst %uint %42 UMin %367 %uint_63
+        %370 = OpAccessChain %_ptr_StorageBuffer_v4float %8 %uint_0 %369
+       %a_15 = OpLoad %v4float %370 None
+        %372 = OpFMul %v4float %a_15 %a_15
+      %t0_15 = OpFAdd %v4float %372 %49
+        %374 = OpExtInst %v4float %42 FAbs %t0_15
+        %375 = OpExtInst %v4float %42 Sqrt %374
+      %t1_15 = OpVectorTimesScalar %v4float %375 %float_0_5
+        %377 = OpCompositeExtract %float %t1_15 0
+        %378 = OpCompositeExtract %float %t1_15 1
+        %379 = OpCompositeExtract %float %t1_15 2
+        %380 = OpFMul %float %378 %379
+        %381 = OpFAdd %float %377 %380
+        %382 = OpCompositeExtract %float %t1_15 3
+       %s_15 = OpFSub %float %381 %382
+        %384 = OpIAdd %uint %k %uint_16
+        %385 = OpExtInst %uint %42 UMin %384 %uint_63
+        %386 = OpAccessChain %_ptr_StorageBuffer_float %1 %uint_0 %385
+               OpStore %386 %s_15 None
+               OpStore %lx %s_15 None
+        %387 = OpIAdd %uint %k %uint_17
+        %389 = OpExtInst %uint %42 UMin %387 %uint_63
+        %390 = OpAccessChain %_ptr_StorageBuffer_v4float %8 %uint_0 %389
+       %a_16 = OpLoad %v4float %390 None
+        %392 = OpFMul %v4float %a_16 %a_16
+      %t0_16 = OpFAdd %v4float %392 %49
+        %394 = OpExtInst %v4float %42 FAbs %t0_16
+        %395 = OpExtInst %v4float %42 Sqrt %394
+      %t1_16 = OpVectorTimesScalar %v4float %395 %float_0_5
+        %397 = OpCompositeExtract %float %t1_16 0
+        %398 = OpCompositeExtract %float %t1_16 1
+        %399 = OpCompositeExtract %float %t1_16 2
+        %400 = OpFMul %float %398 %399
+        %401 = OpFAdd %float %397 %400
+        %402 = OpCompositeExtract %float %t1_16 3
+       %s_16 = OpFSub %float %401 %402
+        %404 = OpIAdd %uint %k %uint_17
+        %405 = OpExtInst %uint %42 UMin %404 %uint_63
+        %406 = OpAccessChain %_ptr_StorageBuffer_float %1 %uint_0 %405
+               OpStore %406 %s_16 None
+               OpStore %lx %s_16 None
+        %407 = OpIAdd %uint %k %uint_18
+        %409 = OpExtInst %uint %42 UMin %407 %uint_63
+        %410 = OpAccessChain %_ptr_StorageBuffer_v4float %8 %uint_0 %409
+       %a_17 = OpLoad %v4float %410 None
+        %412 = OpFMul %v4float %a_17 %a_17
+      %t0_17 = OpFAdd %v4float %412 %49
+        %414 = OpExtInst %v4float %42 FAbs %t0_17
+        %415 = OpExtInst %v4float %42 Sqrt %414
+      %t1_17 = OpVectorTimesScalar %v4float %415 %float_0_5
+        %417 = OpCompositeExtract %float %t1_17 0
+        %418 = OpCompositeExtract %float %t1_17 1
+        %419 = OpCompositeExtract %float %t1_17 2
+        %420 = OpFMul %float %418 %419
+        %421 = OpFAdd %float %417 %420
+        %422 = OpCompositeExtract %float %t1_17 3
+       %s_17 = OpFSub %float %421 %422
+        %424 = OpIAdd %uint %k %uint_18
+        %425 = OpExtInst %uint %42 UMin %424 %uint_63
+        %426 = OpAccessChain %_ptr_StorageBuffer_float %1 %uint_0 %425
+               OpStore %426 %s_17 None
+               OpStore %lx %s_17 None
+        %427 = OpIAdd %uint %k %uint_19
+        %429 = OpExtInst %uint %42 UMin %427 %uint_63
+        %430 = OpAccessChain %_ptr_StorageBuffer_v4float %8 %uint_0 %429
+       %a_18 = OpLoad %v4float %430 None
+        %432 = OpFMul %v4float %a_18 %a_18
+      %t0_18 = OpFAdd %v4float %432 %49
+        %434 = OpExtInst %v4float %42 FAbs %t0_18
+        %435 = OpExtInst %v4float %42 Sqrt %434
+      %t1_18 = OpVectorTimesScalar %v4float %435 %float_0_5
+        %437 = OpCompositeExtract %float %t1_18 0
+        %438 = OpCompositeExtract %float %t1_18 1
+        %439 = OpCompositeExtract %float %t1_18 2
+        %440 = OpFMul %float %438 %439
+        %441 = OpFAdd %float %437 %440
+        %442 = OpCompositeExtract %float %t1_18 3
+       %s_18 = OpFSub %float %441 %442
+        %444 = OpIAdd %uint %k %uint_19
+        %445 = OpExtInst %uint %42 UMin %444 %uint_63
+        %446 = OpAccessChain %_ptr_StorageBuffer_float %1 %uint_0 %445
+               OpStore %446 %s_18 None
+               OpStore %lx %s_18 None
+        %447 = OpIAdd %uint %k %uint_20
+        %449 = OpExtInst %uint %42 UMin %447 %uint_63
+        %450 = OpAccessChain %_ptr_StorageBuffer_v4float %8 %uint_0 %449
+       %a_19 = OpLoad %v4float %450 None
+        %452 = OpFMul %v4float %a_19 %a_19
+      %t0_19 = OpFAdd %v4float %452 %49
+               OpSelectionMerge %454 None
+               OpBranchConditional %32 %455 %454
+        %455 = OpLabel
+               OpReturn
+        %454 = OpLabel
+        %456 = OpExtInst %v4float %42 FAbs %t0_19
+        %457 = OpExtInst %v4float %42 Sqrt %456
+      %t1_19 = OpVectorTimesScalar %v4float %457 %float_0_5
+        %459 = OpCompositeExtract %float %t1_19 0
+        %460 = OpCompositeExtract %float %t1_19 1
+        %461 = OpCompositeExtract %float %t1_19 2
+        %462 = OpFMul %float %460 %461
+        %463 = OpFAdd %float %459 %462
+        %464 = OpCompositeExtract %float %t1_19 3
+       %s_19 = OpFSub %float %463 %464
+        %466 = OpIAdd %uint %k %uint_20
+        %467 = OpExtInst %uint %42 UMin %466 %uint_63
+        %468 = OpAccessChain %_ptr_StorageBuffer_float %1 %uint_0 %467
+               OpStore %468 %s_19 None
+               OpStore %lx %s_19 None
+        %469 = OpIAdd %uint %k %uint_21
+        %471 = OpExtInst %uint %42 UMin %469 %uint_63
+        %472 = OpAccessChain %_ptr_StorageBuffer_v4float %8 %uint_0 %471
+       %a_20 = OpLoad %v4float %472 None
+        %474 = OpFMul %v4float %a_20 %a_20
+      %t0_20 = OpFAdd %v4float %474 %49
+        %476 = OpExtInst %v4float %42 FAbs %t0_20
+        %477 = OpExtInst %v4float %42 Sqrt %476
+      %t1_20 = OpVectorTimesScalar %v4float %477 %float_0_5
+        %479 = OpCompositeExtract %float %t1_20 0
+        %480 = OpCompositeExtract %float %t1_20 1
+        %481 = OpCompositeExtract %float %t1_20 2
+        %482 = OpFMul %float %480 %481
+        %483 = OpFAdd %float %479 %482
+        %484 = OpCompositeExtract %float %t1_20 3
+       %s_20 = OpFSub %float %483 %484
+        %486 = OpIAdd %uint %k %uint_21
+        %487 = OpExtInst %uint %42 UMin %486 %uint_63
+        %488 = OpAccessChain %_ptr_StorageBuffer_float %1 %uint_0 %487
+               OpStore %488 %s_20 None
+               OpStore %lx %s_20 None
+        %489 = OpIAdd %uint %k %uint_22
+        %491 = OpExtInst %uint %42 UMin %489 %uint_63
+        %492 = OpAccessChain %_ptr_StorageBuffer_v4float %8 %uint_0 %491
+       %a_21 = OpLoad %v4float %492 None
+        %494 = OpFMul %v4float %a_21 %a_21
+      %t0_21 = OpFAdd %v4float %494 %49
+        %496 = OpExtInst %v4float %42 FAbs %t0_21
+        %497 = OpExtInst %v4float %42 Sqrt %496
+      %t1_21 = OpVectorTimesScalar %v4float %497 %float_0_5
+        %499 = OpCompositeExtract %float %t1_21 0
+        %500 = OpCompositeExtract %float %t1_21 1
+        %501 = OpCompositeExtract %float %t1_21 2
+        %502 = OpFMul %float %500 %501
+        %503 = OpFAdd %float %499 %502
+        %504 = OpCompositeExtract %float %t1_21 3
+       %s_21 = OpFSub %float %503 %504
+        %506 = OpIAdd %uint %k %uint_22
+        %507 = OpExtInst %uint %42 UMin %506 %uint_63
+        %508 = OpAccessChain %_ptr_StorageBuffer_float %1 %uint_0 %507
+               OpStore %508 %s_21 None
+               OpStore %lx %s_21 None
+        %509 = OpAccessChain %_ptr_StorageBuffer_float %1 %uint_0 %uint_23
+        %511 = OpLoad %float %lx None
+               OpStore %509 %511 None
+               OpReturn
+               OpFunctionEnd
+       %main = OpFunction %void None %513
+        %514 = OpLabel
+        %515 = OpAccessChain %_ptr_PushConstant__arr_uint_uint_1 %13 %uint_0
+        %516 = OpAccessChain %_ptr_PushConstant_uint %515 %uint_0
+        %517 = OpLoad %uint %516 None
+        %518 = OpINotEqual %bool %517 %uint_0
+        %519 = OpLoad %v3uint %main_global_invocation_id_Input None
+               OpSelectionMerge %520 None
+               OpBranchConditional %518 %521 %520
+        %521 = OpLabel
+               OpReturn
+        %520 = OpLabel
+        %522 = OpFunctionCall %void %main_inner %519
+               OpReturn
+               OpFunctionEnd

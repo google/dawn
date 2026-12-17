@@ -37,6 +37,7 @@
 #include "src/dawn/common/Math.h"
 #include "src/dawn/common/Ref.h"
 #include "src/dawn/common/SystemHandle.h"
+#include "src/dawn/common/WindowsUtils.h"
 #include "src/dawn/wire/InlineSharedMemoryManager.h"
 #include "src/utils/span.h"
 
@@ -52,7 +53,7 @@ class SharedMemoryWin : public SharedMemory {
     ~SharedMemoryWin() override {
         std::span<std::byte> data = GetMappedSpan();
         if (data.data() != nullptr) {
-            UnmapViewOfFile(data.data());
+            UnmapViewOfFileWithRetry(data.data());
         }
     }
 };

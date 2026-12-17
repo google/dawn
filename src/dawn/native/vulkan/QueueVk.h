@@ -69,7 +69,7 @@ class Queue final : public QueueBase {
     void ForceEventualFlushOfCommands() override;
     MaybeError WaitForIdleForDestructionImpl() override;
     MaybeError SubmitPendingCommandsImpl() override;
-    MaybeError RecycleRecordingContext();
+    MaybeError RecycleRecordingContext(ExecutionSerial pendingSerial);
     void DestroyImpl(DestroyReason reason) override;
 
     // Dawn API

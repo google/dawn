@@ -37,6 +37,7 @@
 #include "src/dawn/native/CommandEncoder.h"
 #include "src/dawn/native/Commands.h"
 #include "src/dawn/native/Device.h"
+#include "src/dawn/native/EncodingContext.h"
 #include "src/dawn/native/PhysicalDevice.h"
 #include "src/dawn/native/Texture.h"
 #include "src/utils/assert.h"
@@ -171,10 +172,12 @@ MaybeError RenderPassWorkaroundsHelper::Initialize(
 
 MaybeError RenderPassWorkaroundsHelper::ApplyOnPostEncoding(
     CommandEncoder* encoder,
+    EncodingContext* encodingContext,
     const UnpackedPtr<RenderPassDescriptor>& renderPassDescriptor,
     RenderPassResourceUsageTracker* usageTracker,
     BeginRenderPassCmd* cmd,
     RenderPassEncoder::EndCallback* passEndCallbackOut) {
+    DAWN_ASSERT(encodingContext != nullptr);
     auto device = encoder->GetDevice();
 
     // List of operations to perform on render pass end.
@@ -198,7 +201,8 @@ MaybeError RenderPassWorkaroundsHelper::ApplyOnPostEncoding(
             // Replace the given resolve attachment with the temporary one.
             usageTracker->TextureViewUsedAs(temporaryResolveView,
                                             wgpu::TextureUsage::RenderAttachment);
-            cmd->colorAttachments[index].resolveTarget = temporaryResolveView;
+            cmd->colorAttachments[index].resolveTarget =
+                encodingContext->KeepAlive(temporaryResolveView);
         }
 
         passEndOperations.emplace_back([encoder, temporaryResolveAttachments = std::move(

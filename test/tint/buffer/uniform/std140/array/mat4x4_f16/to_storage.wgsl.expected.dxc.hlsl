@@ -45,9 +45,7 @@ void v_13(uint offset, matrix<float16_t, 4, 4> obj[4]) {
         break;
       }
       v_1((offset + (v_14 * 32u)), obj[v_14]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -63,9 +61,7 @@ ary_ret v_15(uint start_byte_offset) {
         break;
       }
       a[v_16] = v_2((start_byte_offset + (v_16 * 32u)));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   matrix<float16_t, 4, 4> v_17[4] = a;

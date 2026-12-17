@@ -344,14 +344,12 @@ void main_1() {
         float x_440 = currSampledHeight;
         lastSampledHeight = x_440;
       }
-      {
-        uint tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-        int x_441 = i;
-        i = asint((asuint(x_441) + 1u));
-      }
+      uint tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      int x_441 = i;
+      i = asint((asuint(x_441) + 1u));
     }
   }
   float2 x_444 = vCurrOffset;

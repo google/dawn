@@ -121,18 +121,6 @@ struct Options {
         /// Set to `true` to always pass matrices to user functions by pointer instead of by value.
         bool pass_matrix_by_pointer = false;
 
-        /// Set to `true` to generate polyfill for f32 and f16 negation.
-        bool polyfill_float_negation = false;
-
-        /// Set to `true` to generate polyfill for f32 and f16 abs.
-        bool polyfill_float_abs = false;
-
-        /// Set to `true` to generate polyfill for length(scalar f32 and f16).
-        bool polyfill_length_scalar_float = false;
-
-        /// Set to `true` to generate polyfill for distance(scalar f32 and f16).
-        bool polyfill_distance_scalar_float = false;
-
         /// Set to `true` to generate polyfill for f16 saturate.
         bool polyfill_saturate_as_min_max_f16 = false;
 
@@ -166,12 +154,18 @@ struct Options {
         /// branch. Works around a sample-rate splitting bug in Imagination/PowerVR drivers.
         bool guard_sample_rate_fragment_shaders = false;
 
+        /// Set to `true` to wrap fragment shader entry points in a position branch when the shader
+        /// uses subgroup operations. Works around a shader compiler crash in Qualcomm's
+        /// proprietary Adreno driver.
+        bool guard_subgroup_fragment_shaders = false;
+
         /// Set to `true` to build nested structs and arrays in a local variable one member at a
         /// time instead of emitting `OpCompositeConstruct`.
         /// Works around a shader compiler bug in Qualcomm's proprietary Adreno driver.
         bool polyfill_nested_aggregate_construct = false;
         /// Set to `true` to guard dynamic control-flow conditions (`If`, `BreakIf`, `Switch`)
-        /// with a non-constant zero immediate. Works around a Mali CodeGenPrepare bug.
+        /// with a non-constant zero immediate. Works around shader compiler bugs in Mali, PowerVR,
+        /// and Qualcomm drivers.
         bool guard_control_flow_conditions = false;
 
         /// Set to `true` to polyfill `pow(x, y)` with `exp2(y * log2(x))`.
@@ -183,6 +177,42 @@ struct Options {
         /// Works around a shader compiler bug in Imagination/PowerVR drivers.
         bool fork_explicit_layout_matrix_structs = false;
 
+        /// Set to `true` to disguise matrix multiplications with a transposed matrix operand.
+        /// Works around a shader compiler bug in Mesa Vulkan drivers.
+        bool disguise_transpose_matrix_multiply = false;
+
+        /// Set to `true` to split large basic blocks with a never-taken branch driven by a
+        /// non-constant zero immediate. Works around a shader compiler bug in Qualcomm's
+        /// proprietary Adreno driver.
+        bool split_large_blocks = false;
+
+        /// Set to `true` to build boolean vectors with mixed components from an integer vector.
+        /// Works around a shader compiler bug in Qualcomm's proprietary Adreno driver.
+        bool polyfill_bool_vec_construct = false;
+
+        /// Set to `true` to insert a never-taken early return at the start of entry points when
+        /// the module declares a large function- or private-scope array. Works around a shader
+        /// compiler bug in Qualcomm's proprietary Adreno driver.
+        bool split_entry_block_for_large_arrays = false;
+
+        /// Set to `true` to mix a non-constant zero immediate into type conversions,
+        /// pack/unpack/quantize builtins, and int->float / f16->int bitcasts. Works around Mali
+        /// fold_combiners and transform_bitwise_cast bugs.
+        bool guard_conversions_and_bitcasts = false;
+
+        /// Set to `true` to mix a non-constant zero immediate into the LHS of unsigned 32-bit
+        /// integer divide and modulo instructions. Works around a shader compiler bug in
+        /// Imagination/PowerVR drivers.
+        bool guard_u32_div_mod = false;
+
+        /// Set to `true` to mix a non-constant zero immediate into subgroup matrix operands. Works
+        /// around bugs in Adreno drivers.
+        bool guard_subgroup_matrix_operands = false;
+
+        /// Set to `true` to wrap large function- and private-scope array variables in a struct.
+        /// Works around a shader compiler bug in Qualcomm's proprietary Adreno driver.
+        bool wrap_large_array_variables = false;
+
         TINT_REFLECT(Workarounds,
                      polyfill_case_switch,
                      scalarize_max_min_clamp,
@@ -192,10 +222,6 @@ struct Options {
                      texture_sample_compare_2d_polyfill,
                      polyfill_subgroup_broadcast_f16,
                      pass_matrix_by_pointer,
-                     polyfill_float_negation,
-                     polyfill_float_abs,
-                     polyfill_length_scalar_float,
-                     polyfill_distance_scalar_float,
                      polyfill_saturate_as_min_max_f16,
                      cooperative_matrix_stride_is_matrix_elements,
                      collapse_subgroup_min_max,
@@ -205,10 +231,19 @@ struct Options {
                      polyfill_bool_vec_dynamic_store,
                      scalarize_clip_distances,
                      guard_sample_rate_fragment_shaders,
+                     guard_subgroup_fragment_shaders,
                      polyfill_nested_aggregate_construct,
                      polyfill_pow,
                      fork_explicit_layout_matrix_structs,
-                     guard_control_flow_conditions);
+                     guard_control_flow_conditions,
+                     disguise_transpose_matrix_multiply,
+                     split_large_blocks,
+                     polyfill_bool_vec_construct,
+                     split_entry_block_for_large_arrays,
+                     guard_conversions_and_bitcasts,
+                     guard_u32_div_mod,
+                     guard_subgroup_matrix_operands,
+                     wrap_large_array_variables);
     };
 
     /// Any options which are controlled by the presence/absence of a vulkan extension.

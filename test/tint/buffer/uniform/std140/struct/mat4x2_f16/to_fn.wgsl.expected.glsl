@@ -52,9 +52,7 @@ S[4] v_15(uint start_byte_offset) {
         break;
       }
       a_2[v_16] = v_9((start_byte_offset + (v_16 * 128u)));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   return a_2;

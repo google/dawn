@@ -156,6 +156,11 @@ struct State {
                     case core::BuiltinFn::kFrexp:
                         call_worklist.push_back([this, call] { Frexp(call); });
                         break;
+                    case core::BuiltinFn::kLdexp:
+                        if (call->Result()->Type()->DeepestElement()->Is<core::type::F16>()) {
+                            call_worklist.push_back([this, call] { Ldexp(call); });
+                        }
+                        break;
                     case core::BuiltinFn::kModf:
                         call_worklist.push_back([this, call] { Modf(call); });
                         break;
@@ -1574,6 +1579,17 @@ struct State {
                                      b.Convert(arg_i32_ty, b.Load(exp_out)));
         });
         call->Destroy();
+    }
+
+    // Clamp `ldexp(f16, i32)` exponent to f16 range so DXC does not overflow `sitofp i32 to half`.
+    void Ldexp(core::ir::CoreBuiltinCall* call) {
+        auto* e2 = call->Args()[1];
+        auto* exp_ty = e2->Type();
+        b.InsertBefore(call, [&] {
+            auto* clamped =
+                b.Clamp(e2, b.MatchWidth(i32(-65504), exp_ty), b.MatchWidth(i32(65504), exp_ty));
+            call->SetOperand(core::ir::CoreBuiltinCall::kArgsOperandOffset + 1, clamped);
+        });
     }
 
     void Modf(core::ir::CoreBuiltinCall* call) {

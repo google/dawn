@@ -45,13 +45,7 @@ class ChunkedCommandHandler {
   public:
     virtual ~ChunkedCommandHandler();
 
-    virtual bool HandleCommands(Span<const volatile std::byte> commands) { return false; }
-
-    // TODO(https://crbug.com/528027992): Remove in favor of overload above, once both the server
-    // and client implement it.
-    virtual const volatile char* HandleCommands(const volatile char* commands, size_t size) {
-        return nullptr;
-    }
+    virtual bool HandleCommands(Span<const volatile std::byte> commands) = 0;
 
   protected:
     WireResult HandleChunkedCommand(DeserializeBuffer* deserializeBuffer);

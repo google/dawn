@@ -1131,7 +1131,6 @@ _mesa_source_set("mesa_lavapipe") {
       mesa_lavapipe_static_sources + [
         "${_mesa_gen_dir}/src/gallium/frontends/lavapipe/lvp_drirc.c",
         "${_mesa_gen_dir}/src/gallium/frontends/lavapipe/lvp_entrypoints.c",
-        "mesa_llvm_sysroot_compat.cc",
       ]
   defines = [
     "GALLIUM_LLVMPIPE",

@@ -35,9 +35,7 @@ void tint_store_and_preserve_padding(f16mat2x3 value_param[4]) {
         break;
       }
       tint_store_and_preserve_padding_1(uint[1](v_7), value_param[v_7]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -51,9 +49,7 @@ f16mat2x3[4] v_8(uint start_byte_offset) {
         break;
       }
       a[v_9] = v_2((start_byte_offset + (v_9 * 16u)));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   return a;

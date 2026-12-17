@@ -228,5 +228,15 @@
             "mac",
             "win"
         ]
+    },
+    "161": {
+        "name": "m161",
+        "chromium_project": "chromium-m161",
+        "ref": "refs/heads/chromium/8219",
+        "platforms": [
+            "linux",
+            "mac",
+            "win"
+        ]
     }
 }

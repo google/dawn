@@ -90,13 +90,28 @@ D3D12_QUERY_TYPE D3D12QueryType(wgpu::QueryType type) {
 bool CanUseCopyResource(const TextureCopy& src,
                         const TextureCopy& dst,
                         const TexelExtent3D& copySize) {
+    // A plane copy only reads one plane of a multi-planar texture and writes a single-plane
+    // texture, so the formats and aspects differ. CopyResource cannot be used.
+    if (src.aspect != dst.aspect) {
+        return false;
+    }
+
     // Checked by validation
     DAWN_ASSERT(src.texture->GetSampleCount() == dst.texture->GetSampleCount());
     DAWN_ASSERT(src.texture->GetFormat().CopyCompatibleWith(dst.texture->GetFormat()));
-    DAWN_ASSERT(src.aspect == dst.aspect);
 
     const TexelExtent3D& srcSize = src.texture->GetSize(src.aspect);
     const TexelExtent3D& dstSize = dst.texture->GetSize(dst.aspect);
+
+    // A padded allocation has extra array slices that must never be accessed. CopyResource copies
+    // every physical subresource, so it cannot be used when either resource is padded.
+    auto IsPadded = [](const auto& texture) {
+        return texture->GetAllocatedSize().depthOrArrayLayers !=
+               texture->GetBaseSize().depthOrArrayLayers;
+    };
+    if (IsPadded(ToBackend(src.texture)) || IsPadded(ToBackend(dst.texture))) {
+        return false;
+    }
 
     // https://docs.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12graphicscommandlist-copyresource
     // In order to use D3D12's copy resource, the textures must be the same dimensions, and
@@ -162,7 +177,10 @@ bool ShouldCopyUsingTemporaryBuffer(DeviceBase* device,
     if (device->IsToggleEnabled(
             Toggle::UseTempBufferInSmallFormatTextureToTextureCopyFromGreaterToLessMipLevel)) {
         bool copyToLesserLevel = srcCopy.mipLevel > dstCopy.mipLevel;
-        DAWN_ASSERT(srcCopy.texture->GetFormat().CopyCompatibleWith(dstCopy.texture->GetFormat()));
+        // Skip plane copies: the multi-planar format isn't copy compatible with the destination,
+        // and this workaround never applies to them since multi-planar textures only have mip 0.
+        DAWN_ASSERT(srcCopy.aspect != dstCopy.aspect ||
+                    srcCopy.texture->GetFormat().CopyCompatibleWith(dstCopy.texture->GetFormat()));
 
         // GetAspectInfo(aspect) requires HasOneBit(aspect) == true, plus the texel block
         // sizes of depth stencil formats are always no less than 4 bytes.
@@ -181,8 +199,9 @@ MaybeError RecordCopyTextureWithTemporaryBuffer(CommandRecordingContext* recordi
                                                 const TextureCopy& srcCopy,
                                                 const TextureCopy& dstCopy,
                                                 const BlockExtent3D& copySize) {
-    DAWN_ASSERT(srcCopy.texture->GetFormat().format == dstCopy.texture->GetFormat().format);
-    DAWN_ASSERT(srcCopy.aspect == dstCopy.aspect);
+    // Both copies(T2B and B2T) use the format of the copied aspect for the buffer layout.
+    DAWN_ASSERT(srcCopy.texture->GetFormat().GetAspectInfo(srcCopy.aspect).format ==
+                dstCopy.texture->GetFormat().GetAspectInfo(dstCopy.aspect).format);
     const TypedTexelBlockInfo& blockInfo = GetBlockInfo(srcCopy);
 
     // Create tempBuffer
@@ -206,7 +225,7 @@ MaybeError RecordCopyTextureWithTemporaryBuffer(CommandRecordingContext* recordi
     auto scopedUseStaging = tempBuffer->UseInternal();
 
     BufferCopy bufferCopy;
-    bufferCopy.buffer = tempBuffer;
+    bufferCopy.buffer = tempBuffer.Get();
     bufferCopy.offset = 0;
     bufferCopy.blocksPerRow = blocksPerRow;
     bufferCopy.rowsPerImage = rowsPerImage;
@@ -270,7 +289,7 @@ MaybeError RecordBufferTextureCopyWithTemporaryBuffer(CommandRecordingContext* r
     DAWN_TRY(tempBuffer->EnsureDataInitialized(recordingContext));
 
     BufferCopy tempBufferCopy;
-    tempBufferCopy.buffer = tempBuffer;
+    tempBufferCopy.buffer = tempBuffer.Get();
     tempBufferCopy.offset = 0;
     tempBufferCopy.blocksPerRow = bufferCopy.blocksPerRow;
     tempBufferCopy.rowsPerImage = bufferCopy.rowsPerImage;
@@ -723,19 +742,18 @@ class BindGroupStateTracker : public BindGroupTrackerBase<false> {
             // dynamic resource bindings in the BGL by binding number. Because the BGL packs
             // (uniform and storage) dynamic buffers at the front, and are sorted by binding
             // number, we can retrieve them in the right order via the dynamicOffsets index.
-            const BindingInfo& bindingInfo = group->GetLayout()->GetBindingInfo(bindingIndex);
-            if (bindingInfo.visibility == wgpu::ShaderStage::None) {
-                // Skip dynamic buffers that are not visible. D3D12 does not have None
-                // visibility.
-                continue;
-            }
-
             if (bgl->IsStorageBufferBinding(bindingIndex)) {
                 // Dynamic storage buffers are already bound to the root descriptor table, and
                 // only need the dynamic offsets updated in the immediate data.
                 // Collect the offsets so we can update the immediates after the loop.
                 storageBufferDynamicOffsets.push_back(uint32_t{dynamicOffsets[i]});
             } else {
+                const BindingInfo& bindingInfo = group->GetLayout()->GetBindingInfo(bindingIndex);
+                if (bindingInfo.visibility == wgpu::ShaderStage::None) {
+                    // Skip dynamic uniform buffers that are not visible. D3D12 does not have None
+                    // visibility for root descriptors.
+                    continue;
+                }
                 // Set dynamic uniform buffer root descriptor
                 uint32_t parameterIndex =
                     pipelineLayout->GetDynamicUniformRootParameterIndex(index, bindingIndex);
@@ -1071,6 +1089,7 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* commandContext
         switch (type) {
             case Command::BeginComputePass: {
                 BeginComputePassCmd* cmd = mCommands.NextCommand<BeginComputePassCmd>();
+                NextNullTerminatedString(&mCommands, cmd->labelLength);
 
                 DAWN_TRY(RecordComputePass(
                     commandContext, descriptorHeapState.GetComputeBindingTracker(), cmd,
@@ -1083,6 +1102,7 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* commandContext
             case Command::BeginRenderPass: {
                 BeginRenderPassCmd* beginRenderPassCmd =
                     mCommands.NextCommand<BeginRenderPassCmd>();
+                NextNullTerminatedString(&mCommands, beginRenderPassCmd->labelLength);
 
                 DAWN_TRY(EnsureResolveTargetInitialized(commandContext, beginRenderPassCmd));
 
@@ -1140,17 +1160,18 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* commandContext
                     // Skip no-op copies.
                     continue;
                 }
-                Buffer* buffer = ToBackend(copy->source.buffer.Get());
-                Texture* texture = ToBackend(copy->destination.texture.Get());
+                BufferCopy src = copy->source.ToSpec();
+                TextureCopy dst = copy->destination.ToSpec();
+                Buffer* buffer = ToBackend(src.buffer);
+                Texture* texture = ToBackend(dst.texture);
 
                 DAWN_TRY(buffer->EnsureDataInitialized(commandContext));
 
                 SubresourceRange subresources =
-                    GetSubresourcesAffectedByCopy(copy->destination, copy->copySize.ToExtent3D());
+                    GetSubresourcesAffectedByCopy(dst, copy->copySize.ToExtent3D());
 
                 if (IsCompleteSubresourceCopiedTo(texture, copy->copySize.ToExtent3D(),
-                                                  copy->destination.mipLevel,
-                                                  copy->destination.aspect)) {
+                                                  dst.mipLevel, dst.aspect)) {
                     texture->SetIsSubresourceContentInitialized(true, subresources);
                 } else {
                     DAWN_TRY(
@@ -1161,15 +1182,15 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* commandContext
                 texture->TrackUsageAndTransitionNow(commandContext, wgpu::TextureUsage::CopyDst,
                                                     subresources);
 
-                const TypedTexelBlockInfo& blockInfo = GetBlockInfo(copy->destination);
-                if (ShouldCopyUsingTemporaryBuffer(GetDevice(), copy->source, copy->destination)) {
+                const TypedTexelBlockInfo& blockInfo = GetBlockInfo(dst);
+                if (ShouldCopyUsingTemporaryBuffer(GetDevice(), src, dst)) {
                     DAWN_TRY(RecordBufferTextureCopyWithTemporaryBuffer(
-                        commandContext, BufferTextureCopyDirection::B2T, copy->source,
-                        copy->destination, blockInfo.ToBlock(copy->copySize)));
+                        commandContext, BufferTextureCopyDirection::B2T, src, dst,
+                        blockInfo.ToBlock(copy->copySize)));
                     break;
                 }
-                RecordBufferTextureCopy(BufferTextureCopyDirection::B2T, commandList, copy->source,
-                                        copy->destination, blockInfo.ToBlock(copy->copySize));
+                RecordBufferTextureCopy(BufferTextureCopyDirection::B2T, commandList, src, dst,
+                                        blockInfo.ToBlock(copy->copySize));
 
                 break;
             }
@@ -1180,13 +1201,15 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* commandContext
                     // Skip no-op copies.
                     continue;
                 }
-                Texture* texture = ToBackend(copy->source.texture.Get());
-                Buffer* buffer = ToBackend(copy->destination.buffer.Get());
+                TextureCopy src = copy->source.ToSpec();
+                BufferCopy dst = copy->destination.ToSpec();
+                Texture* texture = ToBackend(src.texture);
+                Buffer* buffer = ToBackend(dst.buffer);
 
                 DAWN_TRY(buffer->EnsureDataInitializedAsDestination(commandContext, copy));
 
                 SubresourceRange subresources =
-                    GetSubresourcesAffectedByCopy(copy->source, copy->copySize.ToExtent3D());
+                    GetSubresourcesAffectedByCopy(src, copy->copySize.ToExtent3D());
 
                 DAWN_TRY(
                     texture->EnsureSubresourceContentInitialized(commandContext, subresources));
@@ -1195,15 +1218,14 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* commandContext
                                                     subresources);
                 buffer->TrackUsageAndTransitionNow(commandContext, wgpu::BufferUsage::CopyDst);
 
-                const TypedTexelBlockInfo& blockInfo = GetBlockInfo(copy->source);
-                if (ShouldCopyUsingTemporaryBuffer(GetDevice(), copy->destination, copy->source)) {
+                const TypedTexelBlockInfo& blockInfo = GetBlockInfo(src);
+                if (ShouldCopyUsingTemporaryBuffer(GetDevice(), dst, src)) {
                     DAWN_TRY(RecordBufferTextureCopyWithTemporaryBuffer(
-                        commandContext, BufferTextureCopyDirection::T2B, copy->destination,
-                        copy->source, blockInfo.ToBlock(copy->copySize)));
+                        commandContext, BufferTextureCopyDirection::T2B, dst, src,
+                        blockInfo.ToBlock(copy->copySize)));
                     break;
                 }
-                RecordBufferTextureCopy(BufferTextureCopyDirection::T2B, commandList,
-                                        copy->destination, copy->source,
+                RecordBufferTextureCopy(BufferTextureCopyDirection::T2B, commandList, dst, src,
                                         blockInfo.ToBlock(copy->copySize));
 
                 break;
@@ -1215,32 +1237,31 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* commandContext
                     // Skip no-op copies.
                     continue;
                 }
-                Texture* source = ToBackend(copy->source.texture.Get());
-                Texture* destination = ToBackend(copy->destination.texture.Get());
+                TextureCopy src = copy->source.ToSpec();
+                TextureCopy dst = copy->destination.ToSpec();
+                Texture* source = ToBackend(src.texture);
+                Texture* destination = ToBackend(dst.texture);
 
                 SubresourceRange srcRange =
-                    GetSubresourcesAffectedByCopy(copy->source, copy->copySize.ToExtent3D());
+                    GetSubresourcesAffectedByCopy(src, copy->copySize.ToExtent3D());
                 SubresourceRange dstRange =
-                    GetSubresourcesAffectedByCopy(copy->destination, copy->copySize.ToExtent3D());
+                    GetSubresourcesAffectedByCopy(dst, copy->copySize.ToExtent3D());
 
                 DAWN_TRY(source->EnsureSubresourceContentInitialized(commandContext, srcRange));
                 if (IsCompleteSubresourceCopiedTo(destination, copy->copySize.ToExtent3D(),
-                                                  copy->destination.mipLevel,
-                                                  copy->destination.aspect)) {
+                                                  dst.mipLevel, dst.aspect)) {
                     destination->SetIsSubresourceContentInitialized(true, dstRange);
                 } else {
                     DAWN_TRY(
                         destination->EnsureSubresourceContentInitialized(commandContext, dstRange));
                 }
 
-                if (copy->source.texture.Get() == copy->destination.texture.Get() &&
-                    copy->source.mipLevel == copy->destination.mipLevel) {
+                if (src.texture == dst.texture && src.mipLevel == dst.mipLevel) {
                     // When there are overlapped subresources, the layout of the overlapped
                     // subresources should all be COMMON instead of what we set now. Currently
                     // it is not allowed to copy with overlapped subresources, but we still
                     // add the DAWN_ASSERT here as a reminder for this possible misuse.
-                    DAWN_ASSERT(!IsRangeOverlapped(copy->source.origin.z,
-                                                   copy->destination.origin.z,
+                    DAWN_ASSERT(!IsRangeOverlapped(src.origin.z, dst.origin.z,
                                                    copy->copySize.depthOrArrayLayers));
                 }
                 source->TrackUsageAndTransitionNow(commandContext, wgpu::TextureUsage::CopySrc,
@@ -1248,42 +1269,47 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* commandContext
                 destination->TrackUsageAndTransitionNow(commandContext, wgpu::TextureUsage::CopyDst,
                                                         dstRange);
 
-                DAWN_ASSERT(srcRange.aspects == dstRange.aspects);
-                if (ShouldCopyUsingTemporaryBuffer(GetDevice(), copy->source, copy->destination)) {
-                    const TypedTexelBlockInfo& blockInfo = GetBlockInfo(copy->destination);
+                // A plane copy reads one plane of a multi-planar texture and writes the color
+                // aspect of a single-plane texture. Other copies use the same aspect on both sides.
+                const bool isPlaneCopy = srcRange.aspects != dstRange.aspects;
+                DAWN_ASSERT(!isPlaneCopy ||
+                            (source->GetFormat().IsMultiPlanar() && HasOneBit(srcRange.aspects) &&
+                             dstRange.aspects == Aspect::Color &&
+                             source->GetFormat().GetAspectInfo(srcRange.aspects).format ==
+                                 destination->GetFormat().format));
+                if (ShouldCopyUsingTemporaryBuffer(GetDevice(), src, dst)) {
+                    const TypedTexelBlockInfo& blockInfo = GetBlockInfo(dst);
                     DAWN_TRY(RecordCopyTextureWithTemporaryBuffer(
-                        commandContext, copy->source, copy->destination,
-                        blockInfo.ToBlock(copy->copySize)));
+                        commandContext, src, dst, blockInfo.ToBlock(copy->copySize)));
                     break;
                 }
 
-                if (CanUseCopyResource(copy->source, copy->destination, copy->copySize)) {
+                if (CanUseCopyResource(src, dst, copy->copySize)) {
                     commandList->CopyResource(destination->GetD3D12Resource(),
                                               source->GetD3D12Resource());
                 } else if (source->GetDimension() == wgpu::TextureDimension::e3D &&
                            destination->GetDimension() == wgpu::TextureDimension::e3D) {
                     for (Aspect aspect : IterateEnumMask(srcRange.aspects)) {
                         D3D12_TEXTURE_COPY_LOCATION srcLocation =
-                            ComputeTextureCopyLocationForTexture(source, copy->source.mipLevel, 0,
-                                                                 aspect);
+                            ComputeTextureCopyLocationForTexture(source, src.mipLevel, 0, aspect);
                         D3D12_TEXTURE_COPY_LOCATION dstLocation =
-                            ComputeTextureCopyLocationForTexture(
-                                destination, copy->destination.mipLevel, 0, aspect);
+                            ComputeTextureCopyLocationForTexture(destination, dst.mipLevel, 0,
+                                                                 aspect);
 
                         D3D12_BOX sourceRegion =
-                            ComputeD3D12BoxFromOffsetAndSize(copy->source.origin, copy->copySize);
+                            ComputeD3D12BoxFromOffsetAndSize(src.origin, copy->copySize);
 
                         commandList->CopyTextureRegion(
-                            &dstLocation, dchecked_cast<uint32_t>(copy->destination.origin.x),
-                            dchecked_cast<uint32_t>(copy->destination.origin.y),
-                            dchecked_cast<uint32_t>(copy->destination.origin.z), &srcLocation,
-                            &sourceRegion);
+                            &dstLocation, dchecked_cast<uint32_t>(dst.origin.x),
+                            dchecked_cast<uint32_t>(dst.origin.y),
+                            dchecked_cast<uint32_t>(dst.origin.z), &srcLocation, &sourceRegion);
                     }
                 } else {
                     const TexelExtent3D copyExtentOneSlice = {
                         copy->copySize.width, copy->copySize.height, TexelCount{1u}};
 
-                    for (Aspect aspect : IterateEnumMask(srcRange.aspects)) {
+                    for (Aspect srcAspect : IterateEnumMask(srcRange.aspects)) {
+                        const Aspect dstAspect = isPlaneCopy ? dst.aspect : srcAspect;
                         for (TexelCount z{0u}; z < copy->copySize.depthOrArrayLayers; ++z) {
                             uint32_t sourceLayer = 0;
                             TexelCount sourceZ{0u};
@@ -1291,14 +1317,13 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* commandContext
                                 case wgpu::TextureDimension::Undefined:
                                     DAWN_UNREACHABLE();
                                 case wgpu::TextureDimension::e1D:
-                                    DAWN_ASSERT(copy->source.origin.z == TexelCount{0u});
+                                    DAWN_ASSERT(src.origin.z == TexelCount{0u});
                                     break;
                                 case wgpu::TextureDimension::e2D:
-                                    sourceLayer =
-                                        dchecked_cast<uint32_t>(copy->source.origin.z + z);
+                                    sourceLayer = dchecked_cast<uint32_t>(src.origin.z + z);
                                     break;
                                 case wgpu::TextureDimension::e3D:
-                                    sourceZ = copy->source.origin.z + z;
+                                    sourceZ = src.origin.z + z;
                                     break;
                             }
 
@@ -1308,33 +1333,31 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* commandContext
                                 case wgpu::TextureDimension::Undefined:
                                     DAWN_UNREACHABLE();
                                 case wgpu::TextureDimension::e1D:
-                                    DAWN_ASSERT(copy->destination.origin.z == TexelCount{0u});
+                                    DAWN_ASSERT(dst.origin.z == TexelCount{0u});
                                     break;
                                 case wgpu::TextureDimension::e2D:
-                                    destinationLayer =
-                                        dchecked_cast<uint32_t>(copy->destination.origin.z + z);
+                                    destinationLayer = dchecked_cast<uint32_t>(dst.origin.z + z);
                                     break;
                                 case wgpu::TextureDimension::e3D:
-                                    destinationZ = copy->destination.origin.z + z;
+                                    destinationZ = dst.origin.z + z;
                                     break;
                             }
                             D3D12_TEXTURE_COPY_LOCATION srcLocation =
-                                ComputeTextureCopyLocationForTexture(source, copy->source.mipLevel,
-                                                                     sourceLayer, aspect);
+                                ComputeTextureCopyLocationForTexture(source, src.mipLevel,
+                                                                     sourceLayer, srcAspect);
 
                             D3D12_TEXTURE_COPY_LOCATION dstLocation =
-                                ComputeTextureCopyLocationForTexture(destination,
-                                                                     copy->destination.mipLevel,
-                                                                     destinationLayer, aspect);
+                                ComputeTextureCopyLocationForTexture(destination, dst.mipLevel,
+                                                                     destinationLayer, dstAspect);
 
-                            TexelOrigin3D sourceOriginInSubresource = copy->source.origin;
+                            TexelOrigin3D sourceOriginInSubresource = src.origin;
                             sourceOriginInSubresource.z = sourceZ;
                             D3D12_BOX sourceRegion = ComputeD3D12BoxFromOffsetAndSize(
                                 sourceOriginInSubresource, copyExtentOneSlice);
 
                             commandList->CopyTextureRegion(
-                                &dstLocation, dchecked_cast<uint32_t>(copy->destination.origin.x),
-                                dchecked_cast<uint32_t>(copy->destination.origin.y),
+                                &dstLocation, dchecked_cast<uint32_t>(dst.origin.x),
+                                dchecked_cast<uint32_t>(dst.origin.y),
                                 dchecked_cast<uint32_t>(destinationZ), &srcLocation, &sourceRegion);
                         }
                     }
@@ -1459,17 +1482,20 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* commandContext
 
                 DAWN_TRY(device->GetDynamicUploader()->WithUploadReservation(
                     data.size(), kCopyBufferToBufferOffsetAlignment,
-                    [&](UploadReservation reservation) -> MaybeError {
-                        reservation.mappedData.CopyFrom(data);
+                    [&](UploadReservation& reservation) -> MaybeError {
+                        reservation.GetMappedData().CopyFrom(data);
+
+                        StagingBuffer staging;
+                        DAWN_TRY_ASSIGN(staging, reservation.FinishWrite());
+
                         DAWN_TRY_ASSIGN(std::ignore, dstBuffer->EnsureDataInitializedAsDestination(
                                                          commandContext, offset, data.size()));
 
                         dstBuffer->TrackUsageAndTransitionNow(commandContext,
                                                               wgpu::BufferUsage::CopyDst);
-                        commandList->CopyBufferRegion(
-                            dstBuffer->GetD3D12Resource(), offset,
-                            ToBackend(reservation.buffer.Get())->GetD3D12Resource(),
-                            reservation.offsetInBuffer, data.size());
+                        commandList->CopyBufferRegion(dstBuffer->GetD3D12Resource(), offset,
+                                                      ToBackend(staging.buffer)->GetD3D12Resource(),
+                                                      staging.offsetInBuffer, data.size());
                         return {};
                     }));
                 break;
@@ -2194,7 +2220,7 @@ MaybeError CommandBuffer::RecordRenderPass(CommandRecordingContext* commandConte
 
             case Command::ExecuteBundles: {
                 ExecuteBundlesCmd* cmd = mCommands.NextCommand<ExecuteBundlesCmd>();
-                auto bundles = mCommands.NextData<Ref<RenderBundleBase>>(cmd->count);
+                auto bundles = mCommands.NextData<RefedByCmd<RenderBundleBase>>(cmd->count);
 
                 for (const auto& bundle : bundles) {
                     CommandIterator* iter = bundle->GetCommands();

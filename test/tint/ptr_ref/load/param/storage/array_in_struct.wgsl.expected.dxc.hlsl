@@ -11,9 +11,7 @@ ary_ret v(uint offset) {
         break;
       }
       a[v_1] = asint(S.Load((offset + (v_1 * 4u))));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   int v_2[4] = a;

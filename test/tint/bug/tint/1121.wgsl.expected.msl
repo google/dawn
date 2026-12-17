@@ -145,9 +145,7 @@ void main_inner(uint3 GlobalInvocationID, tint_module_vars_struct tint_module_va
               }
               p.w = 1.0f;
               dp = (dp + min(0.0f, dot(p, frustumPlanes[i])));
-              {
-                i = (i + 1u);
-              }
+              i = (i + 1u);
             }
           }
           if ((dp >= 0.0f)) {
@@ -159,44 +157,36 @@ void main_inner(uint3 GlobalInvocationID, tint_module_vars_struct tint_module_va
               v_9 = (tileId >= (*tint_module_vars.config).numTiles);
             }
             if (v_9) {
-              {
-                uint const tint_low_inc_1 = (tint_loop_idx_1.x - 1u);
-                tint_loop_idx_1.x = tint_low_inc_1;
-                uint const tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
-                tint_loop_idx_1.y = (tint_loop_idx_1.y - tint_carry_1);
-                x = as_type<int>((as_type<uint>(x) + 1u));
-              }
+              uint const tint_low_inc_1 = (tint_loop_idx_1.x - 1u);
+              tint_loop_idx_1.x = tint_low_inc_1;
+              uint const tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
+              tint_loop_idx_1.y = (tint_loop_idx_1.y - tint_carry_1);
+              x = as_type<int>((as_type<uint>(x) + 1u));
               continue;
             }
             uint offset = atomic_fetch_add_explicit((&(*tint_module_vars.tileLightId).data[min(tileId, 3u)].count), 1u, memory_order_relaxed);
             if ((offset >= (*tint_module_vars.config).numTileLightSlot)) {
-              {
-                uint const tint_low_inc_1 = (tint_loop_idx_1.x - 1u);
-                tint_loop_idx_1.x = tint_low_inc_1;
-                uint const tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
-                tint_loop_idx_1.y = (tint_loop_idx_1.y - tint_carry_1);
-                x = as_type<int>((as_type<uint>(x) + 1u));
-              }
+              uint const tint_low_inc_1 = (tint_loop_idx_1.x - 1u);
+              tint_loop_idx_1.x = tint_low_inc_1;
+              uint const tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
+              tint_loop_idx_1.y = (tint_loop_idx_1.y - tint_carry_1);
+              x = as_type<int>((as_type<uint>(x) + 1u));
               continue;
             }
             (*tint_module_vars.tileLightId).data[min(tileId, 3u)].lightId[min(offset, 63u)] = GlobalInvocationID.x;
           }
-          {
-            uint const tint_low_inc_1 = (tint_loop_idx_1.x - 1u);
-            tint_loop_idx_1.x = tint_low_inc_1;
-            uint const tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
-            tint_loop_idx_1.y = (tint_loop_idx_1.y - tint_carry_1);
-            x = as_type<int>((as_type<uint>(x) + 1u));
-          }
+          uint const tint_low_inc_1 = (tint_loop_idx_1.x - 1u);
+          tint_loop_idx_1.x = tint_low_inc_1;
+          uint const tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
+          tint_loop_idx_1.y = (tint_loop_idx_1.y - tint_carry_1);
+          x = as_type<int>((as_type<uint>(x) + 1u));
         }
       }
-      {
-        uint const tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint const tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-        y = as_type<int>((as_type<uint>(y) + 1u));
-      }
+      uint const tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint const tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      y = as_type<int>((as_type<uint>(y) + 1u));
     }
   }
 }

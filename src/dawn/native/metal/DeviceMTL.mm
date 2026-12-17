@@ -361,7 +361,7 @@ MaybeError Device::CopyFromStagingToTextureImpl(BufferBase* source,
                                                 const TexelCopyBufferLayout& dataLayout,
                                                 const TextureCopy& dst,
                                                 const Extent3D& copySizePixels) {
-    Texture* texture = ToBackend(dst.texture.Get());
+    Texture* texture = ToBackend(dst.texture);
     const TypedTexelBlockInfo& blockInfo = GetBlockInfo(dst);
     texture->SynchronizeTextureBeforeUse(ToBackend(GetQueue())->GetPendingCommandContext());
     DAWN_TRY(EnsureDestinationTextureInitialized(

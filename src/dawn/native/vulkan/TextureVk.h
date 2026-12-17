@@ -327,7 +327,6 @@ class TextureView final : public TextureViewBase, public WeakRefSupport<TextureV
         const UnpackedPtr<TextureViewDescriptor>& descriptor);
     VkImageView GetHandle() const;
     VkImageView GetHandleOrPlaceholder() const;
-    VkImageView GetHandleForBGRA8UnormStorage() const;
     VkImageView GetHandleForBGRA8UnormStorageOrPlaceholder() const;
 
     ResultOrError<VkImageView> GetOrCreate2DViewOn3D(uint32_t depthSlice = 0u);

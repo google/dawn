@@ -880,6 +880,45 @@ TEST_F(SpirvWriterTest, GuardControlFlowConditions_DoesNotGuardDecomposeAccessLo
     EXPECT_EQ(output_.find("OpLogicalNotEqual"), std::string::npos) << output_;
 }
 
+TEST_F(SpirvWriterTest, GuardControlFlowConditions_GuardsPolyfillCaseSwitch) {
+    auto* u = b.Var("u", ty.ptr<uniform, u32>());
+    u->SetBindingPoint(0, 0);
+    mod.root_block->Append(u);
+
+    auto* out = b.Var("out", ty.ptr<storage, u32, read_write>());
+    out->SetBindingPoint(0, 1);
+    mod.root_block->Append(out);
+
+    auto* helper = b.Function("helper", ty.u32());
+    b.Append(helper->Block(), [&] {
+        auto* s = b.Switch(b.Load(u));
+        b.Append(b.Case(s, {b.Constant(0_u)}), [&] { b.ExitSwitch(s); });
+        b.Append(b.Case(s, {b.Constant(2147483647_u)}), [&] { b.Return(helper, 1_u); });
+        b.Append(b.DefaultCase(s), [&] { b.ExitSwitch(s); });
+        b.Return(helper, 2_u);
+    });
+
+    auto* ep = b.ComputeFunction("main", 1_u, 1_u, 1_u);
+    b.Append(ep->Block(), [&] {
+        b.Store(out, b.Call(helper));
+        b.Return(ep);
+    });
+
+    Options options;
+    options.workarounds.polyfill_case_switch = true;
+    options.workarounds.guard_control_flow_conditions = true;
+    options.non_constant_zero_offset = 0u;
+    options.minimum_immediate_size = 4u;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure() << output_;
+    EXPECT_INST("%42 = OpIEqual %bool %34 %uint_0");
+    EXPECT_INST("%43 = OpINotEqual %bool %30 %uint_0");
+    EXPECT_INST("%44 = OpLogicalNotEqual %bool %42 %43");
+    EXPECT_INST("%47 = OpIEqual %bool %34 %uint_2147483647");
+    EXPECT_INST("%49 = OpINotEqual %bool %30 %uint_0");
+    EXPECT_INST("%50 = OpLogicalNotEqual %bool %47 %49");
+}
+
 TEST_F(SpirvWriterTest, GuardControlFlowConditions_MissingOffsetFails) {
     auto* ep = b.ComputeFunction("main", 1_u, 1_u, 1_u);
     b.Append(ep->Block(), [&] { b.Return(ep); });
@@ -890,6 +929,231 @@ TEST_F(SpirvWriterTest, GuardControlFlowConditions_MissingOffsetFails) {
     ASSERT_NE(result, Success);
     EXPECT_EQ(result.Failure().reason,
               "guard_control_flow_conditions requires non_constant_zero_offset");
+}
+
+TEST_F(SpirvWriterTest, SplitLargeBlocks_EmitsValidSpirv) {
+    auto* out = b.Var("out", ty.ptr<storage, u32, read_write>());
+    out->SetBindingPoint(0, 0);
+    mod.root_block->Append(out);
+
+    auto* ep = b.ComputeFunction("main", 1_u, 1_u, 1_u);
+    b.Append(ep->Block(), [&] {
+        core::ir::Value* v = b.Load(out)->Result();
+        for (uint32_t i = 0; i < 600; ++i) {
+            v = b.Add(v, 1_u);
+        }
+        auto* loop = b.Loop();
+        b.Append(loop->Body(), [&] { b.Continue(loop); });
+        b.Append(loop->Continuing(), [&] {
+            core::ir::Value* cv = v;
+            for (uint32_t i = 0; i < 600; ++i) {
+                cv = b.Add(cv, 1_u);
+            }
+            b.Store(out, cv);
+            b.BreakIf(loop, true);
+        });
+        b.Return(ep);
+    });
+
+    Options options;
+    options.workarounds.split_large_blocks = true;
+    options.non_constant_zero_offset = 0u;
+    options.minimum_immediate_size = 4u;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure() << output_;
+    EXPECT_INST("OpINotEqual %bool");
+    EXPECT_INST("OpIEqual %bool");
+    EXPECT_INST("OpSelectionMerge");
+}
+
+TEST_F(SpirvWriterTest, SplitLargeBlocks_MissingOffsetFails) {
+    auto* ep = b.ComputeFunction("main", 1_u, 1_u, 1_u);
+    b.Append(ep->Block(), [&] { b.Return(ep); });
+
+    Options options;
+    options.workarounds.split_large_blocks = true;
+    auto result = Generate(options);
+    ASSERT_NE(result, Success);
+    EXPECT_EQ(result.Failure().reason, "split_large_blocks requires non_constant_zero_offset");
+}
+
+TEST_F(SpirvWriterTest, SplitEntryBlockForLargeArrays_MissingOffsetFails) {
+    auto* ep = b.ComputeFunction("main", 1_u, 1_u, 1_u);
+    b.Append(ep->Block(), [&] { b.Return(ep); });
+
+    Options options;
+    options.workarounds.split_entry_block_for_large_arrays = true;
+    auto result = Generate(options);
+    ASSERT_NE(result, Success);
+    EXPECT_EQ(result.Failure().reason,
+              "split_entry_block_for_large_arrays requires non_constant_zero_offset");
+}
+
+TEST_F(SpirvWriterTest, GuardConversionsAndBitcasts_F16AndI32AndF32ToF16) {
+    auto* h2 = b.FunctionParam<vec2<f16>>("h2");
+    auto* i2 = b.FunctionParam<vec2<i32>>("i2");
+    auto* f3 = b.FunctionParam<vec3<f32>>("f3");
+    auto* helper = b.Function("helper", ty.vec2f());
+    helper->SetParams({h2, i2, f3});
+    b.Append(helper->Block(), [&] {
+        auto* fh = b.Convert<vec2<f32>>(h2);
+        auto* fi = b.Convert<vec2<f32>>(i2);
+        auto* h3 = b.Convert<vec3<f16>>(f3);
+        auto* f3_back = b.Convert<vec3<f32>>(h3);
+        auto* sum = b.Add(fh, fi);
+        auto* extra = b.Swizzle(ty.vec2f(), f3_back, {0u, 1u});
+        b.Return(helper, b.Add(sum, extra));
+    });
+
+    auto* ep = b.ComputeFunction("main", 1_u, 1_u, 1_u);
+    b.Append(ep->Block(), [&] {
+        b.Let("res", b.Call(helper, b.Splat<vec2<f16>>(1_h), b.Splat<vec2<i32>>(2_i),
+                            b.Splat<vec3<f32>>(3_f)));
+        b.Return(ep);
+    });
+
+    Options options;
+    options.workarounds.guard_conversions_and_bitcasts = true;
+    options.non_constant_zero_offset = 0u;
+    options.minimum_immediate_size = 4u;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure() << output_;
+    EXPECT_INST("OpCapability Int16");
+    EXPECT_INST(
+        "OpVariable %_ptr_PushConstant_tint_immediate_data_block_tint_explicit_layout "
+        "PushConstant");
+    EXPECT_INST("OpUConvert %ushort");
+    EXPECT_INST("OpFConvert %v2float %h2");
+    EXPECT_INST("OpConvertSToF %v2float %i2");
+    EXPECT_INST("OpFConvert %v3half %f3");
+    EXPECT_INST("OpBitwiseOr %v2uint");
+    EXPECT_INST("OpBitwiseOr %v3ushort");
+    EXPECT_INST("OpBitwiseOr %v3uint");
+}
+
+TEST_F(SpirvWriterTest, GuardConversionsAndBitcasts_WithGuardControlFlowConditions) {
+    auto* cond = b.FunctionParam<bool>("cond");
+    auto* v = b.FunctionParam<vec2<f16>>("v");
+    auto* helper = b.Function("helper", ty.vec2f());
+    helper->SetParams({cond, v});
+    b.Append(helper->Block(), [&] {
+        auto* i = b.If(cond);
+        b.Append(i->True(), [&] { b.Return(helper, b.Convert<vec2<f32>>(v)); });
+        b.Return(helper, b.Zero<vec2<f32>>());
+    });
+
+    auto* ep = b.ComputeFunction("main", 1_u, 1_u, 1_u);
+    b.Append(ep->Block(), [&] {
+        b.Let("res", b.Call(helper, true, b.Splat<vec2<f16>>(1_h)));
+        b.Return(ep);
+    });
+
+    Options options;
+    options.workarounds.guard_control_flow_conditions = true;
+    options.workarounds.guard_conversions_and_bitcasts = true;
+    options.non_constant_zero_offset = 0u;
+    options.minimum_immediate_size = 4u;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure() << output_;
+    EXPECT_INST("OpLogicalNotEqual %bool %cond");
+    EXPECT_INST("OpFConvert %v2float %v");
+    EXPECT_INST("OpBitwiseOr %v2uint");
+}
+
+TEST_F(SpirvWriterTest, GuardConversionsAndBitcasts_BitcastF16MaskAndPack) {
+    auto* h4 = b.FunctionParam<vec4<f16>>("h4");
+    auto* f2 = b.FunctionParam<vec2<f32>>("f2");
+    auto* helper = b.Function("helper", ty.vec2f());
+    helper->SetParams({h4, f2});
+    b.Append(helper->Block(), [&] {
+        auto* bits = b.Bitcast<vec2<u32>>(h4);
+        auto* masked = b.And(bits, b.Splat<vec2<u32>>(0x7fffffff_u));
+        auto* from_h4 = b.Bitcast<vec2<f32>>(masked);
+        auto* packed = b.Call<u32>(core::BuiltinFn::kPack2X16Float, f2);
+        auto* p_masked = b.And(packed, 0x7fffffff_u);
+        auto* from_p = b.Bitcast<f32>(p_masked);
+        b.Return(helper, b.Add(from_h4, b.Construct<vec2<f32>>(from_p, from_p)));
+    });
+
+    auto* ep = b.ComputeFunction("main", 1_u, 1_u, 1_u);
+    b.Append(ep->Block(), [&] {
+        b.Let("res", b.Call(helper, b.Splat<vec4<f16>>(1_h), b.Splat<vec2<f32>>(2_f)));
+        b.Return(ep);
+    });
+
+    Options options;
+    options.workarounds.guard_conversions_and_bitcasts = true;
+    options.non_constant_zero_offset = 0u;
+    options.minimum_immediate_size = 4u;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure() << output_;
+    EXPECT_INST("OpBitcast %v2uint %h4");
+    EXPECT_INST("OpBitwiseOr %v2uint");
+    EXPECT_INST("OpBitwiseAnd %v2uint");
+    EXPECT_INST("OpBitcast %v2float");
+    EXPECT_INST("PackHalf2x16 %f2");
+    EXPECT_INST("OpBitwiseOr %uint");
+    EXPECT_INST("OpBitwiseAnd %uint");
+    EXPECT_INST("OpBitcast %float");
+}
+
+TEST_F(SpirvWriterTest, GuardConversionsAndBitcasts_MissingOffsetFails) {
+    auto* ep = b.ComputeFunction("main", 1_u, 1_u, 1_u);
+    b.Append(ep->Block(), [&] { b.Return(ep); });
+
+    Options options;
+    options.workarounds.guard_conversions_and_bitcasts = true;
+    auto result = Generate(options);
+    ASSERT_NE(result, Success);
+    EXPECT_EQ(result.Failure().reason,
+              "guard_conversions_and_bitcasts requires non_constant_zero_offset");
+}
+
+TEST_F(SpirvWriterTest, GuardU32DivMod_ScalarAndVector) {
+    auto* a = b.FunctionParam<u32>("a");
+    auto* c = b.FunctionParam<u32>("c");
+    auto* va = b.FunctionParam<vec2<u32>>("va");
+    auto* vc = b.FunctionParam<vec2<u32>>("vc");
+    auto* helper = b.Function("helper", ty.vec2u());
+    helper->SetParams({a, c, va, vc});
+    b.Append(helper->Block(), [&] {
+        auto* q = b.Divide(a, c);
+        auto* r = b.Modulo(a, c);
+        auto* vq = b.Divide(va, vc);
+        auto* vr = b.Modulo(va, vc);
+        b.Return(helper, b.Add(b.Add(vq, vr), b.Construct<vec2<u32>>(q, r)));
+    });
+
+    auto* ep = b.ComputeFunction("main", 1_u, 1_u, 1_u);
+    b.Append(ep->Block(), [&] {
+        b.Let("res", b.Call(helper, 10_u, 3_u, b.Splat<vec2<u32>>(10_u), b.Splat<vec2<u32>>(3_u)));
+        b.Return(ep);
+    });
+
+    Options options;
+    options.workarounds.guard_u32_div_mod = true;
+    options.non_constant_zero_offset = 0u;
+    options.minimum_immediate_size = 4u;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure() << output_;
+    EXPECT_INST(
+        "OpVariable %_ptr_PushConstant_tint_immediate_data_block_tint_explicit_layout "
+        "PushConstant");
+    EXPECT_INST("OpBitwiseOr %uint %lhs");
+    EXPECT_INST("OpUDiv %uint");
+    EXPECT_INST("OpBitwiseOr %v2uint %lhs_1");
+    EXPECT_INST("OpUDiv %v2uint");
+}
+
+TEST_F(SpirvWriterTest, GuardU32DivMod_MissingOffsetFails) {
+    auto* ep = b.ComputeFunction("main", 1_u, 1_u, 1_u);
+    b.Append(ep->Block(), [&] { b.Return(ep); });
+
+    Options options;
+    options.workarounds.guard_u32_div_mod = true;
+    auto result = Generate(options);
+    ASSERT_NE(result, Success);
+    EXPECT_EQ(result.Failure().reason, "guard_u32_div_mod requires non_constant_zero_offset");
 }
 
 }  // namespace

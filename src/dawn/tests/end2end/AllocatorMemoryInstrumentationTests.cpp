@@ -25,6 +25,9 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+#include <utility>
+#include <vector>
+
 #include "src/dawn/tests/DawnTest.h"
 
 namespace dawn {
@@ -36,6 +39,76 @@ class AllocatorMemoryInstrumentationTest : public DawnTest {
         DawnTest::SetUp();
         // Native GetAllocatorMemoryInfo method is unsupported on wire.
         DAWN_TEST_UNSUPPORTED_IF(UsesWire());
+    }
+
+    void ReduceMemoryUsageUntilIdle() {
+        // ReduceMemoryUsage() frees recycled heaps and may enqueue deferred deletion on a new
+        // command serial, returning true while work remains pending. Wait and repeat until idle.
+        bool hasPendingWork = true;
+        for (int i = 0; i < 4 && hasPendingWork; ++i) {
+            hasPendingWork = native::ReduceMemoryUsage(device.Get());
+            if (hasPendingWork) {
+                WaitForAllOperations();
+            }
+        }
+        EXPECT_FALSE(hasPendingWork);
+    }
+
+    void TestReduceMemoryUsage(bool submitBeforeReduce) {
+        // Establish a clean idle baseline so initialization staging buffers (e.g. DynamicUploader)
+        // are already reclaimed before measuring memory changes.
+        device.GetQueue().Submit(0, nullptr);
+        WaitForAllOperations();
+        ReduceMemoryUsageUntilIdle();
+
+        native::AllocatorMemoryInfo memInfo = native::GetAllocatorMemoryInfo(device.Get());
+        const uint64_t baselineAllocatedMemory = memInfo.totalAllocatedMemory;
+        const uint64_t baselineUsedMemory = memInfo.totalUsedMemory;
+
+        // 2 MiB is below the sub-allocation threshold on both D3D12 (4 MiB heaps) and Vulkan
+        // (8 MiB heaps, 4 MiB max sub-allocation). Allocate until a new resource heap is created,
+        // since an existing heap may already hold internal initialization allocations.
+        constexpr uint64_t kBufferSize = uint64_t{2} * 1024 * 1024;
+        constexpr uint32_t kMaxBufferCount = 16;
+        constexpr wgpu::BufferDescriptor kBufferDesc = {
+            .usage = wgpu::BufferUsage::Storage | wgpu::BufferUsage::CopyDst,
+            .size = kBufferSize,
+        };
+
+        std::vector<wgpu::Buffer> buffers;
+        for (uint32_t i = 0; i < kMaxBufferCount; ++i) {
+            wgpu::Buffer buffer = device.CreateBuffer(&kBufferDesc);
+            ASSERT_TRUE(buffer);
+            buffers.push_back(std::move(buffer));
+            if (native::GetAllocatorMemoryInfo(device.Get()).totalAllocatedMemory >
+                baselineAllocatedMemory) {
+                break;
+            }
+        }
+
+        memInfo = native::GetAllocatorMemoryInfo(device.Get());
+        ASSERT_GT(memInfo.totalAllocatedMemory, baselineAllocatedMemory);
+        EXPECT_GT(memInfo.totalUsedMemory, baselineUsedMemory);
+
+        for (wgpu::Buffer& buffer : buffers) {
+            buffer.Destroy();
+        }
+
+        if (submitBeforeReduce) {
+            // Reclaim sub-allocations into the pooled heap allocator (see GetAllocatorMemoryInfo
+            // above for why Submit + WaitForAllOperations is needed).
+            device.GetQueue().Submit(0, nullptr);
+            WaitForAllOperations();
+
+            memInfo = native::GetAllocatorMemoryInfo(device.Get());
+            EXPECT_EQ(memInfo.totalUsedMemory, baselineUsedMemory);
+        }
+
+        ReduceMemoryUsageUntilIdle();
+
+        memInfo = native::GetAllocatorMemoryInfo(device.Get());
+        EXPECT_EQ(memInfo.totalUsedMemory, baselineUsedMemory);
+        EXPECT_LE(memInfo.totalAllocatedMemory, baselineAllocatedMemory);
     }
 };
 
@@ -76,6 +149,18 @@ TEST_P(AllocatorMemoryInstrumentationTest, GetAllocatorMemoryInfo) {
     memInfo = native::GetAllocatorMemoryInfo(device.Get());
     EXPECT_EQ(memInfo.totalUsedMemory, usedMemoryInInitialization);
     EXPECT_LE(memInfo.totalAllocatedMemory, prevAllocatedMemory);
+}
+
+// Test that ReduceMemoryUsage() frees recycled resource heaps pooled after sub-allocated buffers
+// are destroyed.
+TEST_P(AllocatorMemoryInstrumentationTest, ReduceMemoryUsageFreesRecycledHeaps) {
+    TestReduceMemoryUsage(/*submitBeforeReduce=*/true);
+}
+
+// Test that ReduceMemoryUsage() submits pending deletions and frees recycled heaps even when no
+// explicit Queue::Submit() is issued after destroying buffers.
+TEST_P(AllocatorMemoryInstrumentationTest, ReduceMemoryUsageFlushesPendingDeletions) {
+    TestReduceMemoryUsage(/*submitBeforeReduce=*/false);
 }
 
 DAWN_INSTANTIATE_TEST(AllocatorMemoryInstrumentationTest, D3D12Backend(), VulkanBackend());

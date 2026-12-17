@@ -53,7 +53,9 @@ class DriverVersion {
     size_t size() const;
     std::string ToString() const;
 
+    // Compares driver versions lexicographically, treating missing trailing components as 0.
     std::strong_ordering operator<=>(const DriverVersion& other) const;
+    bool operator==(const DriverVersion& other) const;
 
   private:
     HeapArray<uint16_t> mDriverVersion;
@@ -71,7 +73,6 @@ class IntelWindowsDriverVersion {
 
 // Intel architectures
 bool IsSkylake(PCIDeviceID deviceId);
-bool IsIrisPlus655(PCIDeviceID deviceId);
 
 // GPU generation is an internal concept, rather than a value defined by vendors
 // Intel generations

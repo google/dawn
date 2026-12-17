@@ -123,9 +123,7 @@ void main_inner(uint3 GlobalInvocationID) {
               float4 v_20 = p;
               uint v_21 = i;
               dp = (v_19 + min(0.0f, dot(v_20, frustumPlanes[v_21])));
-              {
-                i = (i + 1u);
-              }
+              i = (i + 1u);
             }
           }
           if ((dp >= 0.0f)) {
@@ -137,46 +135,38 @@ void main_inner(uint3 GlobalInvocationID) {
               v_22 = (tileId >= config[0u].y);
             }
             if (v_22) {
-              {
-                uint tint_low_inc_1 = (tint_loop_idx_1.x - 1u);
-                tint_loop_idx_1.x = tint_low_inc_1;
-                uint tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
-                tint_loop_idx_1.y = (tint_loop_idx_1.y - tint_carry_1);
-                x = asint((asuint(x) + 1u));
-              }
+              uint tint_low_inc_1 = (tint_loop_idx_1.x - 1u);
+              tint_loop_idx_1.x = tint_low_inc_1;
+              uint tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
+              tint_loop_idx_1.y = (tint_loop_idx_1.y - tint_carry_1);
+              x = asint((asuint(x) + 1u));
               continue;
             }
             uint v_23 = 0u;
             tileLightId.InterlockedAdd((0u + (min(tileId, 3u) * 260u)), 1u, v_23);
             uint offset = v_23;
             if ((offset >= config[1u].x)) {
-              {
-                uint tint_low_inc_1 = (tint_loop_idx_1.x - 1u);
-                tint_loop_idx_1.x = tint_low_inc_1;
-                uint tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
-                tint_loop_idx_1.y = (tint_loop_idx_1.y - tint_carry_1);
-                x = asint((asuint(x) + 1u));
-              }
+              uint tint_low_inc_1 = (tint_loop_idx_1.x - 1u);
+              tint_loop_idx_1.x = tint_low_inc_1;
+              uint tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
+              tint_loop_idx_1.y = (tint_loop_idx_1.y - tint_carry_1);
+              x = asint((asuint(x) + 1u));
               continue;
             }
             tileLightId.Store(((4u + (min(tileId, 3u) * 260u)) + (min(offset, 63u) * 4u)), GlobalInvocationID.x);
           }
-          {
-            uint tint_low_inc_1 = (tint_loop_idx_1.x - 1u);
-            tint_loop_idx_1.x = tint_low_inc_1;
-            uint tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
-            tint_loop_idx_1.y = (tint_loop_idx_1.y - tint_carry_1);
-            x = asint((asuint(x) + 1u));
-          }
+          uint tint_low_inc_1 = (tint_loop_idx_1.x - 1u);
+          tint_loop_idx_1.x = tint_low_inc_1;
+          uint tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
+          tint_loop_idx_1.y = (tint_loop_idx_1.y - tint_carry_1);
+          x = asint((asuint(x) + 1u));
         }
       }
-      {
-        uint tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-        y = asint((asuint(y) + 1u));
-      }
+      uint tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      y = asint((asuint(y) + 1u));
     }
   }
 }

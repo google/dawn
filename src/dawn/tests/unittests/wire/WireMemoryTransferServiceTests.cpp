@@ -154,13 +154,13 @@ class WireMemoryTransferServiceTestBase : public WireTest, public WithParamInter
 
     MockClientMemoryHandle* ExpectHandleCreation(bool success) {
         if (!success) {
-            EXPECT_CALL(mClientMTS, CreateMemoryHandle(kBufferSize)).WillOnce(Return(nullptr));
+            EXPECT_CALL(mClientMTS, CreateMemoryHandle(kBufferSize, _)).WillOnce(Return(nullptr));
             return nullptr;
         }
 
         auto* memoryHandle = new StrictMock<MockClientMemoryHandle>();
 
-        EXPECT_CALL(mClientMTS, CreateMemoryHandle(kBufferSize))
+        EXPECT_CALL(mClientMTS, CreateMemoryHandle(kBufferSize, _))
             .WillOnce(Return(std::unique_ptr<MockClientMemoryHandle>(memoryHandle)));
 
         if (GetParam().mMappedAtCreation || GetParam().mMapMode == wgpu::MapMode::Write) {

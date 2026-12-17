@@ -666,8 +666,7 @@ class CopyTests_T2B : public CopyTests_WithFormatParam {
         auto format = GetParam().mTextureFormat;
 
         // TODO(crbug.com/dawn/2294): diagnose T2B failures on Pixel 4 OpenGLES
-        DAWN_SUPPRESS_TEST_IF((format == wgpu::TextureFormat::BGRA8Unorm ||
-                               format == wgpu::TextureFormat::R16Float ||
+        DAWN_SUPPRESS_TEST_IF((format == wgpu::TextureFormat::R16Float ||
                                format == wgpu::TextureFormat::RG16Float ||
                                format == wgpu::TextureFormat::RGBA16Float) &&
                               IsOpenGLES() && IsAndroid() && IsQualcomm());
@@ -2669,6 +2668,47 @@ TEST_P(CopyTests_T2B_No_Format_Param, LargeBytesPerImage2GiB_2DArray) {
 
 TEST_P(CopyTests_T2B_No_Format_Param, LargeBytesPerImage2GiB_3D) {
     TestLargeBytesPerImage(0x80000000ull, wgpu::TextureDimension::e3D);
+}
+
+// Test single-layer Depth32Float T2B copy with unused rowsPerImage >= 2^31.
+TEST_P(CopyTests_T2B_No_Format_Param, UnusedOversizedRowsPerImageWithDepth32Float) {
+    constexpr wgpu::TextureFormat kFormat = wgpu::TextureFormat::Depth32Float;
+    wgpu::TextureDescriptor depthDesc = {};
+    depthDesc.format = kFormat;
+    depthDesc.size = {1, 1, 1};
+    depthDesc.usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::CopySrc;
+    wgpu::Texture depth = device.CreateTexture(&depthDesc);
+
+    constexpr float kClearDepth = 0.75f;
+    wgpu::CommandEncoder setup = device.CreateCommandEncoder();
+    utils::ComboRenderPassDescriptor renderPass({}, depth.CreateView());
+    renderPass.UnsetDepthStencilLoadStoreOpsForFormat(kFormat);
+    renderPass.cDepthStencilAttachmentInfo.depthClearValue = kClearDepth;
+    renderPass.cDepthStencilAttachmentInfo.depthLoadOp = wgpu::LoadOp::Clear;
+    renderPass.cDepthStencilAttachmentInfo.depthStoreOp = wgpu::StoreOp::Store;
+    wgpu::RenderPassEncoder pass = setup.BeginRenderPass(&renderPass);
+    pass.End();
+    wgpu::CommandBuffer setupCommands = setup.Finish();
+    queue.Submit(1, &setupCommands);
+
+    wgpu::TexelCopyTextureInfo src =
+        utils::CreateTexelCopyTextureInfo(depth, 0, {0, 0, 0}, wgpu::TextureAspect::DepthOnly);
+    constexpr wgpu::Extent3D kCopySize = {1, 1, 1};
+    for (uint32_t rowsPerImage : {0x80000000u, 0xFFFFFFFEu}) {
+        wgpu::BufferDescriptor bufDesc = {};
+        bufDesc.size = sizeof(float);
+        bufDesc.usage = wgpu::BufferUsage::CopyDst | wgpu::BufferUsage::CopySrc;
+        wgpu::Buffer dst = device.CreateBuffer(&bufDesc);
+
+        wgpu::TexelCopyBufferInfo dstInfo =
+            utils::CreateTexelCopyBufferInfo(dst, 0, 256u, rowsPerImage);
+        wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+        encoder.CopyTextureToBuffer(&src, &dstInfo, &kCopySize);
+        wgpu::CommandBuffer commands = encoder.Finish();
+        queue.Submit(1, &commands);
+
+        EXPECT_BUFFER_FLOAT_RANGE_EQ(&kClearDepth, dst, 0, 1);
+    }
 }
 
 // A regression test for a bug on D3D12 backend that causes crash when doing texture-to-texture

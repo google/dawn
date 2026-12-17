@@ -63,9 +63,7 @@ void tint_store_and_preserve_padding_16(uint target_indices[1], mat3 value_param
         break;
       }
       tint_store_and_preserve_padding_7(uint[2](target_indices[0u], v_8), value_param[v_8]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -81,9 +79,7 @@ void tint_store_and_preserve_padding_21(S2 value_param[1]) {
         break;
       }
       tint_store_and_preserve_padding_13(uint[1](v_9), value_param[v_9]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -104,9 +100,7 @@ void tint_store_and_preserve_padding_19(S value_param[1]) {
         break;
       }
       tint_store_and_preserve_padding_10(uint[1](v_10), value_param[v_10]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -124,9 +118,7 @@ void tint_store_and_preserve_padding_14(mat3 value_param[1]) {
         break;
       }
       tint_store_and_preserve_padding_5(uint[1](v_11), value_param[v_11]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -147,9 +139,7 @@ void tint_store_and_preserve_padding_20(S value_param[1]) {
         break;
       }
       tint_store_and_preserve_padding_11(uint[1](v_12), value_param[v_12]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -181,9 +171,7 @@ void tint_store_and_preserve_padding_15(mat3 value_param[1]) {
         break;
       }
       tint_store_and_preserve_padding_6(uint[1](v_13), value_param[v_13]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -217,9 +205,7 @@ void main() {
       float v_15 = float(((c * 3u) + 1u));
       float v_16 = float(((c * 3u) + 2u));
       m[v_14] = vec3(v_15, v_16, float(((c * 3u) + 3u)));
-      {
-        c = (c + 1u);
-      }
+      c = (c + 1u);
     }
   }
   mat3 a = m;

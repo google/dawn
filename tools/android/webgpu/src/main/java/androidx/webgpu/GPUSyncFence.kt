@@ -38,6 +38,7 @@ public class GPUSyncFence internal constructor(
      * Waits for the fence to signal.
      */
     public fun await(timeoutMillis: Long): Boolean {
+        loadNativeLibrary()
         return awaitParcelFileDescriptorNative(parcelFileDescriptor, timeoutMillis)
     }
 

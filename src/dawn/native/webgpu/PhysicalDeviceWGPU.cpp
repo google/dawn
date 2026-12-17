@@ -175,9 +175,14 @@ void PhysicalDevice::SetupBackendAdapterToggles(dawn::platform::Platform* platfo
                                                 TogglesState* adapterToggles) const {}
 
 void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platform,
+                                               const FeaturesSet& requiredFeatures,
                                                TogglesState* deviceToggles) const {
     // We should always use this toggle in order to capture the label.
     deviceToggles->ForceSet(Toggle::UseUserDefinedLabelsInBackend, true);
+
+    // WGPU forwards CopyBufferToBuffer to the public WebGPU API (and capture/replay), which
+    // currently requires 4-byte-aligned copy sizes (https://github.com/gpuweb/gpuweb/issues/5203).
+    deviceToggles->ForceSet(Toggle::EmulateUnalignedCopyBufferToBuffer, true);
 }
 
 ResultOrError<Ref<DeviceBase>> PhysicalDevice::CreateDeviceImpl(

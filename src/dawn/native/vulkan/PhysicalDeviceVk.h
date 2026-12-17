@@ -77,6 +77,7 @@ class PhysicalDevice : public PhysicalDeviceBase {
     bool IsNvidia() const;
 
     // Check using VkDriverId, which is available in Vk 1.2 or an extension.
+    bool IsMesaDriver() const;
     bool IsIntelMesa() const;
     bool IsAmdMesa() const;
 
@@ -108,6 +109,7 @@ class PhysicalDevice : public PhysicalDeviceBase {
     void SetupBackendAdapterToggles(dawn::platform::Platform* platform,
                                     TogglesState* adapterToggles) const override;
     void SetupBackendDeviceToggles(dawn::platform::Platform* platform,
+                                   const FeaturesSet& requiredFeatures,
                                    TogglesState* deviceToggles) const override;
     ResultOrError<Ref<DeviceBase>> CreateDeviceImpl(
         AdapterBase* adapter,

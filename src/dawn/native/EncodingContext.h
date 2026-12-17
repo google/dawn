@@ -35,6 +35,7 @@
 
 #include "dawn/native/ObjectType_autogen.h"
 #include "partition_alloc/pointers/raw_ptr.h"
+#include "src/dawn/native/CmdRefs.h"
 #include "src/dawn/native/CommandAllocator.h"
 #include "src/dawn/native/Error.h"
 #include "src/dawn/native/ErrorData.h"
@@ -62,6 +63,18 @@ class EncodingContext {
     void Destroy();
 
     CommandIterator AcquireCommands();
+    CmdRefs AcquireReferences();
+
+    // Keeps `object` alive for the lifetime of the encoded CommandBuffer or RenderBundle and
+    // returns a RefedByCmd<T> that can be stored in recorded commands.
+    template <CmdRefable T>
+    RefedByCmd<T> KeepAlive(T* object) {
+        DAWN_ASSERT(object != nullptr);
+        if constexpr (requires { object->GetDevice(); }) {
+            DAWN_ASSERT(object->GetDevice() == mDevice);
+        }
+        return mReferences.KeepAlive(object);
+    }
 
     template <typename EncodeFunction>
     inline bool TryEncode(const ApiObjectBase* encoder, EncodeFunction&& encodeFunction) {
@@ -209,6 +222,10 @@ class EncodingContext {
     // CommandEncoder::Begin/EndPass.
     raw_ptr<const ApiObjectBase> mCurrentEncoder;
 
+    // Declared before mRenderPassUsages, mComputePassUsages, mIndirectDrawMetadata,
+    // mPendingCommands, and mAllocators so that references are destroyed last.
+    CmdRefs mReferences;
+
     RenderPassUsages mRenderPassUsages;
     bool mWereRenderPassUsagesAcquired = false;
     ComputePassUsages mComputePassUsages;
@@ -222,8 +239,7 @@ class EncodingContext {
 
     std::vector<CommandAllocator> mAllocators;
     bool mWereCommandsAcquired = false;
-    // Contains pointers to strings allocated inside the command allocators.
-    std::vector<std::string_view> mDebugGroupLabels;
+    std::vector<std::string> mDebugGroupLabels;
 
     Status mStatus = Status::Open;
     std::unique_ptr<ValidationError> mError;

@@ -168,9 +168,6 @@ luci.bucket(
             ],
             groups = "all",
         ),
-        acl.entry(
-            acl.BUILDBUCKET_TRIGGERER,
-        ),
     ],
     bindings = [
         # Allow CI builders to create invocations in their own builds.
@@ -228,21 +225,10 @@ luci.realm(
     ],
 )
 
-# Allow LED users to trigger swarming tasks directly when debugging try
-# builders.
-luci.binding(
-    realm = "try",
-    roles = "role/swarming.taskTriggerer",
-    groups = "flex-try-led-users",
-)
-
 # Shadow buckets for LED jobs.
 luci.bucket(
     name = "ci.shadow",
     shadows = "ci",
-    constraints = luci.bucket_constraints(
-        pools = ["luci.flex.ci", "luci.chromium.gpu.ci"],
-    ),
     bindings = [
         luci.binding(
             roles = "role/buildbucket.creator",
@@ -250,7 +236,6 @@ luci.bucket(
                 "mdb/chrome-build-access-sphinx",
                 "mdb/chrome-troopers",
                 "chromium-led-users",
-                "flex-ci-led-users",
             ],
             users = [
                 "dawn-try-builder@chops-service-accounts.iam.gserviceaccount.com",
@@ -277,7 +262,7 @@ luci.bucket(
     name = "try.shadow",
     shadows = "try",
     constraints = luci.bucket_constraints(
-        pools = ["luci.flex.try", "luci.chromium.gpu.try"],
+        pools = ["luci.chromium.gpu.try"],
         service_accounts = [
             "dawn-try-builder@chops-service-accounts.iam.gserviceaccount.com",
         ],
@@ -289,7 +274,6 @@ luci.bucket(
                 "mdb/chrome-build-access-sphinx",
                 "mdb/chrome-troopers",
                 "chromium-led-users",
-                "flex-ci-led-users",
             ],
             users = [
                 "dawn-try-builder@chops-service-accounts.iam.gserviceaccount.com",

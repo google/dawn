@@ -165,7 +165,7 @@ MaybeError BlitDepthToDepth(DeviceBase* device,
             // Copy from the original texture source into the intermediate.
             {
                 TexelCopyTextureInfo intermediateSrc;
-                intermediateSrc.texture = src.texture.Get();
+                intermediateSrc.texture = src.texture;
                 intermediateSrc.mipLevel = src.mipLevel;
                 intermediateSrc.origin = {0, 0, dchecked_cast<uint32_t>(layer)};
                 intermediateSrc.aspect = wgpu::TextureAspect::All;

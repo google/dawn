@@ -86,6 +86,25 @@ TEST_F(IR_GlslMemberBuiltinCallTest, CloneWithExplicitParams) {
     EXPECT_THAT(new_b->ExplicitTemplateParams(), testing::ElementsAre(mod.Types().i32()));
 }
 
+TEST_F(IR_GlslMemberBuiltinCallTest, CloneRemapsExternalOperands) {
+    auto* sb = ty.Struct(mod.symbols.New("SB"), {
+                                                    {mod.symbols.New("a"), ty.array<u32>()},
+                                                });
+    auto* var = b.Var("v", storage, sb, core::Access::kReadWrite);
+    var->SetBindingPoint(0, 0);
+    b.ir.root_block->Append(var);
+
+    auto* access = b.Access(ty.ptr<storage, array<u32>, read_write>(), var, 0_u);
+    auto* arg = b.Let("arg", 1_u);
+    auto* builtin =
+        b.MemberCall<MemberBuiltinCall>(mod.Types().i32(), BuiltinFn::kLength, access, arg);
+
+    auto* new_b = clone_ctx.Clone(builtin);
+    EXPECT_EQ(new_b->Object(), access);
+    ASSERT_EQ(1u, new_b->Args().size());
+    EXPECT_EQ(new_b->Args()[0], arg->Result());
+}
+
 TEST_F(IR_GlslMemberBuiltinCallTest, DoesNotMatchIncorrectType) {
     auto* sb = ty.Struct(mod.symbols.New("SB"), {
                                                     {mod.symbols.New("a"), ty.u32()},

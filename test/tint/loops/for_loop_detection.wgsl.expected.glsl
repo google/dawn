@@ -25,9 +25,7 @@ void main_inner(uvec3 lid, uint tint_local_index) {
       } else {
         break;
       }
-      {
-        S = int((uint(S) + 8u));
-      }
+      S = int((uint(S) + 8u));
     }
   }
   {
@@ -47,9 +45,7 @@ void main_inner(uvec3 lid, uint tint_local_index) {
       uvec2 v_7 = uvec2(uint(int(v_6.x)));
       uvec4 v_8 = result;
       imageStore(dst_image2d, ivec2(v_7), v_8);
-      {
-        s_group = int((uint(s_group) + 8u));
-      }
+      s_group = int((uint(s_group) + 8u));
     }
   }
 }

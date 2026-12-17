@@ -13,9 +13,7 @@ void v(uint offset, float3 obj[2]) {
         break;
       }
       sb.Store3((offset + (v_1 * 16u)), asuint(obj[v_1]));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }

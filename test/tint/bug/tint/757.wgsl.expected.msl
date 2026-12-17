@@ -37,9 +37,7 @@ void main_inner(uint3 GlobalInvocationID, tint_module_vars_struct tint_module_va
         break;
       }
       (*tint_module_vars.result).values[min((flatIndex + i), (v.tint_array_length_0_0 - 1u))] = texel.x;
-      {
-        i = (i + 1u);
-      }
+      i = (i + 1u);
     }
   }
 }

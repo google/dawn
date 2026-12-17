@@ -71,7 +71,9 @@ ResultOrError<Ref<Buffer>> Buffer::Create(Device* device,
     desc.label = ToOutputStringView(descriptor->label);
     desc.usage = ToAPI(actualUsage);
     desc.size = descriptor->size;
-    desc.mappedAtCreation = descriptor->mappedAtCreation;
+    // BufferBase skips backend mapping for 0-sized mappedAtCreation buffers, so leave the inner
+    // buffer unmapped too; otherwise UnmapImpl is never called and the inner buffer stays mapped.
+    desc.mappedAtCreation = descriptor->mappedAtCreation && descriptor->size != 0;
 
     WGPUBuffer innerBuffer = device->wgpu->deviceCreateBuffer(device->GetInnerHandle(), &desc);
     if (innerBuffer == nullptr) {

@@ -12,9 +12,7 @@ void f() {
         break;
       }
       some_loop_body();
-      {
-        i = asint((asuint(i) + 1u));
-      }
+      i = asint((asuint(i) + 1u));
     }
   }
 }

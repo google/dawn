@@ -129,8 +129,8 @@ VkImageCopy ComputeImageCopyRegion(const TextureCopy& srcCopy,
                                    const TextureCopy& dstCopy,
                                    const TexelExtent3D& copySize,
                                    Aspect aspect) {
-    const Texture* srcTexture = ToBackend(srcCopy.texture.Get());
-    const Texture* dstTexture = ToBackend(dstCopy.texture.Get());
+    const Texture* srcTexture = ToBackend(srcCopy.texture);
+    const Texture* dstTexture = ToBackend(dstCopy.texture);
 
     VkImageCopy region;
     region.srcSubresource.aspectMask = VulkanAspectMask(aspect);
@@ -782,7 +782,7 @@ MaybeError RecordBeginDynamicRenderPass(CommandRecordingContext* recordingContex
     // to hit compiler errors if Vulkan struct members are assigned to VK_NULL_HANDLE directly.
     static const VkImageView nullImageView = VK_NULL_HANDLE;
 
-    VkRenderingInfoKHR renderInfo;
+    VkRenderingInfoKHR renderInfo = {};
     renderInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO_KHR;
     renderInfo.pNext = nullptr;
     renderInfo.flags = 0;
@@ -806,6 +806,7 @@ MaybeError RecordBeginDynamicRenderPass(CommandRecordingContext* recordingContex
     // attachments to be sparse.
     for (auto i : Range(attachmentCount)) {
         auto& colorAttachment = colorAttachments[i];
+        colorAttachment = {};
         colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR;
         colorAttachment.pNext = nullptr;
         colorAttachment.imageView = nullImageView;
@@ -859,8 +860,8 @@ MaybeError RecordBeginDynamicRenderPass(CommandRecordingContext* recordingContex
     renderInfo.pColorAttachments = colorAttachments.data();
 
     // Set the depth/stencil attachment used by this pass.
-    VkRenderingAttachmentInfoKHR depthAttachment;
-    VkRenderingAttachmentInfoKHR stencilAttachment;
+    VkRenderingAttachmentInfoKHR depthAttachment = {};
+    VkRenderingAttachmentInfoKHR stencilAttachment = {};
     if (renderPass->attachmentState->HasDepthStencilAttachment()) {
         const auto& attachmentInfo = renderPass->depthStencilAttachment;
         TextureView* view = ToBackend(attachmentInfo.view.Get());
@@ -985,7 +986,7 @@ MaybeError RecordBeginRenderPass(CommandRecordingContext* recordingContext,
             auto& attachmentInfo = renderPass->depthStencilAttachment;
             TextureView* view = ToBackend(attachmentInfo.view.Get());
 
-            VkClearValue clearValue;
+            VkClearValue clearValue = {};
             clearValue.depthStencil.depth = attachmentInfo.clearDepth;
             clearValue.depthStencil.stencil = attachmentInfo.clearStencil;
 
@@ -1004,7 +1005,7 @@ MaybeError RecordBeginRenderPass(CommandRecordingContext* recordingContext,
             device->GetFramebufferCache()->GetOrCreate(
                 framebufferQuery,
                 [&](const FramebufferCacheQuery& query) -> ResultOrError<VkFramebuffer> {
-                    VkFramebufferCreateInfo createInfo;
+                    VkFramebufferCreateInfo createInfo = {};
                     createInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
                     createInfo.pNext = nullptr;
                     createInfo.flags = 0;
@@ -1024,7 +1025,7 @@ MaybeError RecordBeginRenderPass(CommandRecordingContext* recordingContext,
                 }));
     }
 
-    VkRenderPassBeginInfo beginInfo;
+    VkRenderPassBeginInfo beginInfo = {};
     beginInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
     beginInfo.pNext = nullptr;
     beginInfo.renderPass = renderPassInfo.renderPass;
@@ -1185,8 +1186,8 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* recordingConte
                     // Skip no-op copies.
                     continue;
                 }
-                auto& src = copy->source;
-                auto& dst = copy->destination;
+                BufferCopy src = copy->source.ToSpec();
+                TextureCopy dst = copy->destination.ToSpec();
 
                 ToBackend(src.buffer)->EnsureDataInitialized(recordingContext);
 
@@ -1201,10 +1202,9 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* recordingConte
                         ComputeBufferImageCopyRegion(src, dst, blockInfo.ToBlock(copy->copySize)));
                 }
 
-                SubresourceRange range =
-                    GetSubresourcesAffectedByCopy(copy->destination, copy->copySize);
+                SubresourceRange range = GetSubresourcesAffectedByCopy(dst, copy->copySize);
 
-                if (IsCompleteSubresourceCopiedTo(dst.texture.Get(), copy->copySize, dst.mipLevel,
+                if (IsCompleteSubresourceCopiedTo(dst.texture, copy->copySize, dst.mipLevel,
                                                   dst.aspect)) {
                     // Since texture has been overwritten, it has been "initialized"
                     dst.texture->SetIsSubresourceContentInitialized(true, range);
@@ -1236,8 +1236,8 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* recordingConte
                     // Skip no-op copies.
                     continue;
                 }
-                auto& src = copy->source;
-                auto& dst = copy->destination;
+                TextureCopy src = copy->source.ToSpec();
+                BufferCopy dst = copy->destination.ToSpec();
 
                 ToBackend(dst.buffer)->EnsureDataInitializedAsDestination(recordingContext, copy);
 
@@ -1252,8 +1252,7 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* recordingConte
                         ComputeBufferImageCopyRegion(dst, src, blockInfo.ToBlock(copy->copySize)));
                 }
 
-                SubresourceRange range =
-                    GetSubresourcesAffectedByCopy(copy->source, copy->copySize);
+                SubresourceRange range = GetSubresourcesAffectedByCopy(src, copy->copySize);
 
                 DAWN_TRY(ToBackend(src.texture)
                              ->EnsureSubresourceContentInitialized(recordingContext, range));
@@ -1279,14 +1278,14 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* recordingConte
                     // Skip no-op copies.
                     continue;
                 }
-                TextureCopy& src = copy->source;
-                TextureCopy& dst = copy->destination;
+                TextureCopy src = copy->source.ToSpec();
+                TextureCopy dst = copy->destination.ToSpec();
                 SubresourceRange srcRange = GetSubresourcesAffectedByCopy(src, copy->copySize);
                 SubresourceRange dstRange = GetSubresourcesAffectedByCopy(dst, copy->copySize);
 
                 DAWN_TRY(ToBackend(src.texture)
                              ->EnsureSubresourceContentInitialized(recordingContext, srcRange));
-                if (IsCompleteSubresourceCopiedTo(dst.texture.Get(), copy->copySize, dst.mipLevel,
+                if (IsCompleteSubresourceCopiedTo(dst.texture, copy->copySize, dst.mipLevel,
                                                   dst.aspect)) {
                     // Since destination texture has been overwritten, it has been "initialized"
                     dst.texture->SetIsSubresourceContentInitialized(true, dstRange);
@@ -1295,7 +1294,7 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* recordingConte
                                  ->EnsureSubresourceContentInitialized(recordingContext, dstRange));
                 }
 
-                if (src.texture.Get() == dst.texture.Get() && src.mipLevel == dst.mipLevel) {
+                if (src.texture == dst.texture && src.mipLevel == dst.mipLevel) {
                     // When there are overlapped subresources, the layout of the overlapped
                     // subresources should all be GENERAL instead of what we set now. Currently
                     // it is not allowed to copy with overlapped subresources, but we still
@@ -1373,6 +1372,7 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* recordingConte
 
             case Command::BeginRenderPass: {
                 BeginRenderPassCmd* cmd = mCommands.NextCommand<BeginRenderPassCmd>();
+                NextNullTerminatedString(&mCommands, cmd->labelLength);
 
                 auto& usage = GetResourceUsages().renderPasses[nextRenderPassNumber];
                 DAWN_TRY(PrepareResourcesForRenderPass(device, recordingContext, usage));
@@ -1391,6 +1391,7 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* recordingConte
 
             case Command::BeginComputePass: {
                 BeginComputePassCmd* cmd = mCommands.NextCommand<BeginComputePassCmd>();
+                NextNullTerminatedString(&mCommands, cmd->labelLength);
 
                 // If required, split the command buffer any time a compute pass follows a render
                 // pass to work around a Qualcomm bug.
@@ -1522,20 +1523,22 @@ MaybeError CommandBuffer::RecordCommands(CommandRecordingContext* recordingConte
 
                 DAWN_TRY(device->GetDynamicUploader()->WithUploadReservation(
                     data.size(), kCopyBufferToBufferOffsetAlignment,
-                    [&](UploadReservation reservation) -> MaybeError {
-                        reservation.mappedData.CopyFrom(data);
+                    [&](UploadReservation& reservation) -> MaybeError {
+                        reservation.GetMappedData().CopyFrom(data);
+
+                        StagingBuffer staging;
+                        DAWN_TRY_ASSIGN(staging, reservation.FinishWrite());
 
                         dstBuffer->EnsureDataInitializedAsDestination(recordingContext, offset,
                                                                       data.size());
                         dstBuffer->TransitionUsageNow(recordingContext, wgpu::BufferUsage::CopyDst);
 
                         VkBufferCopy copy;
-                        copy.srcOffset = reservation.offsetInBuffer;
+                        copy.srcOffset = staging.offsetInBuffer;
                         copy.dstOffset = offset;
                         copy.size = data.size();
 
-                        device->fn.CmdCopyBuffer(commands,
-                                                 ToBackend(reservation.buffer)->GetHandle(),
+                        device->fn.CmdCopyBuffer(commands, ToBackend(staging.buffer)->GetHandle(),
                                                  dstBuffer->GetHandle(), 1, &copy);
                         return {};
                     }));
@@ -1570,7 +1573,7 @@ MaybeError CommandBuffer::RecordComputePass(CommandRecordingContext* recordingCo
         RecordWriteTimestampCmd(recordingContext, device,
                                 computePassCmd->timestampWrites.querySet.Get(),
                                 computePassCmd->timestampWrites.beginningOfPassWriteIndex, false,
-                                VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT);
+                                VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
     }
 
     VkCommandBuffer commands = recordingContext->commandBuffer;
@@ -1640,7 +1643,7 @@ MaybeError CommandBuffer::RecordComputePass(CommandRecordingContext* recordingCo
 
             case Command::SetComputePipeline: {
                 SetComputePipelineCmd* cmd = mCommands.NextCommand<SetComputePipelineCmd>();
-                state.OnSetPipeline(ToBackend(cmd->pipeline).Get());
+                state.OnSetPipeline(ToBackend(cmd->pipeline));
                 break;
             }
 
@@ -1755,7 +1758,7 @@ MaybeError CommandBuffer::RecordRenderPass(CommandRecordingContext* recordingCon
         RecordWriteTimestampCmd(recordingContext, device,
                                 renderPassCmd->timestampWrites.querySet.Get(),
                                 renderPassCmd->timestampWrites.beginningOfPassWriteIndex, true,
-                                VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT);
+                                VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT);
     }
 
     DAWN_TRY(RecordBeginRenderPass(recordingContext, device, renderPassCmd));
@@ -2000,7 +2003,7 @@ MaybeError CommandBuffer::RecordRenderPass(CommandRecordingContext* recordingCon
 
             case Command::SetRenderPipeline: {
                 SetRenderPipelineCmd* cmd = iter->NextCommand<SetRenderPipelineCmd>();
-                state.OnSetPipeline(ToBackend(cmd->pipeline).Get());
+                state.OnSetPipeline(ToBackend(cmd->pipeline));
                 break;
             }
 
@@ -2063,7 +2066,7 @@ MaybeError CommandBuffer::RecordRenderPass(CommandRecordingContext* recordingCon
                     RecordWriteTimestampCmd(recordingContext, device,
                                             renderPassCmd->timestampWrites.querySet.Get(),
                                             renderPassCmd->timestampWrites.endOfPassWriteIndex,
-                                            true, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
+                                            true, VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT);
                 }
 
                 UpdateQueryAvailability(renderPassCmd->timestampWrites);
@@ -2126,7 +2129,7 @@ MaybeError CommandBuffer::RecordRenderPass(CommandRecordingContext* recordingCon
 
             case Command::ExecuteBundles: {
                 ExecuteBundlesCmd* cmd = mCommands.NextCommand<ExecuteBundlesCmd>();
-                auto bundles = mCommands.NextData<Ref<RenderBundleBase>>(cmd->count);
+                auto bundles = mCommands.NextData<RefedByCmd<RenderBundleBase>>(cmd->count);
 
                 for (const auto& bundle : bundles) {
                     CommandIterator* iter = bundle->GetCommands();
@@ -2164,7 +2167,7 @@ MaybeError CommandBuffer::RecordRenderPass(CommandRecordingContext* recordingCon
                 WriteTimestampCmd* cmd = mCommands.NextCommand<WriteTimestampCmd>();
 
                 RecordWriteTimestampCmd(recordingContext, device, cmd->querySet.Get(),
-                                        cmd->queryIndex, true, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+                                        cmd->queryIndex, true, VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT);
 
                 UpdateQueryAvailability(cmd);
 

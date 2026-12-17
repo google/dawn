@@ -133,6 +133,7 @@ AsyncWorkerThreadPool::~AsyncWorkerThreadPool() {
     for (auto& job : jobs) {
         job->Cancel();
     }
+    mTaskTracking.Use<NotifyType::All>([](auto taskTracking) { taskTracking->shutdown = true; });
     for (auto& job : jobs) {
         job->Join();
     }
@@ -179,21 +180,22 @@ std::unique_ptr<JobHandle> AsyncWorkerThreadPool::PostWorkerJob(PostWorkerJobCal
 }
 
 JobStatus AsyncWorkerThreadPool::TaskHandlingJobLoop() {
-    // By default, wait for 100ms between yielding.
-    static constexpr Nanoseconds kWaitDuration = Nanoseconds(100000000u);
-
     Ref<AsyncTaskHandleImpl> task = nullptr;
+    bool shutdown = false;
     mTaskTracking.Use<NotifyType::None>([&](auto taskTracking) {
-        if (taskTracking.WaitFor(kWaitDuration, [](auto& x) { return !(x.tasks.empty()); })) {
+        taskTracking.Wait([](auto& x) { return x.shutdown || !x.tasks.empty(); });
+        if (!taskTracking->tasks.empty()) {
             task = taskTracking->tasks.front();
             taskTracking->tasks.pop();
+        } else {
+            shutdown = taskTracking->shutdown;
         }
     });
 
     if (task) {
         task->Complete();
     }
-    return JobStatus::Continue;
+    return shutdown ? JobStatus::Cancelled : JobStatus::Continue;
 }
 
 }  // namespace dawn::platform

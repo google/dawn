@@ -74,6 +74,20 @@ TEST_F(IR_MslBuiltinCallTest, CloneWithExplicitParams) {
     EXPECT_THAT(new_b->ExplicitTemplateParams(), testing::ElementsAre(mod.Types().i32()));
 }
 
+TEST_F(IR_MslBuiltinCallTest, CloneRemapsExternalArgs) {
+    auto* param = b.FunctionParam("p", ty.u32());
+    auto* builtin1 = b.Call<BuiltinCall>(ty.void_(), BuiltinFn::kThreadgroupBarrier, param);
+    auto* new_b1 = clone_ctx.Clone(builtin1);
+    ASSERT_EQ(1u, new_b1->Args().size());
+    EXPECT_EQ(new_b1->Args()[0], param);
+
+    auto* let = b.Let("l", 1_u);
+    auto* builtin2 = b.Call<BuiltinCall>(ty.void_(), BuiltinFn::kThreadgroupBarrier, let->Result());
+    auto* new_b2 = clone_ctx.Clone(builtin2);
+    ASSERT_EQ(1u, new_b2->Args().size());
+    EXPECT_EQ(new_b2->Args()[0], let->Result());
+}
+
 TEST_F(IR_MslBuiltinCallTest, DoesNotMatchMemberFunction) {
     auto* t = b.FunctionParam("t", ty.sampled_texture(core::type::TextureDimension::k2d, ty.f32()));
     auto* s = b.FunctionParam("s", ty.sampler());

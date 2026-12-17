@@ -155,6 +155,7 @@ function(tint_default_compile_options TARGET)
       /wd4127 # conditional expression is constant
       /wd4201 # nonstandard extension used: nameless struct/union (Comes from protobuf library)
       /wd4244 # 'conversion' conversion from 'type1' to 'type2', possible loss of data
+      /wd4245 # conversion from 'int' to 'uint16_t', signed/unsigned mismatch (Comes from protobuf library)
       /wd4267 # 'var' : conversion from 'size_t' to 'type', possible loss of data
       /wd4324 # 'struct_name' : structure was padded due to __declspec(align())
       /wd4458 # declaration of 'identifier' hides class member

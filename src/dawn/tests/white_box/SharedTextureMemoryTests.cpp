@@ -696,6 +696,7 @@ void SharedTextureMemoryTests::CheckFourColors(wgpu::Device& deviceObj,
         case wgpu::TextureFormat::RGBA8Unorm:
         case wgpu::TextureFormat::BGRA8Unorm:
         case wgpu::TextureFormat::RGBA16Float:
+        case wgpu::TextureFormat::RGBA16Unorm:
             expectedColors = {
                 utils::RGBA8::kGreen,
                 utils::RGBA8::kRed,
@@ -752,6 +753,7 @@ void SharedTextureMemoryTests::CheckCleared(wgpu::Device& deviceObj,
         case wgpu::TextureFormat::BGRA8Unorm:
         case wgpu::TextureFormat::RGB10A2Unorm:
         case wgpu::TextureFormat::RGBA16Float:
+        case wgpu::TextureFormat::RGBA16Unorm:
             expectedAlpha = 0;
             break;
         default:

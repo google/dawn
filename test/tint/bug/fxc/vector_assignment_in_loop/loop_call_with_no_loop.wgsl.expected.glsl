@@ -21,9 +21,7 @@ void main() {
         break;
       }
       foo();
-      {
-        i = int((uint(i) + 1u));
-      }
+      i = int((uint(i) + 1u));
     }
   }
 }

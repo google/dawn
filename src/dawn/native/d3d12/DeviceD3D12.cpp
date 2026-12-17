@@ -39,6 +39,7 @@
 #include "src/dawn/native/ChainUtils.h"
 #include "src/dawn/native/DynamicUploader.h"
 #include "src/dawn/native/Instance.h"
+#include "src/dawn/native/IntegerTypes.h"
 #include "src/dawn/native/d3d/D3DError.h"
 #include "src/dawn/native/d3d/KeyedMutex.h"
 #include "src/dawn/native/d3d12/BackendD3D12.h"
@@ -354,10 +355,14 @@ MaybeError Device::CreateZeroBuffer() {
 
         DAWN_TRY(GetDynamicUploader()->WithUploadReservation(
             kZeroBufferSize, kCopyBufferToBufferOffsetAlignment,
-            [&](UploadReservation reservation) -> MaybeError {
-                reservation.mappedData.FillBytes(std::byte{0u});
-                CopyFromStagingToBufferHelper(commandContext, reservation.buffer.Get(),
-                                              reservation.offsetInBuffer, zeroBufferBase.Get(), 0,
+            [&](UploadReservation& reservation) -> MaybeError {
+                reservation.GetMappedData().FillBytes(std::byte{0u});
+
+                StagingBuffer staging;
+                DAWN_TRY_ASSIGN(staging, reservation.FinishWrite());
+
+                CopyFromStagingToBufferHelper(commandContext, staging.buffer,
+                                              staging.offsetInBuffer, zeroBufferBase.Get(), 0,
                                               kZeroBufferSize);
 
                 zeroBufferBase->SetInitialized(true);
@@ -596,7 +601,7 @@ MaybeError Device::CopyFromStagingToTextureImpl(BufferBase* source,
     CommandRecordingContext* commandContext =
         ToBackend(GetQueue())->GetPendingCommandContext(QueueBase::SubmitMode::Passive);
 
-    Texture* texture = ToBackend(dst.texture.Get());
+    Texture* texture = ToBackend(dst.texture);
 
     SubresourceRange range = GetSubresourcesAffectedByCopy(dst, copySizePixels);
     if (IsCompleteSubresourceCopiedTo(texture, copySizePixels, dst.mipLevel, dst.aspect)) {
@@ -879,6 +884,39 @@ void Device::SetLabelImpl() {
     SetDebugName(this, mD3d12Device.Get(), "Dawn_Device", GetLabel());
 }
 
+ResultOrError<bool> Device::ReduceMemoryUsageImpl() {
+    QueueBase* queue = GetQueue();
+
+    // Tick the allocator first so allocations whose GPU work already completed return their
+    // heaps to the pool and can be freed during this ReduceMemoryUsage() call.
+    (*mResourceAllocatorManager)->Tick(queue->GetCompletedCommandSerial());
+    (*mResourceAllocatorManager)->FreeRecycledAllocations();
+
+    auto GetLastPendingDeletionSerial = [this]() {
+        // Only hold the lock for one of these objects at a time to avoid lock-order-inversion.
+        ExecutionSerial allocatorSerial =
+            (*mResourceAllocatorManager)->GetLastPendingDeletionSerial();
+        ExecutionSerial comObjectSerial = mUsedComObjectRefs.Use(
+            [](auto refs) { return refs->Empty() ? kBeginningOfGPUTime : refs->LastSerial(); });
+        return std::max(allocatorSerial, comObjectSerial);
+    };
+
+    ExecutionSerial deletionSerial = GetLastPendingDeletionSerial();
+    if (deletionSerial == kBeginningOfGPUTime) {
+        return false;
+    }
+
+    if (deletionSerial > queue->GetLastSubmittedCommandSerial()) {
+        queue->ForceEventualFlushOfCommands();
+    }
+
+    DAWN_TRY(TickImpl());
+    DAWN_ASSERT(deletionSerial <= queue->GetLastSubmittedCommandSerial());
+
+    // Check again if there is anything left to delete as TickImpl() might have deleted objects.
+    return GetLastPendingDeletionSerial() != kBeginningOfGPUTime;
+}
+
 bool Device::MayRequireDuplicationOfIndirectParameters() const {
     return true;
 }
@@ -899,10 +937,6 @@ uint64_t Device::GetBufferCopyOffsetAlignmentForDepthStencil() const {
         return D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT;
     }
     return DeviceBase::GetBufferCopyOffsetAlignmentForDepthStencil();
-}
-
-ComPtr<IDxcLibrary> Device::GetDxcLibrary() const {
-    return ToBackend(GetPhysicalDevice())->GetBackend()->GetDxcLibrary();
 }
 
 ComPtr<IDxcCompiler3> Device::GetDxcCompiler() const {

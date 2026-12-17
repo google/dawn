@@ -37,7 +37,7 @@
 
 #include "absl/container/flat_hash_map.h"
 #include "src/dawn/common/Result.h"
-#include "third_party/zlib/contrib/minizip/unzip.h"
+#include "third_party/minizip/src/unzip.h"
 
 namespace dawn::node::standalone {
 

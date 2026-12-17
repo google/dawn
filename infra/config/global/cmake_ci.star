@@ -40,6 +40,8 @@ ci.defaults.set(
     builder_group = "ci",
     bucket = "ci",
     pool = gpu.ci.POOL,
+    shadow_pool = gpu.try_.POOL,
+    shadow_builderless = True,
     triggered_by = ["primary-poller"],
     build_numbers = True,
     contact_team_email = "chrome-gpu-infra@google.com",

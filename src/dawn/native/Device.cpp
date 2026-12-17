@@ -677,6 +677,14 @@ void DeviceBase::HandleError(std::unique_ptr<UnknownError> error,
         return;
     }
 
+    // If the device is already lost (Disconnecting, Disconnected, or Destroyed), squelch further
+    // errors. In particular, during Disconnecting (e.g. after an async backend execution error)
+    // or before a non-spontaneous device lost callback completes, mCallbackInfos has not yet been
+    // cleared.
+    if (IsLost()) {
+        return;
+    }
+
     // Pass the error to the error scope stack and call the uncaptured error callback
     // if it isn't handled.
     bool captured = false;
@@ -1737,9 +1745,7 @@ void DeviceBase::ApplyFeatures(const UnpackedPtr<DeviceDescriptor>& deviceDescri
     DAWN_ASSERT(GetPhysicalDevice()->SupportsAllRequiredFeatures(deviceDescriptor->requiredFeatures,
                                                                  mToggles));
 
-    for (wgpu::FeatureName feature : deviceDescriptor->requiredFeatures) {
-        mEnabledFeatures.EnableFeature(feature);
-    }
+    mEnabledFeatures = FeaturesSet::From(deviceDescriptor->requiredFeatures);
 
     // Handle features that implicitly enable other features.
     if (mEnabledFeatures.IsEnabled(Feature::TextureFormatsTier2)) {
@@ -2547,6 +2553,10 @@ PassTrackerID DeviceBase::GetNextPassTrackerID() {
     return PassTrackerID(mNextPassTrackerID++);
 }
 
+CmdRefsID DeviceBase::GetNextCmdRefsID() {
+    return CmdRefsID(mNextCmdRefsID++);
+}
+
 const CacheKey& DeviceBase::GetCacheKey() const {
     return mDeviceCacheKey;
 }
@@ -2659,13 +2669,13 @@ MaybeError DeviceBase::CopyFromStagingToTexture(BufferBase* source,
         IsToggleEnabled(Toggle::UseBlitForBufferToDepthTextureCopy)) {
         DAWN_TRY_CONTEXT(BlitStagingBufferToDepth(this, source, src, dst, copySizePixels),
                          "copying from staging buffer to depth aspect of %s using blit workaround.",
-                         dst.texture.Get());
+                         dst.texture);
     } else if (dst.aspect == Aspect::Stencil &&
                IsToggleEnabled(Toggle::UseBlitForBufferToStencilTextureCopy)) {
         DAWN_TRY_CONTEXT(
             BlitStagingBufferToStencil(this, source, src, dst, copySizePixels),
             "copying from staging buffer to stencil aspect of %s using blit workaround.",
-            dst.texture.Get());
+            dst.texture);
     } else {
         // Even compact strides can exceed hardware multi-slice image pitch limits (e.g. a
         // multi-layer 8192x8192 RGBA8 write is 256 MiB per slice, or 16384x8192 Depth16Unorm is

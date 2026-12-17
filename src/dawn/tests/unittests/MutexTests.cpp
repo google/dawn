@@ -131,20 +131,6 @@ TEST_F(MutexTest, AutoLockMoveAssignmentReleasesOldLock) {
     EXPECT_FALSE(mutex2.IsLockedByCurrentThread());
 }
 
-// Test AutoLockAndHoldRef will keep the mutex alive
-TEST_F(MutexTest, AutoLockAndHoldRef) {
-    auto* mutex = new Mutex();
-    EXPECT_EQ(mutex->GetRefCountForTesting(), 1u);
-    {
-        Mutex::AutoLockAndHoldRef autoLock(mutex);
-        EXPECT_TRUE(mutex->IsLockedByCurrentThread());
-        EXPECT_EQ(mutex->GetRefCountForTesting(), 2u);
-
-        mutex->Release();
-        EXPECT_EQ(mutex->GetRefCountForTesting(), 1u);
-    }
-}
-
 // Name "*DeathTest" per https://google.github.io/googletest/advanced.html#death-test-naming
 using MutexDeathTest = MutexTest;
 

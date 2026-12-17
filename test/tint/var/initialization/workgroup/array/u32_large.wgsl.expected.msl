@@ -18,9 +18,7 @@ void main_inner(uint tint_local_index, tint_module_vars_struct tint_module_vars)
         break;
       }
       (*tint_module_vars.zero)[v_1] = 0;
-      {
-        idx = (idx + 13u);
-      }
+      idx = (idx + 13u);
     }
   }
   (threadgroup_barrier(mem_flags::mem_threadgroup));

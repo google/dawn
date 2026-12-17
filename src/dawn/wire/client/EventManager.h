@@ -77,10 +77,12 @@ class TrackedEvent : public RefCounted {
 
     WGPUCallbackMode GetCallbackMode() const;
 
-    // Returns true iff the event is not |Pending|.
     bool IsReady() const;
+    bool IsRunningOrComplete() const;
 
-    void SetReady();
+    // Transitions the event from |Pending| to |Ready| if it is still |Pending|.
+    // Returns true iff this call performed the transition.
+    bool SetReady();
     void Complete(FutureID futureID, EventCompletionType type);
 
   protected:
@@ -136,6 +138,13 @@ class EventManager final : NonMovable {
                 DAWN_ASSERT(trackedEvent->GetType() == Event::kType);
                 return WireResult::FatalError;
             }
+
+            if (trackedEvent->IsRunningOrComplete()) {
+                // Events remain in `mTrackedEvents` until their callbacks finish running. If a
+                // late response arrives while the event is already running or complete, ignore it
+                // so we do not invoke ReadyHook on an active/completed event or re-enter Complete.
+                trackedEvent = nullptr;
+            }
             return WireResult::Success;
         });
 
@@ -150,7 +159,12 @@ class EventManager final : NonMovable {
                      ->ReadyHook(futureID, std::forward<ReadyArgs>(readyArgs)...);
 
         // We need to set the event ready within the scope of the cond-var to signal it.
-        mTrackedEvents.Use([&](auto trackedEvents) { trackedEvent->SetReady(); });
+        if (!mTrackedEvents.Use([&](auto trackedEvents) { return trackedEvent->SetReady(); })) {
+            // The event was already Ready, Running, or Complete (e.g. from a client-side abort or
+            // concurrent/re-entrant completion), so skip spontaneous completion to avoid
+            // double-completing or re-entering std::call_once.
+            return result;
+        }
 
         // Handle spontaneous completions.
         if (trackedEvent->GetCallbackMode() == WGPUCallbackMode_AllowSpontaneous) {

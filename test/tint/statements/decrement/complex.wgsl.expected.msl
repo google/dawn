@@ -73,19 +73,17 @@ kernel void v_1(device array<S, 1>* v_2 [[buffer(0)]], const constant tint_immed
       } else {
         break;
       }
-      {
-        uint const tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint const tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-        int const v_10 = idx4(tint_module_vars);
-        int const v_11 = idx5(tint_module_vars);
-        uint const v_12 = min(uint(v_10), (v_3.tint_array_length_0_0 - 1u));
-        device int4* const v_13 = (&(*tint_module_vars.tint_member)[v_12].a[min(uint(v_11), 3u)]);
-        int const v_14 = idx6(tint_module_vars);
-        int const v_15 = as_type<int>((as_type<uint>((*v_13)[min(uint(v_14), 3u)]) - 1u));
-        (*v_13)[min(uint(v_14), 3u)] = v_15;
-      }
+      uint const tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint const tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      int const v_10 = idx4(tint_module_vars);
+      int const v_11 = idx5(tint_module_vars);
+      uint const v_12 = min(uint(v_10), (v_3.tint_array_length_0_0 - 1u));
+      device int4* const v_13 = (&(*tint_module_vars.tint_member)[v_12].a[min(uint(v_11), 3u)]);
+      int const v_14 = idx6(tint_module_vars);
+      int const v_15 = as_type<int>((as_type<uint>((*v_13)[min(uint(v_14), 3u)]) - 1u));
+      (*v_13)[min(uint(v_14), 3u)] = v_15;
     }
   }
 }

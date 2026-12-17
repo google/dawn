@@ -63,6 +63,7 @@ per-file third_party/libunwind/src=*
 per-file third_party/llvm-libc/src=*
 per-file third_party/markupsafe=*
 per-file third_party/mesa/src=*
+per-file third_party/minizip=*
 per-file third_party/nasm/src=*
 per-file third_party/node-addon-api=*
 per-file third_party/node-api-headers=*

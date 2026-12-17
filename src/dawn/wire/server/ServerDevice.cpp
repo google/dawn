@@ -70,7 +70,6 @@ WireResult Server::DoDevicePopErrorScope(Known<WGPUDevice> device,
                                          Known<WGPUInstance> instance,
                                          Future future) {
     auto userdata = MakeUserdata<ErrorScopeUserdata>();
-    userdata->device = device.AsHandle();
     userdata->instanceId = instance.id;
     userdata->future = future;
 
@@ -104,7 +103,6 @@ WireResult Server::DoDeviceCreateComputePipelineAsync(Known<WGPUDevice> device,
     WIRE_TRY(Allocate(&pipeline, pipelineObjectHandle, AllocationState::Reserved));
 
     auto userdata = MakeUserdata<CreatePipelineAsyncUserData>();
-    userdata->device = device.AsHandle();
     userdata->instanceId = instance.id;
     userdata->future = future;
     userdata->pipeline = pipeline.AsHandle();
@@ -143,7 +141,6 @@ WireResult Server::DoDeviceCreateRenderPipelineAsync(Known<WGPUDevice> device,
     WIRE_TRY(Allocate(&pipeline, pipelineObjectHandle, AllocationState::Reserved));
 
     auto userdata = MakeUserdata<CreatePipelineAsyncUserData>();
-    userdata->device = device.AsHandle();
     userdata->instanceId = instance.id;
     userdata->future = future;
     userdata->pipeline = pipeline.AsHandle();

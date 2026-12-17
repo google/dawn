@@ -36,7 +36,6 @@
 #include "src/tint/lang/core/constant/splat.h"
 #include "src/tint/lang/core/enums.h"
 #include "src/tint/lang/core/ir/access.h"
-#include "src/tint/lang/core/ir/break_if.h"
 #include "src/tint/lang/core/ir/construct.h"
 #include "src/tint/lang/core/ir/continue.h"
 #include "src/tint/lang/core/ir/convert.h"
@@ -231,9 +230,6 @@ class Printer : public tint::TextGenerator {
     Hashmap<const core::type::Struct*, Vector<PaddedStructEntry, 4>, 4>
         struct_to_padding_struct_ids_;
 
-    /// Block to emit for a continuing
-    std::vector<std::unique_ptr<std::function<void()>>> emit_continuing_;
-
     /// @returns `true` if @p ident should be renamed
     bool ShouldRename(std::string_view ident) {
         return options_.strip_all_names || IsKeyword(ident) || !tint::utf8::IsIdentifier(ident);
@@ -426,7 +422,6 @@ class Printer : public tint::TextGenerator {
                 // TerminateInvocation must come before Call.
                 [&](const core::ir::TerminateInvocation*) { EmitDiscard(); },  //
 
-                [&](const core::ir::BreakIf* i) { EmitBreakIf(i); },                        //
                 [&](const core::ir::Call* i) { EmitCallStmt(i); },                          //
                 [&](const core::ir::Continue* c) { EmitContinue(c); },                      //
                 [&](const core::ir::ExitIf*) { /* do nothing handled by transform */ },     //
@@ -534,10 +529,6 @@ class Printer : public tint::TextGenerator {
     void EmitDiscard() { Line() << "discard;"; }
 
     void EmitContinue(const core::ir::Continue* c) {
-        if (!emit_continuing_.empty()) {
-            auto fn = emit_continuing_.back().get();
-            (*fn)();
-        }
         if (c->Block() != c->Loop()->Body()) {
             Line() << "continue;";
         }
@@ -546,27 +537,10 @@ class Printer : public tint::TextGenerator {
     void EmitExitLoop() { Line() << "break;"; }
 
     void EmitLoop(const core::ir::Loop* l) {
-        // Note, we can't just emit the continuing inside a conditional at the top of the loop
-        // because any variable declared in the block must be visible to the continuing.
-        //
-        // loop {
-        //   var a = 3;
-        //   continue {
-        //     let y = a;
-        //   }
-        // }
+        TINT_IR_ASSERT(ir_, l->Continuing()->IsEmpty());
 
         Line() << "{";
         {
-            emit_continuing_.push_back(std::make_unique<std::function<void()>>([&] {
-                Line() << "{";
-                {
-                    const ScopedIndent si(current_buffer_);
-                    EmitBlock(l->Continuing());
-                }
-                Line() << "}";
-            }));
-
             ScopedIndent init(current_buffer_);
             EmitBlock(l->Initializer());
 
@@ -576,8 +550,6 @@ class Printer : public tint::TextGenerator {
                 EmitBlock(l->Body());
             }
             Line() << "}";
-
-            emit_continuing_.pop_back();
         }
         Line() << "}";
     }
@@ -605,13 +577,6 @@ class Printer : public tint::TextGenerator {
         }
 
         Line() << "}";
-    }
-
-    void EmitBreakIf(const core::ir::BreakIf* b) {
-        auto out = Line();
-        out << "if (";
-        EmitValue(out, b->Condition());
-        out << ") { break; }";
     }
 
     void EmitExitSwitch() { Line() << "break;"; }

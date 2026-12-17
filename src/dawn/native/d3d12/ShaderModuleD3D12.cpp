@@ -143,7 +143,6 @@ ResultOrUnknownError<d3d::CompiledShader> ShaderModule::Compile(
 
     if (device->IsToggleEnabled(Toggle::UseDXC)) {
         req.bytecode.compiler = d3d::Compiler::DXC;
-        req.bytecode.dxcLibrary = UnsafeUnserializedValue(device->GetDxcLibrary().Get());
         req.bytecode.dxcCompiler = UnsafeUnserializedValue(device->GetDxcCompiler().Get());
         req.bytecode.dxcShaderProfile = device->GetDxcShaderProfiles()[stage];
     } else {

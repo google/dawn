@@ -42,7 +42,6 @@
 
 namespace dawn::native {
 struct BufferCopy;
-struct CopyTextureToTextureCmd;
 struct TextureCopy;
 }  // namespace dawn::native
 
@@ -104,7 +103,9 @@ class Texture final : public TextureBase {
                     uint32_t rowsPerImage,
                     ReadCallback callback);
     static MaybeError Copy(const ScopedCommandRecordingContext* commandContext,
-                           CopyTextureToTextureCmd* copy);
+                           const TextureCopy& src,
+                           const TextureCopy& dst,
+                           const TexelExtent3D& copySize);
     static MaybeError CopyFromBuffer(const ScopedCommandRecordingContext* commandContext,
                                      const BufferCopy& src,
                                      const TextureCopy& dst,
@@ -208,7 +209,9 @@ class Texture final : public TextureBase {
 
     // Copy the textures without the content initialization bookkeeping.
     static MaybeError CopyInternal(const ScopedCommandRecordingContext* commandContext,
-                                   CopyTextureToTextureCmd* copy);
+                                   const TextureCopy& src,
+                                   const TextureCopy& dst,
+                                   const TexelExtent3D& copySize);
 
     const Kind mKind = Kind::Normal;
     ComPtr<ID3D11Resource> mD3d11Resource;

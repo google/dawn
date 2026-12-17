@@ -1520,6 +1520,34 @@ struct State {
         }
     }
 
+    // WGSL specifies stride in array elements and, usually, so does Vulkan. However, some Mali
+    // drivers interpret stride in terms of matrix elements. Adjust the stride in that case.
+    // If ele_ty->Size() < sm_ty->Type()->Size()
+    //   adjusted_stride = stride / (sm_ty->Type()->Size() / ele_ty->Size())
+    //
+    // If ele_ty->Size() > sm_ty->Type()->Size()
+    //   adjusted_stride = stride * (ele_ty->Size() / sm_ty->Type()->Size())
+    //
+    // Note: Mali seems to capture the vectorization of the array, just not the element.
+    // Note: must be called from inside an insertion.
+    // @param stride The stride in array elements
+    // @param sm_ty The subgroup matrix type
+    // @param ele_ty The array element type
+    core::ir::Value* AdjustSubgroupMatrixStride(core::ir::Value* stride,
+                                                const core::type::SubgroupMatrix* sm_ty,
+                                                const core::type::Type* ele_ty) {
+        if (ele_ty->Size() == sm_ty->Type()->Size()) {
+            return stride;
+        }
+
+        stride = b.InsertBitcastIfNeeded(ty.u32(), stride);
+        if (ele_ty->Size() < sm_ty->Type()->Size()) {
+            return b.Divide(stride, u32(sm_ty->Type()->Size() / ele_ty->Size()));
+        } else {
+            return b.Multiply(stride, u32(ele_ty->Size() / sm_ty->Type()->Size()));
+        }
+    }
+
     /// Replace a subgroupMatrixLoad builtin.
     /// @param builtin the builtin call instruction
     void SubgroupMatrixLoad(core::ir::CoreBuiltinCall* builtin) {
@@ -1532,6 +1560,11 @@ struct State {
 
             auto* ptr = p->Type()->As<core::type::Pointer>();
             auto* arr = ptr->StoreType()->As<core::type::Array>();
+
+            if (config.cooperative_matrix_stride_is_matrix_elements) {
+                stride = AdjustSubgroupMatrixStride(stride, result_ty,
+                                                    arr->ElemType()->DeepestElement());
+            }
 
             TINT_IR_ASSERT(
                 ir, std::holds_alternative<core::Majorness>(builtin->ExplicitTemplateParams()[1]));
@@ -1584,6 +1617,12 @@ struct State {
 
             auto* ptr = p->Type()->As<core::type::Pointer>();
             auto* arr = ptr->StoreType()->As<core::type::Array>();
+
+            if (config.cooperative_matrix_stride_is_matrix_elements) {
+                stride = AdjustSubgroupMatrixStride(stride,
+                                                    value->Type()->As<core::type::SubgroupMatrix>(),
+                                                    arr->ElemType()->DeepestElement());
+            }
 
             // Make a pointer to the first element of the array that we will write to.
             auto* elem_ptr = ty.ptr(ptr->AddressSpace(), arr->ElemType(), ptr->Access());

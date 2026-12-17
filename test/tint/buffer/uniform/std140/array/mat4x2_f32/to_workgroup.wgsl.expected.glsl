@@ -28,9 +28,7 @@ mat4x2[4] v_12(uint start_byte_offset) {
         break;
       }
       a[v_13] = v_1((start_byte_offset + (v_13 * 32u)));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   return a;
@@ -44,9 +42,7 @@ void f_inner(uint tint_local_index) {
         break;
       }
       w[v_14] = mat4x2(vec2(0.0f), vec2(0.0f), vec2(0.0f), vec2(0.0f));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   barrier();

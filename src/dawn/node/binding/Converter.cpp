@@ -1785,6 +1785,7 @@ bool Converter::Convert(interop::GPUFeatureName& out, wgpu::FeatureName in) {
         case wgpu::FeatureName::DawnDeviceAllocatorControl:
         case wgpu::FeatureName::DawnInternalUsages:
         case wgpu::FeatureName::DawnMultiPlanarFormats:
+        case wgpu::FeatureName::DawnMultiPlanarPlaneCopy:
         case wgpu::FeatureName::DawnNative:
         case wgpu::FeatureName::DawnDrmFormatCapabilities:
         case wgpu::FeatureName::DawnFormatCapabilities:
@@ -1815,6 +1816,7 @@ bool Converter::Convert(interop::GPUFeatureName& out, wgpu::FeatureName in) {
         case wgpu::FeatureName::SharedTextureMemoryD3D11Texture2D:
         case wgpu::FeatureName::SharedTextureMemoryDmaBuf:
         case wgpu::FeatureName::SharedTextureMemoryDXGISharedHandle:
+        case wgpu::FeatureName::SharedTextureMemoryDXGIY210:
         case wgpu::FeatureName::SharedTextureMemoryDXGIY410:
         case wgpu::FeatureName::SharedTextureMemoryEGLImage:
         case wgpu::FeatureName::SharedTextureMemoryIOSurface:

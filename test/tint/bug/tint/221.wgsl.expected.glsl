@@ -28,25 +28,21 @@ void main() {
       }
       uint v_2 = min(i, 49u);
       if ((tint_mod_u32(i, 2u) == 0u)) {
-        {
-          uint tint_low_inc = (tint_loop_idx.x - 1u);
-          tint_loop_idx.x = tint_low_inc;
-          uint tint_carry = uint((tint_low_inc == 4294967295u));
-          tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-          v.inner.data[v_2] = (v.inner.data[v_2] * 2u);
-          i = (i + 1u);
-        }
-        continue;
-      }
-      v.inner.data[v_2] = 0u;
-      {
         uint tint_low_inc = (tint_loop_idx.x - 1u);
         tint_loop_idx.x = tint_low_inc;
         uint tint_carry = uint((tint_low_inc == 4294967295u));
         tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
         v.inner.data[v_2] = (v.inner.data[v_2] * 2u);
         i = (i + 1u);
+        continue;
       }
+      v.inner.data[v_2] = 0u;
+      uint tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      v.inner.data[v_2] = (v.inner.data[v_2] * 2u);
+      i = (i + 1u);
     }
   }
 }

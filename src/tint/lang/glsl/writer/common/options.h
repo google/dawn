@@ -157,22 +157,51 @@ struct Options {
         /// element extractions and a branchless scalar select chain.
         bool polyfill_bool_vec_dynamic_load = false;
 
-        /// Set to `true` to reject storage buffers whose estimated serialized member key length
-        /// exceeds 31 bytes to work around buffer truncation and stack buffer overflow bugs in the
-        /// PowerVR GLSL compiler (crbug.com/588864303).
-        bool limit_storage_buffer_key_length = false;
+        /// Set to `true` to reject storage buffers and workgroup variables whose estimated
+        /// serialized member key length exceeds 31 bytes to work around buffer truncation and stack
+        /// buffer overflow bugs in the PowerVR GLSL compiler (crbug.com/588864303).
+        bool limit_member_key_length = false;
 
         /// Set to `true` to polyfill `pow(x, y)` with `exp2(y * log2(x))`.
         /// Works around a shader compiler bug in Qualcomm's proprietary Adreno driver.
         bool polyfill_pow = false;
+
+        /// Set to `true` to guard dynamic control-flow conditions (`If`, `BreakIf`, `Switch`)
+        /// with a non-constant zero immediate. Works around shader compiler bugs in Mali, PowerVR,
+        /// and Qualcomm drivers.
+        bool guard_control_flow_conditions = false;
+
+        /// Set to `true` to insert a never-taken early return at the start of entry points when
+        /// the module declares a large function- or private-scope array. Works around a shader
+        /// compiler bug in Qualcomm's proprietary Adreno driver.
+        bool split_entry_block_for_large_arrays = false;
+
+        /// Set to `true` to guard conversions, pack/unpack/quantize/bitCount builtins, and
+        /// int->float / f16->int bitcasts with a non-constant zero immediate to work around
+        /// Mali `fold_combiners` and `transform_bitwise_cast` bugs.
+        bool guard_conversions_and_bitcasts = false;
+
+        /// Set to `true` to mix a non-constant zero immediate into the LHS of unsigned 32-bit
+        /// integer divide and modulo instructions. Works around a shader compiler bug in
+        /// Imagination/PowerVR drivers.
+        bool guard_u32_div_mod = false;
+
+        /// Set to `true` to wrap large function- and private-scope array variables in a struct.
+        /// Works around a shader compiler bug in Qualcomm's proprietary Adreno driver.
+        bool wrap_large_array_variables = false;
 
         /// Reflect the fields of this class so that it can be used by tint::ForeachField()
         TINT_REFLECT(Workarounds,
                      hoist_constant_array_initializers,
                      polyfill_pack_unpack_4x8_norm,
                      polyfill_bool_vec_dynamic_load,
-                     limit_storage_buffer_key_length,
-                     polyfill_pow);
+                     limit_member_key_length,
+                     polyfill_pow,
+                     guard_control_flow_conditions,
+                     split_entry_block_for_large_arrays,
+                     guard_conversions_and_bitcasts,
+                     guard_u32_div_mod,
+                     wrap_large_array_variables);
         TINT_REFLECT_HASH_CODE(Workarounds);
 
         bool operator==(const Workarounds&) const = default;
@@ -230,6 +259,9 @@ struct Options {
     /// Offsets of the minDepth and maxDepth immediate data.
     std::optional<RangeOffsets> depth_range_offsets;
 
+    /// Offset of the non-constant zero immediate data.
+    std::optional<uint32_t> non_constant_zero_offset;
+
     /// Vertex inputs to perform BGRA swizzle on.
     std::unordered_set<uint32_t> bgra_swizzle_locations;
 
@@ -271,6 +303,7 @@ struct Options {
                  first_vertex_offset,
                  first_instance_offset,
                  depth_range_offsets,
+                 non_constant_zero_offset,
                  bgra_swizzle_locations,
                  texture_builtins_from_uniform,
                  array_length_from_immediate,

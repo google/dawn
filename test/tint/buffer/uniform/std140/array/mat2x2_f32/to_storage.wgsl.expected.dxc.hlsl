@@ -24,9 +24,7 @@ void v_5(uint offset, float2x2 obj[4]) {
         break;
       }
       v((offset + (v_6 * 16u)), obj[v_6]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -42,9 +40,7 @@ ary_ret v_7(uint start_byte_offset) {
         break;
       }
       a[v_8] = v_1((start_byte_offset + (v_8 * 16u)));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   float2x2 v_9[4] = a;

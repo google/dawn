@@ -33,9 +33,7 @@ void main_inner(uint tint_local_index) {
       uint v_4 = (v_3 + 1u);
       in6[v_4] = uint16_t(0u);
       in6[(v_4 + 1u)] = uint16_t(0u);
-      {
-        idx = (idx + 64u);
-      }
+      idx = (idx + 64u);
     }
   }
   GroupMemoryBarrierWithGroupSync();

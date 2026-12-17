@@ -25,9 +25,7 @@ void tint_store_and_preserve_padding_1(uvec3 value_param[4]) {
         break;
       }
       v_1.inner.c[v_2] = value_param[v_2];
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -46,9 +44,7 @@ uvec3[4] v_3(uint start_byte_offset) {
         break;
       }
       a[v_4] = v.inner[((start_byte_offset + (v_4 * 16u)) / 16u)].xyz;
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   return a;
@@ -72,9 +68,7 @@ void foo_inner(uint tint_local_index) {
         break;
       }
       wbuffer.c[v_9] = uvec3(0u);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   barrier();

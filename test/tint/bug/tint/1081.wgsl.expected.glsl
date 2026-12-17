@@ -23,18 +23,17 @@ int main_inner(ivec3 x) {
       if ((r == 0)) {
         break;
       }
-      {
-        uint tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-      }
+      uint tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
     }
   }
+  int v = y;
   if (!(continue_execution)) {
     discard;
   }
-  return y;
+  return v;
 }
 void main() {
   main_loc2_Output = main_inner(tint_interstage_location1);

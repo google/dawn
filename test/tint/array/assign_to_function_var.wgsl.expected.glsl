@@ -31,9 +31,7 @@ ivec4[4] v_2(uint start_byte_offset) {
         break;
       }
       a[v_3] = ivec4(v.inner[((start_byte_offset + (v_3 * 16u)) / 16u)]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   return a;
@@ -65,9 +63,7 @@ void main_inner(uint tint_local_index) {
         break;
       }
       src_workgroup[v_4] = ivec4(0);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   barrier();

@@ -65,7 +65,6 @@ target_sources(webgpu_c_bundled PRIVATE
     GPUImportedAHB.cpp
     JNIContext.cpp
     JNIContext.h
-    Util.cpp
 )
 
 target_include_directories(webgpu_c_bundled PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${DAWN_BUILD_GEN_DIR}/cpp)

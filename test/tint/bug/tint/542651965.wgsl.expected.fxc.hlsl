@@ -14,9 +14,7 @@ void v(uint offset, float3 obj[3]) {
         break;
       }
       s.Store3((offset + (v_1 * 16u)), asuint(obj[v_1]));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -31,9 +29,7 @@ void v_2(uint offset, float3 obj[3][3]) {
       }
       float3 v_4[3] = obj[v_3];
       v((offset + (v_3 * 48u)), v_4);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -53,9 +49,7 @@ void v_6(uint offset, float3x3 obj[3]) {
         break;
       }
       v_5((offset + (v_7 * 48u)), obj[v_7]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -78,9 +72,7 @@ ary_ret v_11(uint offset) {
         break;
       }
       a[v_12] = asfloat(s.Load3((offset + (v_12 * 16u))));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   float3 v_13[3] = a;
@@ -99,9 +91,7 @@ ary_ret_1 v_14(uint offset) {
       }
       float3 v_16[3] = v_11((offset + (v_15 * 48u)));
       a[v_15] = v_16;
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   float3 v_17[3][3] = a;
@@ -123,9 +113,7 @@ ary_ret_2 v_19(uint offset) {
         break;
       }
       a[v_20] = v_18((offset + (v_20 * 48u)));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   float3x3 v_21[3] = a;

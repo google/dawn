@@ -210,11 +210,10 @@ CombinedLimits ReifyDefaultLimits(const CombinedLimits& limits, wgpu::FeatureLev
     return out;
 }
 
-MaybeValError ValidateAndUnpackLimitsIn(
-    const Limits* chainedLimits,
-    const std::unordered_set<wgpu::FeatureName>& supportedFeatures,
-    CombinedLimits* out,
-    bool allowExperimentalChains) {
+MaybeValError ValidateAndUnpackLimitsIn(const Limits* chainedLimits,
+                                        const FeaturesSet& supportedFeatures,
+                                        CombinedLimits* out,
+                                        bool allowExperimentalChains) {
     DAWN_ASSERT(chainedLimits != nullptr);
     DAWN_ASSERT(out != nullptr);
 
@@ -239,10 +238,6 @@ MaybeValError ValidateAndUnpackLimitsIn(
     // TODO(crbug.com/378361783): Add validation and default values to support requiring limits for
     // DawnTexelCopyBufferRowAlignmentLimits. Test this, see old test removed here:
     // https://dawn-review.googlesource.com/c/dawn/+/240934/11/src/dawn/tests/unittests/native/LimitsTests.cpp#b269
-    if (unpacked.Has<DawnTexelCopyBufferRowAlignmentLimits>()) {
-        dawn::WarningLog()
-            << "DawnTexelCopyBufferRowAlignmentLimits is not supported in required limits";
-    }
 
     if (unpacked.Has<DawnHostMappedPointerLimits>()) {
         dawn::WarningLog() << "DawnHostMappedPointerLimits is not supported in required limits";
