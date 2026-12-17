@@ -845,7 +845,7 @@ deps = {
 
   # V8 and its dependencies for standalone builds.
   'third_party/v8/src': {
-    'url': '{chromium_git}/v8/v8.git@9724f8b6fcd99c7f4bc0b60123d9bcf793cb933d',
+    'url': '{chromium_git}/v8/v8.git@18f0c8edf9056b39c928c6692d69589feb387065',
     'condition': 'dawn_standalone and checkout_v8',
   },
 
@@ -855,7 +855,7 @@ deps = {
   },
 
   'third_party/fast_float/src': {
-    'url': '{chromium_git}/external/github.com/fastfloat/fast_float.git@7b546290044a3ad1f44ca7a36f42356048cc4f57',
+    'url': '{chromium_git}/external/github.com/fastfloat/fast_float.git@dd25733fc73159330a883da357632ca517e17703',
     'condition': 'dawn_standalone and checkout_v8',
   },
 
@@ -880,7 +880,7 @@ deps = {
   },
 
   'third_party/boringssl/src': {
-    'url': '{boringssl_git}/boringssl.git@be872851b9e047f7ce775481d96454f66ac22f63',
+    'url': '{boringssl_git}/boringssl.git@7ed38a89a1a489d77f5d1de84c68b0e14d427f4b',
     'condition': 'dawn_standalone and checkout_v8',
   },
 
