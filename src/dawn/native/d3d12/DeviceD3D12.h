@@ -185,8 +185,7 @@ class Device final : public d3d::Device {
     void SetLabelImpl() override;
     ResultOrError<bool> ReduceMemoryUsageImpl() override;
 
-    // Those DXC methods are needed by d3d12::ShaderModule
-    ComPtr<IDxcLibrary> GetDxcLibrary() const;
+    // This DXC method is needed by d3d12::ShaderModule
     ComPtr<IDxcCompiler3> GetDxcCompiler() const;
 
     const PerStage<std::wstring>& GetDxcShaderProfiles() const;

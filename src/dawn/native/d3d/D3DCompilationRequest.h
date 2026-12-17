@@ -42,10 +42,8 @@
 
 namespace dawn::native::stream {
 
-// Define no-op serializations for pD3DCompile, IDxcLibrary, and IDxcCompiler3.
+// Define no-op serializations for pD3DCompile and IDxcCompiler3.
 // These are output-only interfaces used to generate bytecode.
-template <>
-inline void Stream<IDxcLibrary*>::Write(Sink*, IDxcLibrary* const&) {}
 template <>
 inline void Stream<IDxcCompiler3*>::Write(Sink*, IDxcCompiler3* const&) {}
 template <>
@@ -77,14 +75,13 @@ using InterStageShaderVariablesMask = std::bitset<tint::hlsl::writer::kMaxInterS
     X(bool, dumpShaders)                                                             \
     X(bool, dumpShadersOnFailure)
 
-#define D3D_BYTECODE_COMPILATION_REQUEST_MEMBERS(X)      \
-    X(bool, hasShaderF16Feature)                         \
-    X(uint32_t, compileFlags)                            \
-    X(Compiler, compiler)                                \
-    X(std::wstring_view, dxcShaderProfile)               \
-    X(std::string_view, fxcShaderProfile)                \
-    X(UnsafeUnserializedValue<pD3DCompile>, d3dCompile)  \
-    X(UnsafeUnserializedValue<IDxcLibrary*>, dxcLibrary) \
+#define D3D_BYTECODE_COMPILATION_REQUEST_MEMBERS(X)     \
+    X(bool, hasShaderF16Feature)                        \
+    X(uint32_t, compileFlags)                           \
+    X(Compiler, compiler)                               \
+    X(std::wstring_view, dxcShaderProfile)              \
+    X(std::string_view, fxcShaderProfile)               \
+    X(UnsafeUnserializedValue<pD3DCompile>, d3dCompile) \
     X(UnsafeUnserializedValue<IDxcCompiler3*>, dxcCompiler)
 
 DAWN_SERIALIZABLE(struct, HlslCompilationRequest, HLSL_COMPILATION_REQUEST_MEMBERS){};
