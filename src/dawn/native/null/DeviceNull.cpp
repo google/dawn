@@ -494,7 +494,9 @@ MaybeError Queue::WaitForIdleForDestructionImpl() {
 
 // ComputePipeline
 ResultOrUnknownError<Extent3D> ComputePipeline::InitializeImpl() {
+    // Keep the program alive for the duration of the function as error diagnostics reference it.
     const ProgrammableStage& computeStage = GetStage(SingleShaderStage::Compute);
+    auto inputProgram = computeStage.module->GetTintProgram();
 
     tint::null::writer::Options tintOptions;
     tintOptions.entry_point_name = computeStage.entryPoint;
@@ -509,8 +511,7 @@ ResultOrUnknownError<Extent3D> ComputePipeline::InitializeImpl() {
     };
 
     // Convert the AST program to an IR module.
-    auto ir = tint::wgsl::reader::ProgramToLoweredIR(computeStage.module->GetTintProgram()->program,
-                                                     irOptions);
+    auto ir = tint::wgsl::reader::ProgramToLoweredIR(inputProgram->program, irOptions);
     DAWN_INVALID_IF(ir != tint::Success, "An error occurred while generating Tint IR\n%s",
                     ir.Failure().reason);
 

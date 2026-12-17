@@ -30,8 +30,10 @@
 #pragma allow_unsafe_buffers
 #endif
 
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <functional>
 #include <limits>
@@ -45,6 +47,7 @@
 
 #include "src/dawn/common/Constants.h"
 #include "src/dawn/common/Math.h"
+#include "src/dawn/common/Range.h"
 #include "src/dawn/tests/DawnTest.h"
 #include "src/dawn/utils/ComboRenderPipelineDescriptor.h"
 #include "src/dawn/utils/TestUtils.h"
@@ -1302,6 +1305,114 @@ TEST_P(MultithreadCachingTests, RefAndReleaseCachedShaderModulesInParallel) {
     utils::RunInParallel(100, [this](uint32_t) {
         wgpu::ShaderModule csModule = CreateComputeShaderModule();
         EXPECT_NE(nullptr, csModule.Get());
+    });
+}
+
+// Regression test for crbug.com/596489068: race dropping the last external reference to a cached
+// ShaderModule (triggering WillDropLastExternalRef()) against recreating it and compiling a
+// pipeline whose override substitution fails and reads tint::Source::File during codegen.
+TEST_P(MultithreadCachingTests, CreateComputePipelineWhileDroppingCachedShaderModule) {
+    // The test works by oversubscribing the CPU, with two threads per HW thread and targeting the
+    // same ShaderModule internal object:
+    //
+    //  - T1 creates the module and immediately destroys it.
+    //  - T2 performs a pipeline compilation with it that will fail override substitution during
+    //    Tint backend codegen (Generate(), after ProgramToLoweredIR) due to a bad override.
+    //
+    // The goal is to make preemption happen such that the execution looks like:
+    //
+    //  - T1: Decrement and check the RefCount that keeps TintProgram alive.
+    //  - T2: Take a new Ref on the TintProgram, lower it to a tint::core::ir::Module (whose source
+    //    locations point into TintProgram's tint::Source::File), and drop the Ref.
+    //  - T1: Destroy the TintProgram in WillDropLastExternalRef().
+    //  - T2: The error in Tint's override substitution during Generate() references the source in
+    //    TintProgram after it is freed.
+    const uint32_t numShaders = std::max(1u, std::thread::hardware_concurrency());
+
+    // Create the ShaderModule objects for each thread and keep them alive in the in-memory cache by
+    // referencing them in a pipeline.
+    std::vector<std::string> shaders;
+    std::vector<wgpu::ComputePipeline> pipelinesReferencingShaders;
+    for (uint32_t i : Range(numShaders)) {
+        shaders.push_back("// " + std::to_string(i) + R"(
+            override n : u32 = 1u;
+            var<workgroup> arr : array<u32, n>;
+            @compute @workgroup_size(1) fn main() { _ = arr[0]; }
+        )");
+        wgpu::ConstantEntry validConstant;
+        validConstant.key = "n";
+        validConstant.value = 1.0;
+
+        wgpu::ComputePipelineDescriptor desc;
+        desc.compute.module = utils::CreateShaderModule(device, shaders.back());
+        desc.compute.constantCount = 1;
+        desc.compute.constants = &validConstant;
+        pipelinesReferencingShaders.push_back(device.CreateComputePipeline(&desc));
+    }
+
+    wgpu::ConstantEntry invalidConstant;
+    invalidConstant.key = "n";
+    invalidConstant.value = 0.0;
+
+    // Used by T1 to signal T2 when it is about to release the last external ShaderModule ref, so
+    // T2 starts pipeline compilation during that window. Padded to avoid false sharing across
+    // thread pairs.
+    struct alignas(64) PaddedAtomicBool {
+        std::atomic<bool> value{false};
+    };
+    std::vector<PaddedAtomicBool> isReleasingShader(numShaders);
+
+    // Try getting the race for 250ms. Detection rate drops a lot below that.
+    constexpr auto kDuration = std::chrono::milliseconds(250);
+    const auto deadline = std::chrono::steady_clock::now() + kDuration;
+
+    utils::RunInParallel(numShaders * 2, [&](uint32_t index) {
+        const uint32_t shaderIndex = index / 2;
+
+        if (index % 2 == 0) {
+            // T1: repeatedly acquire and drop the last external reference to the cached shader.
+            while (std::chrono::steady_clock::now() < deadline) {
+                wgpu::ShaderModule mod = utils::CreateShaderModule(device, shaders[shaderIndex]);
+                isReleasingShader[shaderIndex].value.store(true, std::memory_order_release);
+                mod = nullptr;
+                isReleasingShader[shaderIndex].value.store(false, std::memory_order_release);
+            }
+        } else {
+            // T2: compile a pipeline with a bad override when T1 appears stalled releasing it.
+            while (std::chrono::steady_clock::now() < deadline) {
+                // Wait until T1 is about to release the shader module.
+                while (!isReleasingShader[shaderIndex].value.load(std::memory_order_acquire)) {
+                    if (std::chrono::steady_clock::now() >= deadline) {
+                        return;
+                    }
+                }
+
+                // Only compile when T1 stays inside Release() longer than it would when
+                // unpreempted. This is necessary to keep the detection rate high (otherwise T2
+                // spends a lot more time doing unnecessary work and not racing usefully).
+                bool t1Stalled = true;
+                for (int spin = 0; spin < 200; ++spin) {
+                    if (!isReleasingShader[shaderIndex].value.load(std::memory_order_acquire)) {
+                        t1Stalled = false;
+                        break;
+                    }
+                }
+                if (!t1Stalled) {
+                    continue;
+                }
+
+                wgpu::ComputePipelineDescriptor badDesc;
+                badDesc.compute.module = utils::CreateShaderModule(device, shaders[shaderIndex]);
+                badDesc.compute.constantCount = 1;
+                badDesc.compute.constants = &invalidConstant;
+
+                device.PushErrorScope(wgpu::ErrorFilter::Validation);
+                device.CreateComputePipeline(&badDesc);
+                device.PopErrorScope(
+                    wgpu::CallbackMode::AllowSpontaneous,
+                    [](wgpu::PopErrorScopeStatus, wgpu::ErrorType, wgpu::StringView) {});
+            }
+        }
     });
 }
 
