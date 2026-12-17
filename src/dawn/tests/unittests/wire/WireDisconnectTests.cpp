@@ -25,7 +25,11 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+#include <string>
+#include <string_view>
+
 #include "dawn/wire/WireClient.h"
+#include "gtest/gtest-spi.h"
 #include "src/dawn/common/StringViewUtils.h"
 #include "src/dawn/tests/MockCallback.h"
 #include "src/dawn/tests/StringViewMatchers.h"
@@ -84,6 +88,25 @@ TEST_F(WireDisconnectTests, CallsDeviceLostCallback) {
         .Times(Exactly(1));
     GetWireClient()->Disconnect();
     GetWireClient()->Disconnect();
+}
+
+// Check that the device lost message explains that the connection was lost. In particular it must
+// not blame a dropped Instance, since the application still holds a valid reference to it.
+TEST_F(WireDisconnectTests, DeviceLostMessageIsConnectionLost) {
+    ASSERT_NE(instance, nullptr);
+
+    std::string lostMessage;
+    EXPECT_CALL(deviceLostCallback, Call(CHandleIs(device.Get()), _, _))
+        .WillOnce([&](const wgpu::Device&, wgpu::DeviceLostReason, wgpu::StringView message) {
+            lostMessage = std::string(std::string_view(message));
+        });
+    GetWireClient()->Disconnect();
+
+    // TODO(https://issues.chromium.org/issues/597046416): This is a known failure, the message is currently "A valid
+    // external Instance reference no longer exists.". Once fixed, replace this with the inner
+    // EXPECT_EQ.
+    EXPECT_NONFATAL_FAILURE(EXPECT_EQ(lostMessage, "GPU connection lost"),
+                            "A valid external Instance reference no longer exists.");
 }
 
 // Check that disconnecting the wire client after a device loss does not trigger the callback
