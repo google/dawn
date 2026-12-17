@@ -529,9 +529,8 @@ MaybeError Device::CopyFromStagingToTextureImpl(BufferBase* source,
         DAWN_GL_TRY(gl, BindBuffer(GL_PIXEL_UNPACK_BUFFER, buffer->GetHandle()));
         TexelCopyBufferLayout dataLayout = src;
         dataLayout.offset = 0;
-        DAWN_TRY(DoTexSubImage(gl, dst,
-                               reinterpret_cast<const void*>(static_cast<uintptr_t>(src.offset)),
-                               dataLayout, copySizePixels));
+        DAWN_TRY(
+            DoTexSubImageFromPixelUnpackBuffer(gl, dst, src.offset, dataLayout, copySizePixels));
         DAWN_GL_TRY(gl, BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0));
         return {};
     });

@@ -655,7 +655,8 @@ MaybeError Texture::ClearTexture(const OpenGLFunctions& gl,
                 }
 
                 textureCopy.origin.z = TexelCount{layer};
-                DAWN_TRY(DoTexSubImage(gl, textureCopy, clearData.data(), dataLayout, mipSize));
+                DAWN_TRY(DoTexSubImage(gl, textureCopy, Span<const std::byte>(clearData),
+                                       dataLayout, mipSize));
             }
         }
     }

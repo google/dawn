@@ -31,7 +31,9 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "partition_alloc/pointers/raw_ptr.h"
@@ -59,6 +61,7 @@
 #include "src/dawn/native/opengl/TextureGL.h"
 #include "src/dawn/native/opengl/UtilsGL.h"
 #include "src/utils/numeric.h"
+#include "src/utils/saturating.h"
 
 namespace dawn::native::opengl {
 
@@ -939,11 +942,11 @@ MaybeError CommandBuffer::RecordCommands(const OpenGLFunctions& gl) {
                     DAWN_GL_TRY(gl, BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0));
 
                     SwizzleBGRA8Texels(data, dataLayout, copySize);
-                    DAWN_TRY(DoTexSubImage(gl, dst, data.data(), dataLayout, copy->copySize));
+                    DAWN_TRY(DoTexSubImage(gl, dst, Span<const std::byte>(data), dataLayout,
+                                           copy->copySize));
                 } else {
-                    DAWN_TRY(DoTexSubImage(
-                        gl, dst, reinterpret_cast<const void*>(checked_cast<uintptr_t>(src.offset)),
-                        dataLayout, copy->copySize));
+                    DAWN_TRY(DoTexSubImageFromPixelUnpackBuffer(gl, dst, src.offset, dataLayout,
+                                                                copy->copySize));
                     DAWN_GL_TRY(gl, BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0));
                 }
 
@@ -1823,22 +1826,73 @@ void SwizzleBGRA8Texels(Span<std::byte> data,
     }
 }
 
-MaybeError DoTexSubImage(const OpenGLFunctions& gl,
-                         const TextureCopy& destination,
-                         const void* data,
-                         const TexelCopyBufferLayout& dataLayout,
-                         const TexelExtent3D& copySize) {
+namespace {
+
+// Byte offsets and sizes are computed with saturating arithmetic: a computation that overflows
+// produces the maximum uint64_t, which is always out of bounds, instead of wrapping around to a
+// small value that could be in bounds.
+using ByteCount = Saturating<uint64_t>;
+
+// The texel data read by glTexSubImage* and glCompressedTexSubImage*. Their `data` argument is
+// either a pointer to client memory, or a byte offset in the buffer bound to
+// GL_PIXEL_UNPACK_BUFFER:
+//  - Client memory is tracked as a Span, so that all the ranges that GL is asked to read are
+//    bounds-checked against the data provided by the caller.
+//  - Pixel unpack buffer offsets are tracked as integers because they aren't pointers (and pointer
+//    arithmetic from a null pointer is undefined behavior). GL generates GL_INVALID_OPERATION
+//    instead of reading past the end of the buffer, so no size is tracked.
+class TexelDataSource {
+  public:
+    static TexelDataSource FromClientMemory(Span<const std::byte> data) {
+        return TexelDataSource(Storage(data));
+    }
+    static TexelDataSource FromPixelUnpackBuffer(uint64_t offset) {
+        return TexelDataSource(Storage(offset));
+    }
+
+    // Returns the data starting `byteCount` bytes after the start of this data. Crashes if that's
+    // past the end of client memory.
+    TexelDataSource Skip(ByteCount byteCount) const {
+        if (const auto* data = std::get_if<Span<const std::byte>>(&mStorage)) {
+            return FromClientMemory(data->subspan(checked_cast<size_t>(uint64_t{byteCount})));
+        }
+        return FromPixelUnpackBuffer(uint64_t{ByteCount(std::get<uint64_t>(mStorage)) + byteCount});
+    }
+
+    // Returns the `data` argument for a GL call that reads `byteCount` bytes from the start of this
+    // data. Crashes if client memory contains less than `byteCount` bytes, or if the end of the
+    // range read in the pixel unpack buffer overflowed.
+    const void* GetGLData(ByteCount byteCount) const {
+        if (const auto* data = std::get_if<Span<const std::byte>>(&mStorage)) {
+            return data->first(checked_cast<size_t>(uint64_t{byteCount})).data();
+        }
+        const uint64_t offset = std::get<uint64_t>(mStorage);
+        DAWN_CHECK(ByteCount(offset) + byteCount < ByteCount(std::numeric_limits<uint64_t>::max()));
+        return reinterpret_cast<const void*>(checked_cast<uintptr_t>(offset));
+    }
+
+  private:
+    using Storage = std::variant<Span<const std::byte>, uint64_t>;
+    explicit TexelDataSource(Storage storage) : mStorage(storage) {}
+
+    Storage mStorage;
+};
+
+MaybeError DoTexSubImageImpl(const OpenGLFunctions& gl,
+                             const TextureCopy& destination,
+                             const TexelDataSource& source,
+                             const TexelCopyBufferLayout& dataLayout,
+                             const TexelExtent3D& copySize) {
+    if (copySize.IsEmpty()) {
+        // Nothing to upload. The computations of the ranges of data read by GL below assume that
+        // there is at least one row in one slice.
+        return {};
+    }
+
     Texture* texture = ToBackend(destination.texture);
 
     const GLFormat& format = texture->GetGLFormat();
     GLenum target = texture->GetGLTarget();
-    // |data| may be either a host pointer (WriteTexture / ClearTexture) or a PBO byte offset
-    // starting at 0 (CopyBufferToTexture / CopyFromStagingToTexture). Callers validate that
-    // dataLayout.offset and the copied range fit within the source buffer or host data. Use
-    // uintptr_t arithmetic so advancing from a 0 PBO offset does not trigger UBSan
-    // nullptr-plus-offset undefined behavior.
-    const uintptr_t dataAddr =
-        reinterpret_cast<uintptr_t>(data) + checked_cast<uintptr_t>(dataLayout.offset);
     DAWN_GL_TRY(gl, ActiveTexture(GL_TEXTURE0));
     DAWN_GL_TRY(gl, BindTexture(target, texture->GetTextureHandle()));
     const TypedTexelBlockInfo& blockInfo = GetBlockInfo(destination);
@@ -1849,11 +1903,32 @@ MaybeError DoTexSubImage(const OpenGLFunctions& gl,
     // Note: bytesPerRow is not necessarily a multiple of block size because WriteTexture is
     // directly implemented by the GL backend and doesn't have alignment constraints for
     // bytesPerRow.
-    const uintptr_t bytesPerRow = checked_cast<uintptr_t>(dataLayout.bytesPerRow);
-    // Multiply before checked_cast<uintptr_t> so single-slice copies (slice == 0) with an unused
-    // large rowsPerImage cannot fail checked_cast on 32-bit platforms.
-    auto GetSliceAddress = [dataAddr, bytesPerImage](TexelCount slice) -> uintptr_t {
-        return dataAddr + checked_cast<uintptr_t>(static_cast<uint64_t>(slice) * bytesPerImage);
+    const uint64_t bytesPerRow = dataLayout.bytesPerRow;
+
+    // The data is made of slices that start every `bytesPerImage` bytes. Each slice is made of
+    // rows of blocks that start every `bytesPerRow` bytes, and each row contains `rowSize` bytes
+    // of blocks. The last row of the last slice isn't padded so the callers are only required to
+    // provide `allSlicesSize` bytes of data (after dataLayout.offset). Every `data` argument
+    // passed to GL is created with TexelDataSource::GetGLData() with the number of bytes that the
+    // GL call reads, so that uploads from client memory never read out of bounds.
+    const TexelDataSource data = source.Skip(dataLayout.offset);
+    const uint64_t rowSize = blockInfo.ToBytes(blockCopySize.width);
+    const uint64_t rowCount = uint64_t{blockCopySize.height};
+    const uint64_t sliceCount = uint64_t{copySize.depthOrArrayLayers};
+    // rowCount and bytesPerRow fit in 32 bits so only the addition can overflow.
+    const ByteCount sliceSize = ByteCount((rowCount - 1) * bytesPerRow) + rowSize;
+    // Slice 0 doesn't use bytesPerImage, so that single-slice copies work with an unused large
+    // rowsPerImage.
+    auto GetSlice = [&](TexelCount slice) -> TexelDataSource {
+        return data.Skip(ByteCount(uint64_t{slice}) * bytesPerImage);
+    };
+    auto GetRow = [&](const TexelDataSource& slice, uint64_t row) -> TexelDataSource {
+        // row and bytesPerRow fit in 32 bits so this cannot overflow.
+        DAWN_ASSERT(row < rowCount);
+        return slice.Skip(row * bytesPerRow);
+    };
+    auto GetAllSlicesGLData = [&]() -> const void* {
+        return data.GetGLData(ByteCount(sliceCount - 1) * bytesPerImage + sliceSize);
     };
 
     TexelCount x = destination.origin.x;
@@ -1861,7 +1936,6 @@ MaybeError DoTexSubImage(const OpenGLFunctions& gl,
     TexelCount z = destination.origin.z;
 
     if (texture->GetFormat().isCompressed) {
-        size_t rowSize = checked_cast<size_t>(blockInfo.ToBytes(blockCopySize.width));
         TexelExtent3D virtSize = texture->GetMipLevelSingleSubresourceVirtualSize(
             destination.mipLevel, destination.aspect);
         const TexelCount width = std::min(copySize.width, virtSize.width - x);
@@ -1875,9 +1949,8 @@ MaybeError DoTexSubImage(const OpenGLFunctions& gl,
         if (bytesPerRow % blockInfo.byteSize == 0 && gl.GetVersion().IsDesktop()) {
             const BlockCount blocksPerRow = blockInfo.BytesToBlocks(bytesPerRow);
 
-            size_t imageSize =
-                rowSize * checked_cast<size_t>(blockInfo.ToBytes(blockCopySize.height *
-                                                                 blockCopySize.depthOrArrayLayers));
+            const GLsizei imageSize =
+                checked_cast<GLsizei>(uint64_t{ByteCount(rowSize) * rowCount * sliceCount});
 
             const TexelCount height = std::min(copySize.height, virtSize.height - y);
 
@@ -1896,21 +1969,19 @@ MaybeError DoTexSubImage(const OpenGLFunctions& gl,
                                     target, destination.mipLevel, dchecked_cast<uint32_t>(x),
                                     dchecked_cast<uint32_t>(y), dchecked_cast<uint32_t>(width),
                                     dchecked_cast<uint32_t>(height), format.internalFormat,
-                                    checked_cast<GLsizei>(imageSize),
-                                    reinterpret_cast<const void*>(dataAddr)));
+                                    imageSize, data.GetGLData(sliceSize)));
             } else if (target == GL_TEXTURE_CUBE_MAP) {
                 DAWN_ASSERT(texture->GetArrayLayers() == 6);
                 TexelCount baseLayer = destination.origin.z;
                 for (TexelCount l{0u}; l < copySize.depthOrArrayLayers; ++l) {
                     GLenum cubeMapTarget =
                         GL_TEXTURE_CUBE_MAP_POSITIVE_X + dchecked_cast<uint32_t>(baseLayer + l);
-                    DAWN_GL_TRY(gl,
-                                CompressedTexSubImage2D(
-                                    cubeMapTarget, destination.mipLevel, dchecked_cast<uint32_t>(x),
-                                    dchecked_cast<uint32_t>(y), dchecked_cast<uint32_t>(width),
-                                    dchecked_cast<uint32_t>(height), format.internalFormat,
-                                    checked_cast<GLsizei>(imageSize),
-                                    reinterpret_cast<const void*>(GetSliceAddress(l))));
+                    DAWN_GL_TRY(
+                        gl, CompressedTexSubImage2D(
+                                cubeMapTarget, destination.mipLevel, dchecked_cast<uint32_t>(x),
+                                dchecked_cast<uint32_t>(y), dchecked_cast<uint32_t>(width),
+                                dchecked_cast<uint32_t>(height), format.internalFormat, imageSize,
+                                GetSlice(l).GetGLData(sliceSize)));
                 }
             } else {
                 DAWN_GL_TRY(
@@ -1922,8 +1993,7 @@ MaybeError DoTexSubImage(const OpenGLFunctions& gl,
                                     dchecked_cast<uint32_t>(y), dchecked_cast<uint32_t>(z),
                                     dchecked_cast<uint32_t>(width), dchecked_cast<uint32_t>(height),
                                     dchecked_cast<uint32_t>(copySize.depthOrArrayLayers),
-                                    format.internalFormat, checked_cast<GLsizei>(imageSize),
-                                    reinterpret_cast<const void*>(dataAddr)));
+                                    format.internalFormat, imageSize, GetAllSlicesGLData()));
                 DAWN_GL_TRY(gl, PixelStorei(GL_UNPACK_IMAGE_HEIGHT, 0));
             }
 
@@ -1934,43 +2004,46 @@ MaybeError DoTexSubImage(const OpenGLFunctions& gl,
             DAWN_GL_TRY(gl, PixelStorei(GL_UNPACK_COMPRESSED_BLOCK_DEPTH, 0));
         } else {
             if (target == GL_TEXTURE_2D) {
-                uintptr_t d = dataAddr;
+                const TexelDataSource slice = data;
+                uint64_t row = 0;
 
                 for (; y < destination.origin.y + copySize.height; y += blockInfo.height) {
                     TexelCount height = std::min(blockInfo.height, virtSize.height - y);
-                    DAWN_GL_TRY(
-                        gl, CompressedTexSubImage2D(
-                                target, destination.mipLevel, dchecked_cast<uint32_t>(x),
-                                dchecked_cast<uint32_t>(y), dchecked_cast<uint32_t>(width),
-                                dchecked_cast<uint32_t>(height), format.internalFormat,
-                                checked_cast<GLsizei>(rowSize), reinterpret_cast<const void*>(d)));
-                    d += bytesPerRow;
+                    DAWN_GL_TRY(gl, CompressedTexSubImage2D(
+                                        target, destination.mipLevel, dchecked_cast<uint32_t>(x),
+                                        dchecked_cast<uint32_t>(y), dchecked_cast<uint32_t>(width),
+                                        dchecked_cast<uint32_t>(height), format.internalFormat,
+                                        checked_cast<GLsizei>(rowSize),
+                                        GetRow(slice, row).GetGLData(rowSize)));
+                    ++row;
                 }
             } else if (target == GL_TEXTURE_CUBE_MAP) {
                 DAWN_ASSERT(texture->GetArrayLayers() == 6);
                 TexelCount baseLayer = destination.origin.z;
                 for (TexelCount l{0u}; l < copySize.depthOrArrayLayers; ++l) {
-                    uintptr_t d = GetSliceAddress(l);
+                    const TexelDataSource slice = GetSlice(l);
+                    uint64_t row = 0;
                     GLenum cubeMapTarget =
                         GL_TEXTURE_CUBE_MAP_POSITIVE_X + dchecked_cast<uint32_t>(baseLayer + l);
                     for (y = destination.origin.y; y < destination.origin.y + copySize.height;
                          y += blockInfo.height) {
                         TexelCount height = std::min(blockInfo.height, virtSize.height - y);
                         DAWN_GL_TRY(
-                            gl,
-                            CompressedTexSubImage2D(
-                                cubeMapTarget, destination.mipLevel, dchecked_cast<uint32_t>(x),
-                                dchecked_cast<uint32_t>(y), dchecked_cast<uint32_t>(width),
-                                dchecked_cast<uint32_t>(height), format.internalFormat,
-                                checked_cast<GLsizei>(rowSize), reinterpret_cast<const void*>(d)));
-                        d += bytesPerRow;
+                            gl, CompressedTexSubImage2D(
+                                    cubeMapTarget, destination.mipLevel, dchecked_cast<uint32_t>(x),
+                                    dchecked_cast<uint32_t>(y), dchecked_cast<uint32_t>(width),
+                                    dchecked_cast<uint32_t>(height), format.internalFormat,
+                                    checked_cast<GLsizei>(rowSize),
+                                    GetRow(slice, row).GetGLData(rowSize)));
+                        ++row;
                     }
                 }
             } else {
                 DAWN_ASSERT(target == GL_TEXTURE_3D || target == GL_TEXTURE_2D_ARRAY ||
                             target == GL_TEXTURE_CUBE_MAP_ARRAY);
                 for (TexelCount l{0u}; l < copySize.depthOrArrayLayers; ++l) {
-                    uintptr_t d = GetSliceAddress(l);
+                    const TexelDataSource slice = GetSlice(l);
+                    uint64_t row = 0;
 
                     for (y = destination.origin.y; y < destination.origin.y + copySize.height;
                          y += blockInfo.height) {
@@ -1981,8 +2054,8 @@ MaybeError DoTexSubImage(const OpenGLFunctions& gl,
                                     dchecked_cast<uint32_t>(y), dchecked_cast<uint32_t>(z + l),
                                     dchecked_cast<uint32_t>(width), dchecked_cast<uint32_t>(height),
                                     1, format.internalFormat, checked_cast<GLsizei>(rowSize),
-                                    reinterpret_cast<const void*>(d)));
-                        d += bytesPerRow;
+                                    GetRow(slice, row).GetGLData(rowSize)));
+                        ++row;
                     }
                 }
             }
@@ -2009,19 +2082,19 @@ MaybeError DoTexSubImage(const OpenGLFunctions& gl,
                     gl, TexSubImage2D(target, destination.mipLevel, dchecked_cast<uint32_t>(x),
                                       dchecked_cast<uint32_t>(y), dchecked_cast<uint32_t>(width),
                                       dchecked_cast<uint32_t>(height), adjustedFormat, format.type,
-                                      reinterpret_cast<const void*>(dataAddr)));
+                                      data.GetGLData(sliceSize)));
             } else if (target == GL_TEXTURE_CUBE_MAP) {
                 DAWN_ASSERT(texture->GetArrayLayers() == 6);
                 TexelCount baseLayer = destination.origin.z;
                 for (TexelCount l{0u}; l < copySize.depthOrArrayLayers; ++l) {
                     GLenum cubeMapTarget =
                         GL_TEXTURE_CUBE_MAP_POSITIVE_X + dchecked_cast<uint32_t>(baseLayer + l);
-                    DAWN_GL_TRY(gl,
-                                TexSubImage2D(
-                                    cubeMapTarget, destination.mipLevel, dchecked_cast<uint32_t>(x),
-                                    dchecked_cast<uint32_t>(y), dchecked_cast<uint32_t>(width),
-                                    dchecked_cast<uint32_t>(height), adjustedFormat, format.type,
-                                    reinterpret_cast<const void*>(GetSliceAddress(l))));
+                    DAWN_GL_TRY(
+                        gl, TexSubImage2D(cubeMapTarget, destination.mipLevel,
+                                          dchecked_cast<uint32_t>(x), dchecked_cast<uint32_t>(y),
+                                          dchecked_cast<uint32_t>(width),
+                                          dchecked_cast<uint32_t>(height), adjustedFormat,
+                                          format.type, GetSlice(l).GetGLData(sliceSize)));
                 }
             } else {
                 DAWN_ASSERT(target == GL_TEXTURE_3D || target == GL_TEXTURE_2D_ARRAY ||
@@ -2030,57 +2103,59 @@ MaybeError DoTexSubImage(const OpenGLFunctions& gl,
                     gl,
                     PixelStorei(GL_UNPACK_IMAGE_HEIGHT,
                                 dchecked_cast<uint32_t>(blockInfo.ToTexelHeight(rowsPerImage))));
-                DAWN_GL_TRY(
-                    gl, TexSubImage3D(
-                            target, destination.mipLevel, dchecked_cast<uint32_t>(x),
-                            dchecked_cast<uint32_t>(y), dchecked_cast<uint32_t>(z),
-                            dchecked_cast<uint32_t>(width), dchecked_cast<uint32_t>(height),
-                            dchecked_cast<uint32_t>(copySize.depthOrArrayLayers), adjustedFormat,
-                            format.type, reinterpret_cast<const void*>(dataAddr)));
+                DAWN_GL_TRY(gl, TexSubImage3D(
+                                    target, destination.mipLevel, dchecked_cast<uint32_t>(x),
+                                    dchecked_cast<uint32_t>(y), dchecked_cast<uint32_t>(z),
+                                    dchecked_cast<uint32_t>(width), dchecked_cast<uint32_t>(height),
+                                    dchecked_cast<uint32_t>(copySize.depthOrArrayLayers),
+                                    adjustedFormat, format.type, GetAllSlicesGLData()));
                 DAWN_GL_TRY(gl, PixelStorei(GL_UNPACK_IMAGE_HEIGHT, 0));
             }
             DAWN_GL_TRY(gl, PixelStorei(GL_UNPACK_ROW_LENGTH, 0));
             DAWN_GL_TRY(gl, PixelStorei(GL_UNPACK_ALIGNMENT, 4));  // Reset to default
         } else {
             if (target == GL_TEXTURE_2D) {
-                uintptr_t d = dataAddr;
+                const TexelDataSource slice = data;
+                uint64_t row = 0;
                 for (; y < destination.origin.y + height; ++y) {
                     DAWN_GL_TRY(
                         gl, TexSubImage2D(target, destination.mipLevel, dchecked_cast<uint32_t>(x),
                                           dchecked_cast<uint32_t>(y),
                                           dchecked_cast<uint32_t>(width), 1, adjustedFormat,
-                                          format.type, reinterpret_cast<const void*>(d)));
-                    d += bytesPerRow;
+                                          format.type, GetRow(slice, row).GetGLData(rowSize)));
+                    ++row;
                 }
             } else if (target == GL_TEXTURE_CUBE_MAP) {
                 DAWN_ASSERT(texture->GetArrayLayers() == 6);
                 TexelCount baseLayer = destination.origin.z;
                 for (TexelCount l{0u}; l < copySize.depthOrArrayLayers; ++l) {
-                    uintptr_t d = GetSliceAddress(l);
+                    const TexelDataSource slice = GetSlice(l);
+                    uint64_t row = 0;
                     GLenum cubeMapTarget =
                         GL_TEXTURE_CUBE_MAP_POSITIVE_X + dchecked_cast<uint32_t>(baseLayer + l);
                     for (y = destination.origin.y; y < destination.origin.y + height; ++y) {
-                        DAWN_GL_TRY(
-                            gl, TexSubImage2D(
-                                    cubeMapTarget, destination.mipLevel, dchecked_cast<uint32_t>(x),
-                                    dchecked_cast<uint32_t>(y), dchecked_cast<uint32_t>(width), 1,
-                                    adjustedFormat, format.type, reinterpret_cast<const void*>(d)));
-                        d += bytesPerRow;
+                        DAWN_GL_TRY(gl, TexSubImage2D(
+                                            cubeMapTarget, destination.mipLevel,
+                                            dchecked_cast<uint32_t>(x), dchecked_cast<uint32_t>(y),
+                                            dchecked_cast<uint32_t>(width), 1, adjustedFormat,
+                                            format.type, GetRow(slice, row).GetGLData(rowSize)));
+                        ++row;
                     }
                 }
             } else {
                 DAWN_ASSERT(target == GL_TEXTURE_3D || target == GL_TEXTURE_2D_ARRAY ||
                             target == GL_TEXTURE_CUBE_MAP_ARRAY);
                 for (TexelCount l{0u}; l < copySize.depthOrArrayLayers; ++l) {
-                    uintptr_t d = GetSliceAddress(l);
+                    const TexelDataSource slice = GetSlice(l);
+                    uint64_t row = 0;
                     for (y = destination.origin.y; y < destination.origin.y + height; ++y) {
                         DAWN_GL_TRY(gl,
                                     TexSubImage3D(
                                         target, destination.mipLevel, dchecked_cast<uint32_t>(x),
                                         dchecked_cast<uint32_t>(y), dchecked_cast<uint32_t>(z + l),
                                         dchecked_cast<uint32_t>(width), 1, 1, adjustedFormat,
-                                        format.type, reinterpret_cast<const void*>(d)));
-                        d += bytesPerRow;
+                                        format.type, GetRow(slice, row).GetGLData(rowSize)));
+                        ++row;
                     }
                 }
             }
@@ -2088,6 +2163,26 @@ MaybeError DoTexSubImage(const OpenGLFunctions& gl,
     }
 
     return {};
+}
+
+}  // anonymous namespace
+
+MaybeError DoTexSubImage(const OpenGLFunctions& gl,
+                         const TextureCopy& destination,
+                         Span<const std::byte> data,
+                         const TexelCopyBufferLayout& dataLayout,
+                         const TexelExtent3D& copySize) {
+    return DoTexSubImageImpl(gl, destination, TexelDataSource::FromClientMemory(data), dataLayout,
+                             copySize);
+}
+
+MaybeError DoTexSubImageFromPixelUnpackBuffer(const OpenGLFunctions& gl,
+                                              const TextureCopy& destination,
+                                              uint64_t bufferOffset,
+                                              const TexelCopyBufferLayout& dataLayout,
+                                              const TexelExtent3D& copySize) {
+    return DoTexSubImageImpl(gl, destination, TexelDataSource::FromPixelUnpackBuffer(bufferOffset),
+                             dataLayout, copySize);
 }
 
 }  // namespace dawn::native::opengl

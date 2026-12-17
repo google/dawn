@@ -201,7 +201,7 @@ MaybeError Queue::WriteTextureImpl(const TexelCopyTextureInfo& destination,
             if (ensureInitialized) {
                 DAWN_TRY(dest->EnsureSubresourceContentInitialized(gl, range));
             }
-            return DoTexSubImage(gl, textureCopy, data.data(), dataLayout, writeSizePixel);
+            return DoTexSubImage(gl, textureCopy, data, dataLayout, writeSizePixel);
         });
 }
 

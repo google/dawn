@@ -53,13 +53,22 @@ class CommandBuffer final : public CommandBufferBase {
                                 PassIndex renderPassIndex);
 };
 
-// Like glTexSubImage*, the "data" argument is either a pointer to image data or
-// an offset if a PBO is bound.
+// Uploads the texels of `copySize` laid out in `data` by `dataLayout` to `destination` with
+// glTexSubImage*, reading `data` as client memory: no buffer must be bound to
+// GL_PIXEL_UNPACK_BUFFER. Crashes instead of reading out of bounds if `data` is too small.
 MaybeError DoTexSubImage(const OpenGLFunctions& gl,
                          const TextureCopy& destination,
-                         const void* data,
+                         Span<const std::byte> data,
                          const TexelCopyBufferLayout& dataLayout,
                          const TexelExtent3D& copySize);
+
+// Same as DoTexSubImage but reads the texels from the buffer bound to GL_PIXEL_UNPACK_BUFFER,
+// starting `bufferOffset` + `dataLayout.offset` bytes in the buffer.
+MaybeError DoTexSubImageFromPixelUnpackBuffer(const OpenGLFunctions& gl,
+                                              const TextureCopy& destination,
+                                              uint64_t bufferOffset,
+                                              const TexelCopyBufferLayout& dataLayout,
+                                              const TexelExtent3D& copySize);
 
 // Returns true if `texture` is a bgra8unorm texture stored as GL_RGBA8 with its channels in RGBA
 // order (OpenGL ES without BGRA textures), so texel data must be swizzled before being uploaded.
