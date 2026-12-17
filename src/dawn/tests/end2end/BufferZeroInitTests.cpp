@@ -30,6 +30,8 @@
 #pragma allow_unsafe_buffers
 #endif
 
+#include <array>
+#include <cstring>
 #include <utility>
 #include <vector>
 
@@ -1405,6 +1407,97 @@ TEST_P(BufferZeroInitTest, PaddingInitialized) {
 
                 constexpr utils::RGBA8 kExpectedPixelValue = {0, 255, 0, 255};
                 EXPECT_PIXEL_RGBA8_EQ(kExpectedPixelValue, colorAttachment, 0, 0);
+            }
+        }
+    }
+}
+
+// Test that the padding after a buffer allocation is initialized to 0 when the whole (logical)
+// buffer is written at once (with WriteBuffer or mappedAtCreation), which skips the lazy clear of
+// the buffer. This includes zero-sized buffers, for which the whole allocation is padding.
+// A vertex + uniform buffer of at most 4 bytes is padded in some backends (e.g. to 16 bytes in
+// OpenGL). The test then indexes off the end of the vertex buffer in indexed draw calls. A backend
+// which implements robust buffer access via clamping to the allocation should still see zeros in
+// the padding.
+// Regression test for https://crbug.com/574303076
+TEST_P(BufferZeroInitTest, PaddingInitializedAfterFullWrite) {
+    constexpr wgpu::TextureFormat kColorAttachmentFormat = wgpu::TextureFormat::RGBA8Unorm;
+    constexpr wgpu::VertexFormat kVertexFormat = wgpu::VertexFormat::Unorm8x4;
+    constexpr uint32_t kVertexSize = 4u;
+    DAWN_ASSERT(utils::VertexFormatSize(kVertexFormat) == kVertexSize);
+
+    // Out-of-bounds vertex fetches may also return (0, 0, 0, 1).
+    wgpu::RenderPipeline renderPipeline =
+        CreateRenderPipelineForTest(R"(
+            struct VertexOut {
+                @location(0) color : vec4f,
+                @builtin(position) position : vec4f,
+            }
+
+            @vertex fn main(@location(0) value : vec4f) -> VertexOut {
+                var output : VertexOut;
+                if (all(value.xyz == vec3f(0.0, 0.0, 0.0)) && (value.w == 0.0 || value.w == 1.0)) {
+                    output.color = vec4f(0.0, 1.0, 0.0, 1.0);
+                } else {
+                    output.color = vec4f(1.0, 0.0, 0.0, 1.0);
+                }
+                output.position = vec4f(0.0, 0.0, 0.0, 1.0);
+                return output;
+            })",
+                                    /* vertexBufferCount */ 1u, kVertexFormat);
+
+    const std::array<uint8_t, kVertexSize> kZeros = {};
+
+    for (bool mappedAtCreation : {false, true}) {
+        for (uint64_t bufferSize : {uint64_t{0}, uint64_t{kVertexSize}}) {
+            SCOPED_TRACE(testing::Message() << "mappedAtCreation: " << mappedAtCreation
+                                            << ", bufferSize: " << bufferSize);
+
+            // Create a vertex buffer holding at most a single vertex attribute. Uniform usage is
+            // added to force more padding in the backend allocation.
+            wgpu::Buffer vertexBuffer = CreateBuffer(
+                bufferSize,
+                wgpu::BufferUsage::Vertex | wgpu::BufferUsage::Uniform | wgpu::BufferUsage::CopyDst,
+                mappedAtCreation);
+
+            // Overwrite the whole buffer from the point-of-view of the API.
+            if (mappedAtCreation) {
+                if (bufferSize > 0) {
+                    memcpy(vertexBuffer.GetMappedRange(), kZeros.data(), bufferSize);
+                }
+                vertexBuffer.Unmap();
+            } else if (bufferSize > 0) {
+                // No lazy clear is needed.
+                EXPECT_LAZY_CLEAR(0u,
+                                  queue.WriteBuffer(vertexBuffer, 0, kZeros.data(), bufferSize));
+            } else {
+                queue.WriteBuffer(vertexBuffer, 0, kZeros.data(), 0);
+            }
+
+            // Index into the padding of the allocation (if any), past the end of the vertex
+            // buffer.
+            for (uint32_t index : {0u, 1u, 2u, 3u}) {
+                wgpu::Buffer indexBuffer = utils::CreateBufferFromData<uint32_t>(
+                    device, wgpu::BufferUsage::Index, {index});
+
+                wgpu::Texture colorAttachment =
+                    CreateAndInitializeTexture({1, 1, 1}, kColorAttachmentFormat);
+                utils::ComboRenderPassDescriptor renderPassDescriptor(
+                    {colorAttachment.CreateView()});
+
+                wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+                wgpu::RenderPassEncoder renderPass = encoder.BeginRenderPass(&renderPassDescriptor);
+                renderPass.SetVertexBuffer(0, vertexBuffer);
+                renderPass.SetIndexBuffer(indexBuffer, wgpu::IndexFormat::Uint32);
+                renderPass.SetPipeline(renderPipeline);
+                renderPass.DrawIndexed(1);
+                renderPass.End();
+                wgpu::CommandBuffer commandBuffer = encoder.Finish();
+                queue.Submit(1, &commandBuffer);
+
+                constexpr utils::RGBA8 kExpectedPixelValue = {0, 255, 0, 255};
+                EXPECT_PIXEL_RGBA8_EQ(kExpectedPixelValue, colorAttachment, 0, 0)
+                    << "index " << index;
             }
         }
     }

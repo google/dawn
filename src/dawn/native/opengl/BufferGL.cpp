@@ -28,6 +28,7 @@
 #include "src/dawn/native/opengl/BufferGL.h"
 
 #include <algorithm>
+#include <array>
 #include <utility>
 #include <vector>
 
@@ -84,6 +85,21 @@ ResultOrError<Ref<Buffer>> Buffer::Create(Device* device,
             DAWN_GL_TRY_ALWAYS_CHECK(
                 gl, BufferData(GL_ARRAY_BUFFER, checked_cast<GLsizeiptr>(allocatedSize), nullptr,
                                GL_STATIC_DRAW));
+        }
+
+        // Always initialize the padding bytes to zero. They are never written by the application
+        // but are visible to it (e.g. vertex fetches are clamped to the allocated size, and
+        // uniform bindings are rounded up to 16 bytes). Lazy initialization is skipped when the
+        // whole logical size of the buffer is overwritten, so the padding must be cleared at
+        // creation.
+        const uint64_t paddingOffset = buffer->GetSize();
+        if (allocatedSize > paddingOffset) {
+            // The padding is at most 16 bytes (a zero-sized uniform buffer).
+            static constexpr std::array<uint8_t, 16> kZeros = {};
+            const uint64_t paddingSize = allocatedSize - paddingOffset;
+            DAWN_ASSERT(paddingSize <= kZeros.size());
+            DAWN_GL_TRY(gl, BufferSubData(GL_ARRAY_BUFFER, checked_cast<GLintptr>(paddingOffset),
+                                          checked_cast<GLsizeiptr>(paddingSize), kZeros.data()));
         }
         return {};
     }));
