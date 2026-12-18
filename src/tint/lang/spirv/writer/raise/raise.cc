@@ -204,6 +204,14 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
     // PreservePadding must come before DirectVariableAccess.
     TINT_CHECK_RESULT(core::ir::transform::PreservePadding(module, {}));
 
+    // WrapLargeArrayVariables must run before DirectVariableAccess so that any function-scope
+    // array variable passed by pointer is wrapped before DirectVariableAccess rewrites callees,
+    // keeping OpFunctionCall pointer arguments as memory object declarations. It runs again after
+    // VarForDynamicIndex to wrap any array variables introduced by later transforms.
+    if (options.workarounds.wrap_large_array_variables) {
+        TINT_CHECK_RESULT(core::ir::transform::WrapLargeArrayVariables(module));
+    }
+
     core::ir::transform::DirectVariableAccessConfig dva_options;
     dva_options.transform_function = true;
     dva_options.transform_private = true;
@@ -403,8 +411,9 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
 
     TINT_CHECK_RESULT(raise::VarForDynamicIndex(module));
 
-    // Must come after ForkExplicitLayoutTypes and VarForDynamicIndex so any array variables they
-    // introduce are also wrapped.
+    // Run again after MergeReturn, PolyfillNestedAggregateConstruct, ForkExplicitLayoutTypes, and
+    // VarForDynamicIndex so any array variables they introduce are also wrapped. Variables wrapped
+    // in the earlier run now have a struct store type and are left untouched.
     if (options.workarounds.wrap_large_array_variables) {
         TINT_CHECK_RESULT(core::ir::transform::WrapLargeArrayVariables(module));
     }

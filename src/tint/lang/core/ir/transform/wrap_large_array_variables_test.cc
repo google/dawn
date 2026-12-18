@@ -109,6 +109,34 @@ TEST_F(IR_WrapLargeArrayVariablesTest, ArrayOfMatrices_Unchanged) {
     EXPECT_EQ(expect, str());
 }
 
+TEST_F(IR_WrapLargeArrayVariablesTest, NestedArrayOfStructsWithMatrix_Unchanged) {
+    auto* s = ty.Struct(mod.symbols.New("S"), {{mod.symbols.New("m"), ty.mat2x2<f32>()}});
+    auto* arr_ty = ty.array(ty.array(s, 4), 4);
+    auto* ep = b.ComputeFunction("main");
+    b.Append(ep->Block(), [&] {
+        auto* v = b.Var("v", ty.ptr(function, arr_ty));
+        b.Load(v);
+        b.Return(ep);
+    });
+
+    auto* expect = R"(
+S = struct @align(8) {
+  m:mat2x2<f32> @offset(0)
+}
+
+%main = @compute @workgroup_size(1u, 1u, 1u) func():void {
+  $B1: {
+    %v:ptr<function, array<array<S, 4>, 4>, read_write> = var
+    %3:array<array<S, 4>, 4> = load %v
+    ret
+  }
+}
+)";
+
+    Run(WrapLargeArrayVariables);
+    EXPECT_EQ(expect, str());
+}
+
 TEST_F(IR_WrapLargeArrayVariablesTest, WorkgroupAndStorageArrays_Unchanged) {
     auto* arr_ty = ty.array<vec4<f32>, 64>();
     Var* wg = nullptr;

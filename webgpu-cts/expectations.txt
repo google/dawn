@@ -1475,10 +1475,6 @@ crbug.com/596124873 [ android-sm-s926b ] webgpu:shader,execution,expression,call
 crbug.com/596124873 [ android-sm-s926b ] webgpu:shader,execution,expression,call,builtin,refract:f*_vec*:inputSource="storage_*" [ Failure ]
 crbug.com/596124873 [ android-sm-s926b ] webgpu:shader,execution,expression,call,builtin,refract:f*_vec*:inputSource="uniform" [ Failure ]
 
-# Invalid SPIR-V produced on Qualcomm Vulkan with WrapLargeArrayVariables
-crbug.com/598149908 [ android qualcomm ] webgpu:shader,execution,expression,call,user,ptr_params:read_ptr_to_element:address_space="function" [ Failure ]
-crbug.com/598149908 [ android qualcomm ] webgpu:shader,execution,expression,call,user,ptr_params:write_ptr_to_element:address_space="function" [ Failure ]
-
 # Vulkan GPU timeout on Pixel 4
 crbug.com/598150299 [ android-pixel-4 ] webgpu:api,validation,encoding,cmds,copyTextureToTexture:copy_ranges:dimension="2d";copyBoxOffsets={"x":1,"y":0,"z":0,"width":-1,"height":0,"depthOrArrayLayers":-2};srcCopyLevel=1;dstCopyLevel=1 [ Failure ]
 crbug.com/598150299 [ android-pixel-4 ] webgpu:api,validation,encoding,cmds,copyTextureToTexture:copy_ranges:dimension="2d";copyBoxOffsets={"x":1,"y":0,"z":0,"width":-1,"height":0,"depthOrArrayLayers":-2};srcCopyLevel=1;dstCopyLevel=3 [ Failure ]
