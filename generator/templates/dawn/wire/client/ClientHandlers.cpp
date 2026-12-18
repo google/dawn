@@ -67,6 +67,9 @@ namespace dawn::wire::client {
 
         const volatile CmdHeader* cmdHeader;
         while (deserializeBuffer.Peek(&cmdHeader) != WireResult::FatalError) {
+            if (IsDisconnected()) {
+                return true;
+            }
             WireCmd cmdId = cmdHeader->commandId;
             WireResult result = WireResult::FatalError;
             switch (cmdId) {

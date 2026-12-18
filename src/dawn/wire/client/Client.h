@@ -30,9 +30,12 @@
 
 #include <webgpu/webgpu.h>
 
+#include <atomic>
+#include <cstddef>
 #include <memory>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include "absl/container/flat_hash_map.h"
 #include "dawn/wire/Wire.h"
@@ -42,6 +45,7 @@
 #include "partition_alloc/pointers/raw_ptr.h"
 #include "src/dawn/common/FutureUtils.h"
 #include "src/dawn/common/LinkedList.h"
+#include "src/dawn/common/MutexProtected.h"
 #include "src/dawn/wire/ChunkedCommandSerializer.h"
 #include "src/dawn/wire/WireDeserializeAllocator.h"
 #include "src/dawn/wire/WireResult.h"
@@ -96,6 +100,9 @@ class Client : public ClientBase {
     // ChunkedCommandHandler implementation
     bool HandleCommands(Span<const volatile std::byte> commands) override;
 
+    void QueueCommands(Span<const volatile std::byte> commands);
+    bool HandleQueuedCommands();
+
     MemoryTransferService* GetMemoryTransferService() const { return mMemoryTransferService; }
 
     ReservedBuffer ReserveBuffer(Device* device, const BufferDescriptor* descriptor);
@@ -135,6 +142,7 @@ class Client : public ClientBase {
     bool IsDisconnected() const;
 
   private:
+    bool MarkDisconnectedAndFreeCommands();
     void UnregisterAllObjects();
     void ReclaimReservation(ObjectBase* obj, ObjectType type);
 
@@ -161,11 +169,19 @@ class Client : public ClientBase {
 
 #include "dawn/wire/client/ClientPrototypes_autogen.inc"
 
+    struct PendingCommands {
+        // Queued incoming server->client wire bytes (always multiples of kWireBufferAlignment).
+        std::vector<std::byte> storage;
+        // Reusable buffer swapped into `storage` on drain to avoid steady-state allocations.
+        std::vector<std::byte> spare;
+    };
+
     ChunkedCommandSerializer mSerializer;
     PerObjectType<ObjectStore> mObjects;
     std::unique_ptr<MemoryTransferService> mOwnedMemoryTransferService = nullptr;
     raw_ptr<MemoryTransferService> mMemoryTransferService = nullptr;
-    bool mDisconnected = false;
+    std::atomic<bool> mDisconnected = false;
+    MutexCondVarProtected<PendingCommands> mPendingCommands;
 };
 
 // Right now, the Cmds are implemented with dawn::wire::* structs, but throughout the client code,

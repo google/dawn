@@ -46,7 +46,14 @@ WireClient::~WireClient() {
 }
 
 bool WireClient::HandleCommands(std::span<const volatile std::byte> commands) {
+    if (!mImpl->HandleQueuedCommands()) {
+        return false;
+    }
     return mImpl->HandleCommands(commands);
+}
+
+void WireClient::QueueCommands(std::span<const volatile std::byte> commands) {
+    mImpl->QueueCommands(commands);
 }
 
 ReservedBuffer WireClient::ReserveBuffer(WGPUDevice device,
