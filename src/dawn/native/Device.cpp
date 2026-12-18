@@ -352,8 +352,10 @@ DeviceBase::DeviceBase(AdapterBase* adapter,
     mLimits.texelCopyBufferRowAlignmentLimits =
         GetPhysicalDevice()->GetLimits().texelCopyBufferRowAlignmentLimits;
 
-    // Get hostMappedPointerLimits from physical device
-    mLimits.hostMappedPointerLimits = GetPhysicalDevice()->GetLimits().hostMappedPointerLimits;
+    // Preserve the adapter's alignment when no host-mapped pointer alignment was requested.
+    if (detail::IsLimitUndefined(mLimits.hostMappedPointerLimits.hostMappedPointerAlignment)) {
+        mLimits.hostMappedPointerLimits = GetPhysicalDevice()->GetLimits().hostMappedPointerLimits;
+    }
 
     // Handle maxXXXPerStage/maxXXXInStage.
     EnforceLimitSpecInvariants(&mLimits, effectiveFeatureLevel);

@@ -600,6 +600,46 @@ TEST_F(AdapterEnumerationTests, WebGPUBackend) {
     }
 }
 
+// The WebGPU backend must forward the inner adapter's host-mapped pointer alignment.
+TEST_F(AdapterEnumerationTests, WebGPUBackendHostMappedPointerLimits) {
+    // Allow the Null adapter to expose HostMappedPointer.
+    native::Instance instance;
+    constexpr const char* enabledToggles[] = {"allow_unsafe_apis"};
+    wgpu::DawnTogglesDescriptor toggles;
+    toggles.enabledToggleCount = 1;
+    toggles.enabledToggles = enabledToggles;
+    wgpu::RequestAdapterOptions options;
+    options.nextInChain = &toggles;
+    options.backendType = wgpu::BackendType::Null;
+    auto innerAdapters = instance.EnumerateAdapters(&options);
+    if (innerAdapters.empty()) {
+        GTEST_SKIP() << "Null backend is unavailable";
+    }
+    ASSERT_EQ(innerAdapters.size(), 1u);
+
+    // Query the Null adapter's alignment as the reference value.
+    wgpu::Adapter innerAdapter(innerAdapters[0].Get());
+    wgpu::DawnHostMappedPointerLimits innerHost;
+    wgpu::Limits innerLimits;
+    innerLimits.nextInChain = &innerHost;
+    ASSERT_EQ(innerAdapter.GetLimits(&innerLimits), wgpu::Status::Success);
+    ASSERT_EQ(innerHost.hostMappedPointerAlignment, 4096u);
+
+    // The WebGPU adapter must report the same alignment.
+    wgpu::RequestAdapterWebGPUBackendOptions webgpuOptions;
+    webgpuOptions.nextInChain = &toggles;
+    options.nextInChain = &webgpuOptions;
+    auto adapters = instance.EnumerateAdapters(&options);
+    ASSERT_EQ(adapters.size(), 1u);
+    wgpu::Adapter adapter(adapters[0].Get());
+    ASSERT_TRUE(adapter.HasFeature(wgpu::FeatureName::HostMappedPointer));
+    wgpu::DawnHostMappedPointerLimits host;
+    wgpu::Limits limits;
+    limits.nextInChain = &host;
+    ASSERT_EQ(adapter.GetLimits(&limits), wgpu::Status::Success);
+    EXPECT_EQ(host.hostMappedPointerAlignment, innerHost.hostMappedPointerAlignment);
+}
+
 // Test enumerating the WebGPU backend with the RequestAdapterWebGPUBackendOptions and
 // DawnTogglesDescriptor. Also check the toggle state.
 // As for now we only keep DawnTogglesDescriptor and drop all other chained extensions when passing

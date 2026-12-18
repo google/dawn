@@ -188,6 +188,8 @@ void GetDefaultLimits(CombinedLimits* limits, wgpu::FeatureLevel featureLevel) {
     limits->Scope.limitName = featureLevel == wgpu::FeatureLevel::Compatibility ? compat : base;
     LIMITS(X)
 #undef X
+    // The host-mapped pointer alignment defaults to the adapter's limit at device creation.
+    limits->hostMappedPointerLimits.hostMappedPointerAlignment = wgpu::kLimitU32Undefined;
 }
 
 CombinedLimits ReifyDefaultLimits(const CombinedLimits& limits, wgpu::FeatureLevel featureLevel) {
@@ -207,6 +209,10 @@ CombinedLimits ReifyDefaultLimits(const CombinedLimits& limits, wgpu::FeatureLev
     }
     LIMITS(X)
 #undef X
+    // This alignment has an adapter-dependent default, so preserve explicit requests and leave
+    // undefined values to be resolved at device creation.
+    out.hostMappedPointerLimits.hostMappedPointerAlignment =
+        limits.hostMappedPointerLimits.hostMappedPointerAlignment;
     return out;
 }
 
@@ -239,8 +245,14 @@ MaybeValError ValidateAndUnpackLimitsIn(const Limits* chainedLimits,
     // DawnTexelCopyBufferRowAlignmentLimits. Test this, see old test removed here:
     // https://dawn-review.googlesource.com/c/dawn/+/240934/11/src/dawn/tests/unittests/native/LimitsTests.cpp#b269
 
-    if (unpacked.Has<DawnHostMappedPointerLimits>()) {
-        dawn::WarningLog() << "DawnHostMappedPointerLimits is not supported in required limits";
+    if (auto* hostMappedPointerLimits = unpacked.Get<DawnHostMappedPointerLimits>()) {
+        DAWN_INVALID_IF(
+            !detail::IsLimitUndefined(hostMappedPointerLimits->hostMappedPointerAlignment) &&
+                !supportedFeatures.IsEnabled(wgpu::FeatureName::HostMappedPointer),
+            "Requesting hostMappedPointerAlignment requires the %s feature.",
+            wgpu::FeatureName::HostMappedPointer);
+        out->hostMappedPointerLimits = *hostMappedPointerLimits;
+        out->hostMappedPointerLimits.nextInChain = nullptr;
     }
 
     return {};
@@ -261,6 +273,11 @@ void UnpackLimitsIn(const Limits* chainedLimits, CombinedLimits* out) {
         out->compat = *compatibilityModeLimits;
         out->compat.nextInChain = nullptr;
     }
+
+    if (auto* hostMappedPointerLimits = unpacked.Get<DawnHostMappedPointerLimits>()) {
+        out->hostMappedPointerLimits = *hostMappedPointerLimits;
+        out->hostMappedPointerLimits.nextInChain = nullptr;
+    }
 }
 
 MaybeValError ValidateLimits(const CombinedLimits& supportedLimits,
@@ -273,6 +290,14 @@ MaybeValError ValidateLimits(const CombinedLimits& supportedLimits,
     }
     LIMITS(X)
 #undef X
+
+    if (!detail::IsLimitUndefined(
+            requiredLimits.hostMappedPointerLimits.hostMappedPointerAlignment)) {
+        DAWN_TRY_CONTEXT(detail::CheckLimit<detail::LimitClass::Alignment>::Validate(
+                             supportedLimits.hostMappedPointerLimits.hostMappedPointerAlignment,
+                             requiredLimits.hostMappedPointerLimits.hostMappedPointerAlignment),
+                         "validating hostMappedPointerAlignment");
+    }
 
     return {};
 }

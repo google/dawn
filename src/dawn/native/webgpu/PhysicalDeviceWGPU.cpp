@@ -164,7 +164,11 @@ void PhysicalDevice::InitializeSupportedFeaturesImpl() {
 }
 
 MaybeError PhysicalDevice::InitializeSupportedLimitsImpl(CombinedLimits* limits) {
+    if (GetFunctions().adapterHasFeature(mInnerAdapter, WGPUFeatureName_HostMappedPointer)) {
+        limits->v1.nextInChain = &limits->hostMappedPointerLimits;
+    }
     WGPUStatus status = GetFunctions().adapterGetLimits(mInnerAdapter, ToAPI(&limits->v1));
+    limits->v1.nextInChain = nullptr;
     if (status != WGPUStatus_Success) {
         return DAWN_UNRECOVERABLE_ERROR("Fail to get inner adapter limits");
     }

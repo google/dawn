@@ -45,6 +45,7 @@ using ::testing::IsNull;
 using ::testing::MockCppCallback;
 using ::testing::NonEmptySizedString;
 using ::testing::NotNull;
+using ::testing::SizedStringMatches;
 using ::testing::StrictMock;
 using ::testing::WithArgs;
 
@@ -228,6 +229,107 @@ TEST_F(RequestDeviceValidationTest, LowerIsBetter) {
         }));
     adapter.RequestDevice(&descriptor, wgpu::CallbackMode::AllowSpontaneous,
                           mRequestDeviceCallback.Callback());
+}
+
+// Omitted host alignments use the adapter's limit; explicit values must be supported powers of two.
+TEST_F(RequestDeviceValidationTest, HostMappedPointerAlignment) {
+    constexpr wgpu::FeatureName feature = wgpu::FeatureName::HostMappedPointer;
+    wgpu::DeviceDescriptor descriptor;
+    descriptor.requiredFeatureCount = 1;
+    descriptor.requiredFeatures = &feature;
+    auto CheckAlignment = [&](const wgpu::Limits* limits, uint32_t expected) {
+        descriptor.requiredLimits = limits;
+        wgpu::Device testDevice = RequestDeviceSync(descriptor);
+        wgpu::DawnHostMappedPointerLimits actualHost;
+        wgpu::Limits actual;
+        actual.nextInChain = &actualHost;
+        ASSERT_EQ(testDevice.GetLimits(&actual), wgpu::Status::Success);
+        EXPECT_EQ(actualHost.hostMappedPointerAlignment, expected);
+    };
+
+    // Missing limits or a missing extension uses Null's 4096-byte alignment.
+    CheckAlignment(nullptr, 4096u);
+    wgpu::Limits required;
+    CheckAlignment(&required, 4096u);
+
+    // An undefined value also preserves the default; explicit requests are not clamped.
+    wgpu::DawnHostMappedPointerLimits requiredHost;
+    required.nextInChain = &requiredHost;
+    for (uint32_t alignment : {wgpu::kLimitU32Undefined, 4096u, 8192u}) {
+        SCOPED_TRACE(alignment);
+        requiredHost.hostMappedPointerAlignment = alignment;
+        CheckAlignment(&required, alignment == wgpu::kLimitU32Undefined ? 4096u : alignment);
+    }
+
+    // Reject zero, better-than-supported alignments, and non-powers of two.
+    for (uint32_t alignment : {0u, 2048u, 6144u}) {
+        SCOPED_TRACE(alignment);
+        requiredHost.hostMappedPointerAlignment = alignment;
+        EXPECT_CALL(mRequestDeviceCallback,
+                    Call(wgpu::RequestDeviceStatus::Error, IsNull(),
+                         SizedStringMatches(HasSubstr("hostMappedPointerAlignment"))));
+        adapter.RequestDevice(&descriptor, wgpu::CallbackMode::AllowSpontaneous,
+                              mRequestDeviceCallback.Callback());
+    }
+}
+
+// Undefined host limits are accepted without the feature, but explicit requests require it.
+TEST_F(RequestDeviceValidationTest, HostMappedPointerAlignmentRequiresFeature) {
+    wgpu::DawnHostMappedPointerLimits requiredHost;
+    wgpu::Limits required;
+    required.nextInChain = &requiredHost;
+    wgpu::DeviceDescriptor descriptor;
+    descriptor.requiredLimits = &required;
+
+    // The undefined value is valid without the feature and remains undefined in queries.
+    wgpu::Device testDevice = RequestDeviceSync(descriptor);
+    wgpu::DawnHostMappedPointerLimits actualHost;
+    wgpu::Limits actual;
+    actual.nextInChain = &actualHost;
+    ASSERT_EQ(testDevice.GetLimits(&actual), wgpu::Status::Success);
+    EXPECT_EQ(actualHost.hostMappedPointerAlignment, wgpu::kLimitU32Undefined);
+
+    requiredHost.hostMappedPointerAlignment = 8192;
+    EXPECT_CALL(mRequestDeviceCallback,
+                Call(wgpu::RequestDeviceStatus::Error, IsNull(),
+                     SizedStringMatches(HasSubstr("hostMappedPointerAlignment requires"))));
+    adapter.RequestDevice(&descriptor, wgpu::CallbackMode::AllowSpontaneous,
+                          mRequestDeviceCallback.Callback());
+}
+
+// A larger requested alignment applies to both the pointer and buffer size.
+TEST_F(RequestDeviceValidationTest, HostMappedPointerRequestedAlignmentEnforced) {
+    constexpr uint32_t kAlignment = 8192;
+    wgpu::DawnHostMappedPointerLimits requiredHost;
+    requiredHost.hostMappedPointerAlignment = kAlignment;
+    wgpu::Limits required;
+    required.nextInChain = &requiredHost;
+    constexpr wgpu::FeatureName feature = wgpu::FeatureName::HostMappedPointer;
+    wgpu::DeviceDescriptor descriptor;
+    descriptor.requiredLimits = &required;
+    descriptor.requiredFeatureCount = 1;
+    descriptor.requiredFeatures = &feature;
+    wgpu::Device testDevice = RequestDeviceSync(descriptor);
+
+    alignas(kAlignment) std::array<uint8_t, size_t{kAlignment} * 2> allocation = {};
+    wgpu::BufferHostMappedPointer hostPointer;
+    wgpu::BufferDescriptor bufferDesc;
+    bufferDesc.nextInChain = &hostPointer;
+    bufferDesc.usage = wgpu::BufferUsage::CopySrc;
+    MockCppCallback<wgpu::PopErrorScopeCallback<void>*> popCallback;
+    auto CheckBuffer = [&](void* pointer, uint64_t size, wgpu::ErrorType errorType) {
+        hostPointer.pointer = pointer;
+        bufferDesc.size = size;
+        testDevice.PushErrorScope(wgpu::ErrorFilter::Validation);
+        wgpu::Buffer buffer = testDevice.CreateBuffer(&bufferDesc);
+        EXPECT_CALL(popCallback, Call(wgpu::PopErrorScopeStatus::Success, errorType, _));
+        testDevice.PopErrorScope(wgpu::CallbackMode::AllowSpontaneous, popCallback.Callback());
+        buffer.Destroy();
+    };
+    CheckBuffer(allocation.data(), kAlignment, wgpu::ErrorType::NoError);
+    // These satisfy the adapter's 4096-byte alignment, but not the requested 8192-byte alignment.
+    CheckBuffer(allocation.data(), kAlignment / 2, wgpu::ErrorType::Validation);
+    CheckBuffer(&allocation.at(kAlignment / 2), kAlignment, wgpu::ErrorType::Validation);
 }
 
 // Test that if an error occurs when requesting a device, the device lost callback is called
