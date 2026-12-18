@@ -55,6 +55,9 @@ TEST(VulkanInfoTests, IsMesaForMesaDriverIds) {
 #if VK_HEADER_VERSION >= 371
         VK_DRIVER_ID_MESA_DORAJI,
 #endif
+#if VK_HEADER_VERSION >= 372
+        VK_DRIVER_ID_MESA_ETNAVK,
+#endif
     };
 
     for (VkDriverId id : kMesaDriverIds) {

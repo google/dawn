@@ -99,6 +99,9 @@ bool VulkanDeviceInfo::IsMesaDriver() const {
 #if VK_HEADER_VERSION >= 371
             case VK_DRIVER_ID_MESA_DORAJI:
 #endif
+#if VK_HEADER_VERSION >= 372
+            case VK_DRIVER_ID_MESA_ETNAVK:
+#endif
                 return true;
 
             // Exhaustively cover all other driver IDs.
