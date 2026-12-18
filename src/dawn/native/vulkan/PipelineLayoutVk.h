@@ -31,6 +31,8 @@
 #include <memory>
 #include <utility>
 
+#include "src/dawn/common/Constants.h"
+#include "src/dawn/common/ityp_bitset.h"
 #include "src/dawn/common/vulkan_platform.h"
 #include "src/dawn/native/Error.h"
 #include "src/dawn/native/PipelineLayout.h"
@@ -43,6 +45,11 @@ class Device;
 
 class PipelineLayout final : public PipelineLayoutBase {
   public:
+    // Compile-time upper bound on set layouts in a Dawn PipelineLayout: optional framebuffer fetch
+    // (1) + optional resource table (1) + kMaxBindGroups.
+    static constexpr uint32_t kMaxSetLayouts = kMaxBindGroups + 2;
+    using DescriptorSetMask = ityp::bitset<uint32_t, kMaxSetLayouts>;
+
     static ResultOrError<Ref<PipelineLayout>> Create(
         Device* device,
         const UnpackedPtr<PipelineLayoutDescriptor>& descriptor);
@@ -66,6 +73,10 @@ class PipelineLayout final : public PipelineLayoutBase {
     };
     ResultOrError<Ref<RefCountedVkHandle<VkPipelineLayout>>> GetOrCreateVkLayoutObject(
         const Specialization& specialization);
+
+    // Returns the bitset of Vulkan descriptor set indices whose bind group layouts contain dynamic
+    // buffer bindings.
+    DescriptorSetMask GetDynamicOffsetDescriptorSetMask(bool usesFramebufferFetch) const;
 
     // Friend definition of StreamIn which can be found by ADL to override stream::StreamIn<T>.
     friend void StreamIn(stream::Sink* sink, const PipelineLayout& obj) {

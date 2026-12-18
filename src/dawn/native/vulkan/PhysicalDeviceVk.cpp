@@ -1371,6 +1371,15 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
                 deviceToggles->Default(Toggle::ClearBufferBeforeResolveQueries, true);
             }
         }
+
+        // crbug.com/591909672: Mesa Intel Vulkan driver (ANV) >= 26.3.0 iterates over all
+        // previously bound descriptor sets on a command buffer when updating dynamic buffer
+        // offsets. Overwrite unused slots that previously held dynamic buffers with an empty
+        // descriptor set before draws and dispatches.
+        const gpu_info::DriverVersion kBuggyDynamicOffsetDriverVersion = {26, 3, 0, 0};
+        if (GetDriverVersion() >= kBuggyDynamicOffsetDriverVersion) {
+            deviceToggles->Default(Toggle::VulkanClearStaleDynamicDescriptorSets, true);
+        }
     }
 
     if (IsWindows() && gpu_info::IsIntel(GetVendorId())) {

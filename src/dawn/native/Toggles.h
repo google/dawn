@@ -267,6 +267,7 @@ enum class Toggle {
     GuardConversionsAndBitcasts,
     GuardSubgroupMatrixOperands,
     WrapLargeArrayVariables,
+    VulkanClearStaleDynamicDescriptorSets,
 
     EnumCount,
     InvalidEnum = EnumCount,

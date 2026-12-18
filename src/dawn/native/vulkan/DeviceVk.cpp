@@ -28,6 +28,7 @@
 #include "src/dawn/native/vulkan/DeviceVk.h"
 
 #include <algorithm>
+#include <array>
 #include <utility>
 
 #include "absl/cleanup/cleanup.h"
@@ -292,6 +293,35 @@ MaybeError Device::InitializePlaceholderResources() {
         mPlaceholderDepthStencilTextureView = ToBackend(std::move(view));
     }
 
+    if (IsToggleEnabled(Toggle::VulkanClearStaleDynamicDescriptorSets)) {
+        BindGroupDescriptor bgDesc = {
+            .label = "Dawn_Empty_BindGroup",
+            .layout = GetEmptyBindGroupLayout(),
+        };
+        Ref<BindGroupBase> bindGroup;
+        DAWN_TRY_ASSIGN(bindGroup, CreateBindGroup(&bgDesc));
+        mEmptyBindGroup = ToBackend(std::move(bindGroup));
+
+        // Create an all-empty VkPipelineLayout (bounded by maxBoundDescriptorSets for devices
+        // like SwiftShader where it is 4) so stale dynamic descriptor sets can be overwritten
+        // with mEmptyBindGroup regardless of the active pipeline's layout.
+        VkDescriptorSetLayout emptySetLayout =
+            ToBackend(GetEmptyBindGroupLayout()->GetInternalBindGroupLayout())->GetHandle();
+        uint32_t maxSetLayoutCount =
+            std::min(PipelineLayout::kMaxSetLayouts,
+                     GetDeviceInfo().properties.limits.maxBoundDescriptorSets);
+        std::array<VkDescriptorSetLayout, PipelineLayout::kMaxSetLayouts> emptySetLayouts;
+        emptySetLayouts.fill(emptySetLayout);
+
+        VkPipelineLayoutCreateInfo layoutInfo = {};
+        layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+        layoutInfo.setLayoutCount = maxSetLayoutCount;
+        layoutInfo.pSetLayouts = AsVkArray(emptySetLayouts.data());
+        DAWN_TRY(CheckVkSuccess(
+            fn.CreatePipelineLayout(GetVkDevice(), &layoutInfo, nullptr, &*mEmptyPipelineLayout),
+            "CreatePipelineLayout"));
+    }
+
     return {};
 }
 
@@ -519,6 +549,16 @@ const VkDescriptorSetLayout& Device::GetResourceTableLayout() const {
 
 FramebufferFetchHelper* Device::GetFramebufferFetchHelper() {
     return mFramebufferFetchHelper.get();
+}
+
+VkDescriptorSet Device::GetEmptyDescriptorSet() const {
+    DAWN_ASSERT(mEmptyBindGroup != nullptr);
+    return mEmptyBindGroup->GetHandle();
+}
+
+VkPipelineLayout Device::GetEmptyVkPipelineLayout() const {
+    DAWN_ASSERT(mEmptyPipelineLayout != VK_NULL_HANDLE);
+    return mEmptyPipelineLayout;
 }
 
 Ref<FencedDeleter>& Device::GetFencedDeleter() {
@@ -1242,7 +1282,16 @@ void Device::DestroyImpl(DestroyReason reason) {
         mResourceTableLayout = VK_NULL_HANDLE;
     }
 
+    if (mEmptyPipelineLayout != VK_NULL_HANDLE) {
+        fn.DestroyPipelineLayout(mVkDevice, mEmptyPipelineLayout, nullptr);
+        mEmptyPipelineLayout = VK_NULL_HANDLE;
+    }
+
     mFramebufferFetchHelper.reset();
+
+    // Release before flushing pending descriptor deallocations in case init failed before
+    // DestroyObjects() ran.
+    mEmptyBindGroup = nullptr;
 
     mDescriptorAllocatorsPendingDeallocation.Use([&](auto pending) {
         for (Ref<DescriptorSetAllocator>& allocator : pending->IterateUpTo(kMaxExecutionSerial)) {

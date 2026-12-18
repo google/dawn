@@ -31,13 +31,13 @@
 #include <utility>
 
 #include "src/dawn/common/Range.h"
-#include "src/dawn/common/ityp_bitset.h"
 #include "src/dawn/native/vulkan/BindGroupLayoutVk.h"
 #include "src/dawn/native/vulkan/DeviceVk.h"
 #include "src/dawn/native/vulkan/FencedDeleter.h"
 #include "src/dawn/native/vulkan/FramebufferFetchHelper.h"
 #include "src/dawn/native/vulkan/UtilsVulkan.h"
 #include "src/dawn/native/vulkan/VulkanError.h"
+#include "src/utils/assert.h"
 
 namespace dawn::native::vulkan {
 
@@ -53,7 +53,7 @@ ResultOrError<Ref<PipelineLayout>> PipelineLayout::Create(
 ResultOrError<Ref<RefCountedVkHandle<VkPipelineLayout>>> PipelineLayout::CreateVkPipelineLayout(
     const Specialization& specialization) {
     // Compute the array of VkDescriptorSetLayouts that will be chained in the create info.
-    ityp::array<BindGroupIndex, VkDescriptorSetLayout, size_t{kMaxBindGroupsTyped} + 2> setLayouts;
+    ityp::array<BindGroupIndex, VkDescriptorSetLayout, kMaxSetLayouts> setLayouts;
 
     // The first VkDescriptorSetLayouts are the for framebuffer fetch and/or the resource table if
     // needed.
@@ -111,6 +111,18 @@ ResultOrError<Ref<RefCountedVkHandle<VkPipelineLayout>>> PipelineLayout::CreateV
                             "CreatePipelineLayout"));
 
     return AcquireRef(new RefCountedVkHandle<VkPipelineLayout>(device, vkPipelineLayout));
+}
+
+PipelineLayout::DescriptorSetMask PipelineLayout::GetDynamicOffsetDescriptorSetMask(
+    bool usesFramebufferFetch) const {
+    DescriptorSetMask dynamicSets;
+    uint32_t startOfBindGroups = (usesFramebufferFetch ? 1u : 0u) + (UsesResourceTable() ? 1u : 0u);
+    for (BindGroupIndex i : GetBindGroupLayoutsMask()) {
+        if (GetBindGroupLayout(i)->GetDynamicBufferCount() > DynamicOffsetsIndex{0u}) {
+            dynamicSets.set(static_cast<uint32_t>(i) + startOfBindGroups);
+        }
+    }
+    return dynamicSets;
 }
 
 MaybeError PipelineLayout::Initialize() {
