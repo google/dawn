@@ -1949,7 +1949,12 @@ MaybeError DoTexSubImageImpl(const OpenGLFunctions& gl,
         if (bytesPerRow % blockInfo.byteSize == 0 && gl.GetVersion().IsDesktop()) {
             const BlockCount blocksPerRow = blockInfo.BytesToBlocks(bytesPerRow);
 
-            const GLsizei imageSize =
+            // imageSize must match the size of the region uploaded by each GL call: a single
+            // slice for CompressedTexSubImage2D (including each face of a cube map), and all the
+            // slices for CompressedTexSubImage3D.
+            const GLsizei sliceImageSize =
+                checked_cast<GLsizei>(uint64_t{ByteCount(rowSize) * rowCount});
+            const GLsizei allSlicesImageSize =
                 checked_cast<GLsizei>(uint64_t{ByteCount(rowSize) * rowCount * sliceCount});
 
             const TexelCount height = std::min(copySize.height, virtSize.height - y);
@@ -1969,31 +1974,32 @@ MaybeError DoTexSubImageImpl(const OpenGLFunctions& gl,
                                     target, destination.mipLevel, dchecked_cast<uint32_t>(x),
                                     dchecked_cast<uint32_t>(y), dchecked_cast<uint32_t>(width),
                                     dchecked_cast<uint32_t>(height), format.internalFormat,
-                                    imageSize, data.GetGLData(sliceSize)));
+                                    sliceImageSize, data.GetGLData(sliceSize)));
             } else if (target == GL_TEXTURE_CUBE_MAP) {
                 DAWN_ASSERT(texture->GetArrayLayers() == 6);
                 TexelCount baseLayer = destination.origin.z;
                 for (TexelCount l{0u}; l < copySize.depthOrArrayLayers; ++l) {
                     GLenum cubeMapTarget =
                         GL_TEXTURE_CUBE_MAP_POSITIVE_X + dchecked_cast<uint32_t>(baseLayer + l);
-                    DAWN_GL_TRY(
-                        gl, CompressedTexSubImage2D(
-                                cubeMapTarget, destination.mipLevel, dchecked_cast<uint32_t>(x),
-                                dchecked_cast<uint32_t>(y), dchecked_cast<uint32_t>(width),
-                                dchecked_cast<uint32_t>(height), format.internalFormat, imageSize,
-                                GetSlice(l).GetGLData(sliceSize)));
+                    DAWN_GL_TRY(gl,
+                                CompressedTexSubImage2D(
+                                    cubeMapTarget, destination.mipLevel, dchecked_cast<uint32_t>(x),
+                                    dchecked_cast<uint32_t>(y), dchecked_cast<uint32_t>(width),
+                                    dchecked_cast<uint32_t>(height), format.internalFormat,
+                                    sliceImageSize, GetSlice(l).GetGLData(sliceSize)));
                 }
             } else {
                 DAWN_GL_TRY(
                     gl,
                     PixelStorei(GL_UNPACK_IMAGE_HEIGHT,
                                 dchecked_cast<uint32_t>(blockInfo.ToTexelHeight(rowsPerImage))));
-                DAWN_GL_TRY(gl, CompressedTexSubImage3D(
-                                    target, destination.mipLevel, dchecked_cast<uint32_t>(x),
-                                    dchecked_cast<uint32_t>(y), dchecked_cast<uint32_t>(z),
-                                    dchecked_cast<uint32_t>(width), dchecked_cast<uint32_t>(height),
-                                    dchecked_cast<uint32_t>(copySize.depthOrArrayLayers),
-                                    format.internalFormat, imageSize, GetAllSlicesGLData()));
+                DAWN_GL_TRY(gl,
+                            CompressedTexSubImage3D(
+                                target, destination.mipLevel, dchecked_cast<uint32_t>(x),
+                                dchecked_cast<uint32_t>(y), dchecked_cast<uint32_t>(z),
+                                dchecked_cast<uint32_t>(width), dchecked_cast<uint32_t>(height),
+                                dchecked_cast<uint32_t>(copySize.depthOrArrayLayers),
+                                format.internalFormat, allSlicesImageSize, GetAllSlicesGLData()));
                 DAWN_GL_TRY(gl, PixelStorei(GL_UNPACK_IMAGE_HEIGHT, 0));
             }
 
