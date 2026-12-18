@@ -5777,6 +5777,9 @@ fn main() {
 
 // Regression test for crbug.com/593169617 (core unpack2x16unorm variant, no shader-f16 required).
 TEST_P(ShaderTests, Unpack2x16UnormSwizzleChain) {
+    // TODO(crbug.com/597763440): Fails on Samsung Xclipse Vulkan.
+    DAWN_SUPPRESS_TEST_IF(IsSamsung() && IsVulkan());
+
     std::string shader = R"(
 struct Buf {
     v : vec4<f32>,
