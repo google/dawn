@@ -455,6 +455,29 @@ TEST_P(WireMemoryTransferServiceBufferHandleTests, DestroyHandleBeforeReleasingB
     FlushClient();
 }
 
+// Verify that flushing as soon as buffer.Destroy() destroys the client MemoryHandle also destroys
+// the server MemoryHandle (modeling a MemoryTransferService that reclaims memory on flush).
+TEST_P(WireMemoryTransferServiceBufferHandleTests, DestroyDestroysServerHandleOnFlush) {
+    WGPUBuffer apiBuffer;
+    wgpu::Buffer buffer;
+    MockClientMemoryHandle* clientHandle;
+    MockServerMemoryHandle* serverHandle;
+    std::tie(apiBuffer, buffer, clientHandle, serverHandle) = CreateValidBuffer();
+
+    bool serverHandleDestroyed = false;
+    EXPECT_CALL(*serverHandle, Destroy).WillOnce([&] { serverHandleDestroyed = true; });
+    EXPECT_CALL(api, BufferDestroy(apiBuffer)).Times(1);
+    EXPECT_CALL(*clientHandle, Destroy).WillOnce([&] {
+        FlushClient();
+        EXPECT_TRUE(serverHandleDestroyed);
+    });
+    buffer.Destroy();
+
+    buffer = nullptr;
+    EXPECT_CALL(api, BufferRelease(apiBuffer)).Times(1);
+    FlushClient();
+}
+
 // Test handle(s) creation failure.
 TEST_P(WireMemoryTransferServiceBufferHandleTests, CreationFailure) {
     ExpectHandleCreation(false);
@@ -776,6 +799,38 @@ TEST_P(WireMemoryTransferServiceBufferMappedAtCreationTests, DestroyBeforeUnmap)
     }
 
     // The handle(s) are already destroyed so release only results in a server release call.
+    buffer = nullptr;
+    EXPECT_CALL(api, BufferRelease(apiBuffer)).Times(1);
+    FlushClient();
+}
+
+// Verify that flushing as soon as buffer.Unmap() destroys the client MemoryHandle on a
+// mappedAtCreation-only buffer also destroys the server MemoryHandle (modeling a
+// MemoryTransferService that reclaims memory on flush).
+TEST_P(WireMemoryTransferServiceBufferMappedAtCreationTests, UnmapDestroysServerHandleOnFlush) {
+    if (GetParam().mMapMode != wgpu::MapMode::None) {
+        GTEST_SKIP() << "MappedAtCreation-only buffer required for this test.";
+    }
+
+    WGPUBuffer apiBuffer;
+    wgpu::Buffer buffer;
+    MockClientMemoryHandle* clientHandle;
+    MockServerMemoryHandle* serverHandle;
+    std::tie(apiBuffer, buffer, clientHandle, serverHandle) = CreateValidBuffer();
+
+    bool serverHandleDestroyed = false;
+    ExpectClientSerializeData(clientHandle);
+    EXPECT_CALL(api, BufferGetMappedRange(apiBuffer, 0, kBufferSize))
+        .WillOnce(Return(&mServerBufferContent));
+    ExpectServerDeserializeData(true, serverHandle);
+    EXPECT_CALL(*serverHandle, Destroy).WillOnce([&] { serverHandleDestroyed = true; });
+    EXPECT_CALL(api, BufferUnmap(apiBuffer)).Times(1);
+    EXPECT_CALL(*clientHandle, Destroy).WillOnce([&] {
+        FlushClient();
+        EXPECT_TRUE(serverHandleDestroyed);
+    });
+    buffer.Unmap();
+
     buffer = nullptr;
     EXPECT_CALL(api, BufferRelease(apiBuffer)).Times(1);
     FlushClient();

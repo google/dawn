@@ -31,6 +31,7 @@
 #include <webgpu/webgpu.h>
 
 #include <memory>
+#include <type_traits>
 #include <utility>
 
 #include "absl/container/flat_hash_map.h"
@@ -53,6 +54,17 @@ namespace dawn::wire::client {
 class Device;
 class MemoryTransferService;
 class EventManager;
+
+// Extension point for commands that require post-serialization cleanup or arguments (e.g.
+// releasing a MemoryHandle strictly after a teardown command is serialized). Specialize this
+// functor struct for a specific command type with an operator()(Args&&) taking a NonCopyable
+// movable struct to require callers of Client::SerializeCommand to pass it via move before any
+// CommandExtensions, and to run cleanup strictly after command and extension serialization
+// completes.
+template <typename Cmd>
+struct PostSerializeCommand {
+    void operator()() const {}
+};
 
 class Client : public ClientBase {
   public:
@@ -96,15 +108,24 @@ class Client : public ClientBase {
     void ReclaimSurfaceReservation(const ReservedSurface& reservation);
     void ReclaimInstanceReservation(const ReservedInstance& reservation);
 
-    template <typename Cmd>
-    void SerializeCommand(Cmd&& cmd) {
-        mSerializer.SerializeCommand(std::forward<Cmd>(cmd), *this);
+    template <typename Cmd, typename... Extensions>
+        requires(!std::is_lvalue_reference_v<Cmd> &&
+                 (IsCommandExtension<std::remove_cvref_t<Extensions>>::value && ...))
+    void SerializeCommand(Cmd&& cmd, Extensions&&... extensions) {
+        mSerializer.SerializeCommand(std::forward<Cmd>(cmd), *this,
+                                     std::forward<Extensions>(extensions)...);
+        PostSerializeCommand<std::remove_cvref_t<Cmd>>{}();
     }
 
-    template <typename Cmd, typename... Extensions>
-    void SerializeCommand(Cmd&& cmd, Extensions&&... es) {
+    template <typename Cmd, typename PostArg, typename... Extensions>
+        requires(!std::is_lvalue_reference_v<Cmd> && !std::is_lvalue_reference_v<PostArg> &&
+                 !std::is_copy_constructible_v<std::remove_cvref_t<PostArg>> &&
+                 !IsCommandExtension<std::remove_cvref_t<PostArg>>::value &&
+                 (IsCommandExtension<std::remove_cvref_t<Extensions>>::value && ...))
+    void SerializeCommand(Cmd&& cmd, PostArg&& postArg, Extensions&&... extensions) {
         mSerializer.SerializeCommand(std::forward<Cmd>(cmd), *this,
-                                     std::forward<Extensions>(es)...);
+                                     std::forward<Extensions>(extensions)...);
+        PostSerializeCommand<std::remove_cvref_t<Cmd>>{}(std::forward<PostArg>(postArg));
     }
 
     template <typename Cmd, typename... Args>

@@ -39,6 +39,7 @@
 #include "src/dawn/wire/client/Device.h"
 #include "src/dawn/wire/client/EventManager.h"
 #include "src/utils/compiler.h"
+#include "src/utils/non_copyable.h"
 #include "src/utils/numeric.h"
 
 namespace dawn::wire::client {
@@ -70,6 +71,24 @@ MemoryHandleUse GetMemoryHandleUse(const BufferDescriptor* descriptor) {
 }
 
 }  // anonymous namespace
+
+// Destroy the client MemoryHandle strictly after teardown commands are serialized so an
+// intermediate command-buffer flush cannot release shared memory early.
+struct PostSerializeBufferDestroyCmd : public NonCopyable {
+    std::shared_ptr<MemoryTransferService::MemoryHandle> memoryHandle;
+};
+template <>
+struct PostSerializeCommand<BufferDestroyCmd> {
+    void operator()(PostSerializeBufferDestroyCmd&& args) const { args.memoryHandle.reset(); }
+};
+
+struct PostSerializeBufferUnmapCmd : public NonCopyable {
+    std::shared_ptr<MemoryTransferService::MemoryHandle> memoryHandle;
+};
+template <>
+struct PostSerializeCommand<BufferUnmapCmd> {
+    void operator()(PostSerializeBufferUnmapCmd&& args) const { args.memoryHandle.reset(); }
+};
 
 class Buffer::MapAsyncEvent : public TrackedEvent {
   public:
@@ -516,20 +535,32 @@ void Buffer::APIUnmap() {
 
     BufferUnmapCmd unmapCmd{};
     unmapCmd.self = ToAPI(this);
-    client->SerializeCommand(std::move(unmapCmd));
+    PostSerializeBufferUnmapCmd postArgs;
+    postArgs.memoryHandle = std::move(memoryHandle);
+    client->SerializeCommand(std::move(unmapCmd), std::move(postArgs));
 }
 
 void Buffer::APIDestroy() {
     Client* client = GetClient();
 
-    // Remove the current mapping and destroy MemoryHandle.
-    mState.Use([&](auto state) { FreeMappedData(state); });
+    // Remove the current mapping, keeping the MemoryHandle alive until after BufferDestroyCmd is
+    // serialized so an intermediate flush cannot release the memory early.
+    std::shared_ptr<MemoryTransferService::MemoryHandle> memoryHandle;
+    mState.Use([&](auto state) {
+        state->mappedOffset = 0;
+        state->mappedSize = 0;
+        state->mappedData = {};
+        state->mappedState = MapState::Unmapped;
+        memoryHandle = std::exchange(state->memoryHandle, nullptr);
+    });
     SetFutureStatus(wgpu::MapAsyncStatus::Aborted,
                     "Buffer was destroyed before mapping was resolved.");
 
     BufferDestroyCmd cmd{};
     cmd.self = ToAPI(this);
-    client->SerializeCommand(std::move(cmd));
+    PostSerializeBufferDestroyCmd postArgs;
+    postArgs.memoryHandle = std::move(memoryHandle);
+    client->SerializeCommand(std::move(cmd), std::move(postArgs));
 }
 
 wgpu::BufferUsage Buffer::APIGetUsage() const {
