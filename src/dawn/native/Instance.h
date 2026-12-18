@@ -29,6 +29,7 @@
 #define SRC_DAWN_NATIVE_INSTANCE_H_
 
 #include <array>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -58,6 +59,12 @@ class Platform;
 }  // namespace dawn::platform
 
 namespace dawn::native {
+
+#if defined(DAWN_ENABLE_BACKEND_VULKAN)
+namespace vulkan {
+class VulkanAllocationCallbacks;
+}  // namespace vulkan
+#endif
 
 class CallbackTaskManager;
 class DeviceBase;
@@ -168,6 +175,14 @@ class InstanceBase final : public ErrorSink, public RefCounted {
 
     const std::vector<std::string>& GetRuntimeSearchPaths() const;
 
+#if defined(DAWN_ENABLE_BACKEND_VULKAN)
+    // Backend-specific instance options are currently stored on InstanceBase because
+    // BackendConnections are created lazily. If more backend-specific options are added, consider
+    // creating BackendConnections during InstanceBase::Initialize() and passing the unpacked
+    // InstanceDescriptor directly.
+    std::unique_ptr<vulkan::VulkanAllocationCallbacks> CreateVulkanAllocationCallbacks() const;
+#endif
+
     const Ref<CallbackTaskManager>& GetCallbackTaskManager() const;
     EventManager* GetEventManager();
 
@@ -229,6 +244,11 @@ class InstanceBase final : public ErrorSink, public RefCounted {
     BackendValidationLevel mBackendValidationLevel = BackendValidationLevel::Disabled;
 
     WGPULoggingCallbackInfo mLoggingCallbackInfo = {};
+
+#if defined(DAWN_ENABLE_BACKEND_VULKAN)
+    std::function<std::unique_ptr<vulkan::VulkanAllocationCallbacks>()>
+        mVulkanCreateAllocationCallbacks;
+#endif
 
     std::unique_ptr<dawn::platform::Platform> mDefaultPlatform;
     raw_ptr<dawn::platform::Platform> mPlatform = nullptr;

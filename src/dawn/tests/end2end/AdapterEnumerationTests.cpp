@@ -27,13 +27,21 @@
 
 #include <webgpu/webgpu_cpp.h>
 
+#include <algorithm>
+#include <atomic>
+#include <cstring>
 #include <memory>
+#include <new>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include "dawn/dawn_proc.h"
 #include "dawn/native/DawnNative.h"
+#include "partition_alloc/pointers/raw_ptr.h"
+#include "src/dawn/common/Compiler.h"
 #include "src/dawn/common/GPUInfo.h"
+#include "src/dawn/common/MutexProtected.h"
 #include "src/dawn/common/Sha3.h"
 #include "src/dawn/common/StringViewUtils.h"
 
@@ -106,6 +114,125 @@ TEST_F(AdapterEnumerationTests, OnlyVulkan) {
         EXPECT_EQ(info.backendType, wgpu::BackendType::Vulkan);
     }
 }
+
+#if defined(DAWN_ENABLE_BACKEND_VULKAN)
+// Minimal portable counting allocator for testing VkAllocationCallbacks.
+class TestVulkanAllocationCallbacks final : public native::vulkan::VulkanAllocationCallbacks {
+  public:
+    struct Stats {
+        std::atomic<int> allocs{0};
+        std::atomic<int> frees{0};
+        std::atomic<int> liveCount{0};
+    };
+
+    explicit TestVulkanAllocationCallbacks(Stats* stats) : mStats(stats) {
+        ++mStats->liveCount;
+        // Forward Vulkan C callbacks to the member methods below.
+        mCallbacks.pUserData = this;
+        mCallbacks.pfnAllocation = [](void* pUserData, size_t size, size_t alignment,
+                                      VkSystemAllocationScope) VKAPI_ATTR -> void* {
+            auto* self = static_cast<TestVulkanAllocationCallbacks*>(pUserData);
+            return self->Alloc(size, alignment);
+        };
+        mCallbacks.pfnReallocation = [](void* pUserData, void* pOriginal, size_t size,
+                                        size_t alignment, VkSystemAllocationScope)
+                                         VKAPI_ATTR -> void* {
+            auto* self = static_cast<TestVulkanAllocationCallbacks*>(pUserData);
+            return self->Realloc(pOriginal, size, alignment);
+        };
+        mCallbacks.pfnFree = [](void* pUserData, void* pMemory) VKAPI_ATTR {
+            auto* self = static_cast<TestVulkanAllocationCallbacks*>(pUserData);
+            self->Free(pMemory);
+        };
+    }
+    ~TestVulkanAllocationCallbacks() override { --mStats->liveCount; }
+    const VkAllocationCallbacks* GetCallbacks() const override { return &mCallbacks; }
+
+  private:
+    struct AllocInfo {
+        size_t size;
+        size_t alignment;
+    };
+
+    void* Alloc(size_t size, size_t alignment) {
+        void* ptr = ::operator new(size, std::align_val_t{alignment});
+        mLiveAllocs->emplace(ptr, AllocInfo{size, alignment});
+        ++mStats->allocs;
+        return ptr;
+    }
+
+    void* Realloc(void* pOriginal, size_t size, size_t alignment) {
+        if (pOriginal == nullptr) {
+            return Alloc(size, alignment);
+        }
+        if (size == 0) {
+            Free(pOriginal);
+            return nullptr;
+        }
+        size_t oldSize = mLiveAllocs->at(pOriginal).size;
+        void* newPtr = Alloc(size, alignment);
+        // SAFETY: Both pointers have at least `std::min(oldSize, size)` bytes.
+        DAWN_UNSAFE_BUFFERS(std::memcpy(newPtr, pOriginal, std::min(oldSize, size)));
+        Free(pOriginal);
+        return newPtr;
+    }
+
+    void Free(void* pMemory) {
+        if (pMemory == nullptr) {
+            return;
+        }
+        size_t alignment = mLiveAllocs.Use([&](auto liveAllocs) {
+            auto it = liveAllocs->find(pMemory);
+            DAWN_ASSERT(it != liveAllocs->end());
+            size_t align = it->second.alignment;
+            liveAllocs->erase(it);
+            return align;
+        });
+        ++mStats->frees;
+        ::operator delete(pMemory, std::align_val_t{alignment});
+    }
+
+    raw_ptr<Stats> mStats;
+    VkAllocationCallbacks mCallbacks = {};
+    // C++ has no portable aligned realloc and aligned operator delete requires the original
+    // alignment, so track each live allocation's size and alignment. Since this is just a test this
+    // map is simpler than having an allocation header, but in practice that would be much faster
+    // (or passing directly to an allocator that already handles these things).
+    MutexProtected<std::unordered_map<void*, AllocInfo>> mLiveAllocs;
+};
+
+// Verifies instance callbacks are used and outlive vkDestroyInstance().
+TEST_F(AdapterEnumerationTests, VulkanAllocationCallbacks) {
+    TestVulkanAllocationCallbacks::Stats stats;
+    bool foundAdapters = false;
+    {
+        native::vulkan::VulkanInstanceDescriptor vulkanDesc;
+        // OK to capture by reference here because we're going to drop the instance immediately.
+        vulkanDesc.createAllocationCallbacks = [&]() {
+            return std::make_unique<TestVulkanAllocationCallbacks>(&stats);
+        };
+
+        wgpu::InstanceDescriptor instanceDesc = {};
+        instanceDesc.nextInChain = &vulkanDesc;
+        native::Instance instance(&instanceDesc);
+
+        wgpu::RequestAdapterOptions adapterOptions = {};
+        adapterOptions.backendType = wgpu::BackendType::Vulkan;
+        foundAdapters = !instance.EnumerateAdapters(&adapterOptions).empty();
+        if (foundAdapters) {
+            // Multiple VulkanInstances may be tried during adapter enumeration (e.g. system ICD
+            // failing before SwiftShader succeeds), so check that at least one is still live.
+            EXPECT_GT(stats.liveCount.load(), 0);
+        }
+    }
+
+    if (foundAdapters) {
+        EXPECT_GT(stats.allocs.load(), 0);
+        EXPECT_GT(stats.frees.load(), 0);
+    }
+    EXPECT_EQ(stats.liveCount.load(), 0);
+}
+#endif  // defined(DAWN_ENABLE_BACKEND_VULKAN)
 
 // Test enumerating only D3D11 physical devices
 TEST_F(AdapterEnumerationTests, OnlyD3D11) {
