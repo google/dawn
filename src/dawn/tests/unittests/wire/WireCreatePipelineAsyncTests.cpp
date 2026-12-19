@@ -31,6 +31,7 @@
 #include <future>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -514,7 +515,9 @@ TEST(WireCreatePipelineAsyncTestNullBackend, SpontaneousCallbacksUnlockServerMut
             {
                 std::lock_guard<std::mutex> lock(mBufMutex);
                 if (mOffset > mFlushedOffset) {
-                    pending.assign(mBuffer.begin() + mFlushedOffset, mBuffer.begin() + mOffset);
+                    const auto bytes =
+                        std::span(mBuffer).subspan(mFlushedOffset, mOffset - mFlushedOffset);
+                    pending.assign(bytes.begin(), bytes.end());
                     mFlushedOffset = mOffset;
                 }
             }
@@ -753,7 +756,9 @@ TEST(WireCreatePipelineAsyncTestNullBackend, ConcurrentServerResetDuringCallback
             {
                 std::lock_guard<std::mutex> lock(mBufMutex);
                 if (mOffset > mFlushedOffset) {
-                    pending.assign(mBuffer.begin() + mFlushedOffset, mBuffer.begin() + mOffset);
+                    const auto bytes =
+                        std::span(mBuffer).subspan(mFlushedOffset, mOffset - mFlushedOffset);
+                    pending.assign(bytes.begin(), bytes.end());
                     mFlushedOffset = mOffset;
                 }
             }
