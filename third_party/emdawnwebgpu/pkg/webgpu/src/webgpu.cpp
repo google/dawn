@@ -8,6 +8,9 @@
 //
 
 #include <emscripten/emscripten.h>
+#ifdef EMWGPU_HOST_WAIT
+#include <emscripten/promise.h>
+#endif
 #include <webgpu/webgpu.h>
 
 #include <array>
@@ -50,6 +53,30 @@ static constexpr InstanceID kNullInstanceId = 0;
 
 static constexpr size_t kTimedWaitAnyMaxCountMax = INT32_MAX;
 static constexpr size_t kTimedWaitAnyMaxCountDefault = 64;
+
+// ----------------------------------------------------------------------------
+// A runtime managing its own stacks must enter and leave suspension itself.
+#ifdef EMWGPU_HOST_WAIT
+extern "C" int em_host_suspension_supported();
+extern "C" int em_host_can_suspend();
+extern "C" double em_host_await_number(em_promise_t promise);
+
+// The host keeps the runtime alive while suspended. Use a cancellable
+// browser timer without an additional Emscripten keepalive reference.
+EM_JS_DEPS(emwgpuWaitTimer, "$promiseMap");
+EM_JS(int, emwgpuSetWaitTimer, (em_promise_t promise, double ms), {
+  return setTimeout(promiseMap.get(Number(promise)).resolve, ms, 0);
+});
+EM_JS(void, emwgpuClearWaitTimer, (int timer), { clearTimeout(timer); });
+#endif
+
+static bool SupportsTimedWaitAny() {
+#ifdef EMWGPU_HOST_WAIT
+  return em_host_suspension_supported();
+#else
+  return emscripten_has_asyncify();
+#endif
+}
 
 // ----------------------------------------------------------------------------
 // Declarations for JS emwgpu functions (defined in library_webgpu.js)
@@ -442,6 +469,9 @@ class TrackedEvent : NonMovable {
   const InstanceID mInstanceId;
   const WGPUCallbackMode mMode;
   bool mIsReady = false;
+#ifdef EMWGPU_HOST_WAIT
+  std::set<em_promise_t> mWaiters;
+#endif
 };
 
 // Compositable class for objects that provide entry point(s) that produce
@@ -555,6 +585,45 @@ class EventManager : NonMovable {
       return WGPUWaitStatus_Success;
     }
 
+#ifdef EMWGPU_HOST_WAIT
+    if (timeoutNS > 0) {
+      if (!em_host_can_suspend()) {
+        return WGPUWaitStatus_Error;
+      }
+      // A completed future may no longer be tracked. Use the same poll
+      // before and after suspension so callbacks always run in native code.
+      auto status = WaitAny(instance, count, infos, 0);
+      if (status != WGPUWaitStatus_TimedOut) {
+        return status;
+      }
+
+      // Single-threaded: no event can become ready between polling and
+      // subscribing. Never hold the event manager lock across suspension.
+      em_promise_t wake = emscripten_promise_create();
+      for (size_t i = 0; i < count; ++i) {
+        mEvents.at(infos[i].future.id)->mWaiters.insert(wake);
+      }
+      constexpr uint64_t kNsInMs = 1000000;
+      int timer = 0;
+      if (timeoutNS / kNsInMs <= INT32_MAX) {
+        timer = emwgpuSetWaitTimer(wake, static_cast<double>(timeoutNS) / kNsInMs);
+      }
+      double result = em_host_await_number(wake);
+      if (timer) {
+        emwgpuClearWaitTimer(timer);
+      }
+      for (size_t i = 0; i < count; ++i) {
+        auto it = mEvents.find(infos[i].future.id);
+        if (it != mEvents.end()) {
+          it->second->mWaiters.erase(wake);
+        }
+      }
+      emscripten_promise_destroy(wake);
+      if (result != 0) {
+        return WGPUWaitStatus_Error;
+      }
+    }
+#else
     // To handle timeouts, use Asyncify and proxy back into JS.
     if (timeoutNS > 0) {
       // Should have already been validated in WGPUInstanceImpl::WaitAny.
@@ -608,6 +677,7 @@ class EventManager : NonMovable {
       return WGPUWaitStatus_Success;
     }
 
+#endif
     std::map<FutureID, std::unique_ptr<TrackedEvent>> completable;
     bool anyCompleted = false;
     {
@@ -687,6 +757,11 @@ class EventManager : NonMovable {
       static_cast<Event*>(event.get())
           ->ReadyHook(std::forward<ReadyArgs>(readyArgs)...);
       event->mIsReady = true;
+#ifdef EMWGPU_HOST_WAIT
+      for (auto waiter : event->mWaiters) {
+        emscripten_promise_resolve(waiter, EM_PROMISE_FULFILL, nullptr);
+      }
+#endif
 
       // If the event can be spontaneously completed, prepare to do so now.
       if (event->mMode == WGPUCallbackMode_AllowSpontaneous) {
@@ -1640,10 +1715,8 @@ Ref<WGPUInstanceImpl> WGPUInstanceImpl::Create(
     for (auto feature : features) {
       switch (feature) {
         case WGPUInstanceFeatureName_TimedWaitAny:
-          if (!emscripten_has_asyncify()) {
-            DEBUG_PRINTF(
-                "timedWaitAnyEnable requested, but requires Asyncify or JSPI "
-                "which is not available.\n");
+          if (!SupportsTimedWaitAny()) {
+            DEBUG_PRINTF("TimedWaitAny requires suspension support.\n");
             return {};
           }
           if (desc->requiredLimits) {
@@ -1711,11 +1784,8 @@ WGPUWaitStatus WGPUInstanceImpl::WaitAny(size_t count,
           timeoutNS);
       return WGPUWaitStatus_Error;
     }
-    // Cannot handle timeouts without Asyncify. Assert should never fail,
-    // because wgpuCreateInstance should disallow timedWaitAnyEnable.
-    // TODO(crbug.com/377760848): Use the preprocessor to remove all this code
-    // (and emwgpuWaitAny) when building without Asyncify.
-    assert(emscripten_has_asyncify());
+    // Validated at instance creation.
+    assert(SupportsTimedWaitAny());
 
     if (count > mTimedWaitAnyMaxCount) {
       DEBUG_PRINTF(
@@ -1846,7 +1916,7 @@ const std::span<WGPUInstanceFeatureName> GetSupportedFeatures() {
   static std::optional<std::vector<WGPUInstanceFeatureName>> sSupportedFeatures;
   if (!sSupportedFeatures) {
     sSupportedFeatures = std::vector<WGPUInstanceFeatureName>();
-    if (emscripten_has_asyncify()) {
+    if (SupportsTimedWaitAny()) {
       sSupportedFeatures->push_back(WGPUInstanceFeatureName_TimedWaitAny);
     }
   }
