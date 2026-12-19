@@ -30,6 +30,10 @@
 #pragma allow_unsafe_buffers
 #endif
 
+#include <algorithm>
+#include <array>
+#include <iterator>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -2428,35 +2432,35 @@ TEST_P(BindGroupTests, BufferCacheDynamicOffsetAndVertexBufferReuse) {
     pipelineDesc.cFragment.module = module;
     pipelineDesc.cTargets[0].format = renderPass.colorFormat;
     pipelineDesc.vertex.bufferCount = 1;
-    pipelineDesc.cBuffers[0].arrayStride = 4 * sizeof(float);
+    pipelineDesc.cBuffers[0].arrayStride = 4ULL * sizeof(float);
     pipelineDesc.cBuffers[0].attributeCount = 1;
     pipelineDesc.cAttributes[0].shaderLocation = 0;
     pipelineDesc.cAttributes[0].format = wgpu::VertexFormat::Float32x4;
 
     wgpu::RenderPipeline pipeline = device.CreateRenderPipeline(&pipelineDesc);
 
-    // Two vertex regions in the same buffer (offset 0 and offset 128) to test vertex buffer
-    // same-buffer/same-offset and same-buffer/different-offset caching.
-    std::vector<float> vertData(32 + 12, 0.0f);
-    // Quad covering full viewport at offset 0 (first triangle) and a shifted triangle at 128B.
-    const float tri1[] = {-1.0f, 1.0f,  0.0f, 1.0f, 1.0f, 1.0f,
-                          0.0f,  1.0f,  -1.0f, -1.0f, 0.0f, 1.0f};
-    const float tri2[] = {1.0f, 1.0f,  0.0f, 1.0f, 1.0f, -1.0f,
+    // The two triangles form a full-screen quad with the second starting at byte offset 128.
+    constexpr uint64_t kSecondTriangleOffset = 128;
+    constexpr size_t kSecondTriangleStart = kSecondTriangleOffset / sizeof(float);
+    const float tri1[] = {-1.0f, 1.0f, 0.0f,  1.0f,  1.0f, 1.0f,
+                          0.0f,  1.0f, -1.0f, -1.0f, 0.0f, 1.0f};
+    const float tri2[] = {1.0f, 1.0f, 0.0f,  1.0f,  1.0f, -1.0f,
                           0.0f, 1.0f, -1.0f, -1.0f, 0.0f, 1.0f};
-    memcpy(vertData.data(), tri1, sizeof(tri1));
-    memcpy(vertData.data() + 32, tri2, sizeof(tri2));
+    std::array<float, kSecondTriangleStart + std::size(tri2)> vertData{};
+    std::ranges::copy(tri1, vertData.begin());
+    std::ranges::copy(tri2, std::span(vertData).subspan<kSecondTriangleStart>().begin());
     wgpu::Buffer vertBuffer = utils::CreateBufferFromData(
         device, vertData.data(), vertData.size() * sizeof(float), wgpu::BufferUsage::Vertex);
 
     const uint32_t stride = mMinUniformBufferOffsetAlignment;
-    std::vector<float> dynData((2 * stride) / sizeof(float), 0.0f);
-    // Slot 0 @0: zero offset; @stride: zero offset; color @0: red, @stride: green.
-    dynData[0] = 0.0f;
-    std::vector<float> colorDynData((2 * stride) / sizeof(float), 0.0f);
+    const size_t floatsPerSlot = stride / sizeof(float);
+    // Both vertex offsets are zero. The two color slots hold red and green.
+    std::vector<float> dynData(2 * floatsPerSlot, 0.0f);
+    std::vector<float> colorDynData(2 * floatsPerSlot, 0.0f);
     colorDynData[0] = 1.0f;  // red
     colorDynData[3] = 1.0f;
-    colorDynData[stride / sizeof(float) + 1] = 1.0f;  // green
-    colorDynData[stride / sizeof(float) + 3] = 1.0f;
+    colorDynData[floatsPerSlot + 1] = 1.0f;  // green
+    colorDynData[floatsPerSlot + 3] = 1.0f;
 
     wgpu::Buffer vUniform = utils::CreateBufferFromData(
         device, dynData.data(), dynData.size() * sizeof(float), wgpu::BufferUsage::Uniform);
@@ -2491,7 +2495,7 @@ TEST_P(BindGroupTests, BufferCacheDynamicOffsetAndVertexBufferReuse) {
         pass.Draw(3);
 
         // Same vertex buffer, different offset.
-        pass.SetVertexBuffer(0, vertBuffer, 32 * sizeof(float));
+        pass.SetVertexBuffer(0, vertBuffer, kSecondTriangleOffset);
         pass.Draw(3);
         pass.End();
 
@@ -2511,7 +2515,7 @@ TEST_P(BindGroupTests, BufferCacheDynamicOffsetAndVertexBufferReuse) {
         uint32_t offsets[2] = {0, 0};
         pass.SetBindGroup(0, bg, 2, offsets);
         pass.Draw(3);
-        pass.SetVertexBuffer(0, vertBuffer, 32 * sizeof(float));
+        pass.SetVertexBuffer(0, vertBuffer, kSecondTriangleOffset);
         pass.Draw(3);
         pass.End();
 
@@ -2533,7 +2537,7 @@ TEST_P(BindGroupTests, BufferCacheDynamicOffsetAndVertexBufferReuse) {
         uint32_t bundleOffsets[2] = {0, stride};
         bundleEncoder.SetBindGroup(0, bg, 2, bundleOffsets);
         bundleEncoder.Draw(3);
-        bundleEncoder.SetVertexBuffer(0, vertBuffer, 32 * sizeof(float));
+        bundleEncoder.SetVertexBuffer(0, vertBuffer, kSecondTriangleOffset);
         bundleEncoder.Draw(3);
         wgpu::RenderBundle bundle = bundleEncoder.Finish();
 
@@ -2546,7 +2550,7 @@ TEST_P(BindGroupTests, BufferCacheDynamicOffsetAndVertexBufferReuse) {
         uint32_t passOffsets[2] = {0, 0};
         pass.SetBindGroup(0, bg, 2, passOffsets);
         pass.Draw(3);
-        pass.SetVertexBuffer(0, vertBuffer, 32 * sizeof(float));
+        pass.SetVertexBuffer(0, vertBuffer, kSecondTriangleOffset);
         pass.Draw(3);
         pass.End();
 
