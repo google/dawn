@@ -43,6 +43,11 @@
 
 namespace dawn::native::d3d11 {
 
+CommandRecordingContext::CommandRecordingContext() = default;
+CommandRecordingContext::~CommandRecordingContext() = default;
+CommandRecordingContext::CommandRecordingContext(CommandRecordingContext&&) = default;
+CommandRecordingContext& CommandRecordingContext::operator=(CommandRecordingContext&&) = default;
+
 ScopedCommandRecordingContext::ScopedCommandRecordingContext(CommandRecordingContext::Guard&& guard,
                                                              bool lockD3D11Scope)
     : mGuard(std::move(guard)),
@@ -215,14 +220,18 @@ void ScopedCommandRecordingContext::SetNeedsFence() const {
 }
 
 void ScopedCommandRecordingContext::AddBufferForSyncingWithCPU(GPUUsableBuffer* buffer) const {
-    Get()->mBuffersToSyncWithCPU.push_back(buffer);
+    Get()->mBuffersToSyncWithCPU.insert(buffer);
 }
 
 MaybeError ScopedCommandRecordingContext::FlushBuffersForSyncingWithCPU() const {
-    for (auto buffer : Get()->mBuffersToSyncWithCPU) {
+    auto buffers = std::move(Get()->mBuffersToSyncWithCPU);
+    Get()->mBuffersToSyncWithCPU.clear();
+    for (const Ref<GPUUsableBuffer>& buffer : buffers) {
+        if (buffer->IsDestroyed()) {
+            continue;
+        }
         DAWN_TRY(buffer->SyncGPUWritesToStaging(this));
     }
-    Get()->mBuffersToSyncWithCPU.clear();
     return {};
 }
 
@@ -362,6 +371,7 @@ void CommandRecordingContext::Destroy() {
     DAWN_ASSERT(!mDevice || mDevice->IsLockedByCurrentThreadIfNeeded());
 
     mIsOpen = false;
+    mBuffersToSyncWithCPU.clear();
     mUniformBuffer = nullptr;
     mDevice = nullptr;
 
