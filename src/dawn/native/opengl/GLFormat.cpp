@@ -35,8 +35,13 @@ bool SupportsBGRATextureFormat(const OpenGLFunctions& gl) {
            gl.IsGLExtensionSupported("GL_APPLE_texture_format_BGRA8888");
 }
 
-GLenum GetBGRAInternalFormat(const OpenGLFunctions& gl) {
-    if (SupportsBGRATextureFormat(gl)) {
+// Returns true if bgra8unorm is stored as GL_RGBA8 with channels in RGBA order.
+bool UsesRGBA8ForBGRA8Unorm(const OpenGLFunctions& gl, bool useRGBA8ForBGRA8Unorm) {
+    return gl.GetVersion().IsES() && (useRGBA8ForBGRA8Unorm || !SupportsBGRATextureFormat(gl));
+}
+
+GLenum GetBGRAInternalFormat(const OpenGLFunctions& gl, bool useRGBA8ForBGRA8Unorm) {
+    if (SupportsBGRATextureFormat(gl) && !UsesRGBA8ForBGRA8Unorm(gl, useRGBA8ForBGRA8Unorm)) {
         return GL_BGRA8_EXT;
     } else {
         // Desktop GL will swizzle to/from RGBA8 for BGRA formats. OpenGL ES won't, see
@@ -45,8 +50,8 @@ GLenum GetBGRAInternalFormat(const OpenGLFunctions& gl) {
     }
 }
 
-GLenum GetBGRAFormat(const OpenGLFunctions& gl) {
-    if (gl.GetVersion().IsES() && !SupportsBGRATextureFormat(gl)) {
+GLenum GetBGRAFormat(const OpenGLFunctions& gl, bool useRGBA8ForBGRA8Unorm) {
+    if (UsesRGBA8ForBGRA8Unorm(gl, useRGBA8ForBGRA8Unorm)) {
         // OpenGL ES rejects GL_BGRA for a GL_RGBA8 texture. Use GL_RGBA, with the channels
         // stored in RGBA order: texel data must be swizzled when uploaded or read back.
         return GL_RGBA;
@@ -75,7 +80,7 @@ bool FormatSupportsTexStorage(const OpenGLFunctions& gl, GLenum internalFormat) 
 
 }  // namespace
 
-GLFormatTable BuildGLFormatTable(const OpenGLFunctions& gl) {
+GLFormatTable BuildGLFormatTable(const OpenGLFunctions& gl, bool useRGBA8ForBGRA8Unorm) {
     GLFormatTable table;
 
     using Type = GLFormat::ComponentType;
@@ -135,7 +140,7 @@ GLFormatTable BuildGLFormatTable(const OpenGLFunctions& gl) {
     AddFormat(wgpu::TextureFormat::RGBA8Uint, GL_RGBA8UI, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, Type::Uint);
     AddFormat(wgpu::TextureFormat::RGBA8Sint, GL_RGBA8I, GL_RGBA_INTEGER, GL_BYTE, Type::Int);
 
-    AddFormat(wgpu::TextureFormat::BGRA8Unorm, GetBGRAInternalFormat(gl), GetBGRAFormat(gl), GL_UNSIGNED_BYTE, Type::Float);
+    AddFormat(wgpu::TextureFormat::BGRA8Unorm, GetBGRAInternalFormat(gl, useRGBA8ForBGRA8Unorm), GetBGRAFormat(gl, useRGBA8ForBGRA8Unorm), GL_UNSIGNED_BYTE, Type::Float);
     AddFormat(wgpu::TextureFormat::RGB10A2Uint, GL_RGB10_A2UI, GL_RGBA_INTEGER, GL_UNSIGNED_INT_2_10_10_10_REV, Type::Uint);
     AddFormat(wgpu::TextureFormat::RGB10A2Unorm, GL_RGB10_A2, GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV, Type::Float);
     AddFormat(wgpu::TextureFormat::RG11B10Ufloat, GL_R11F_G11F_B10F, GL_RGB, GL_UNSIGNED_INT_10F_11F_11F_REV, Type::Float);

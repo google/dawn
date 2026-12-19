@@ -42,6 +42,8 @@ ci.defaults.set(
     builder_group = "ci",
     bucket = "ci",
     pool = gpu.ci.POOL,
+    shadow_pool = gpu.try_.POOL,
+    shadow_builderless = True,
     triggered_by = ["primary-poller"],
     build_numbers = True,
     contact_team_email = "chrome-gpu-infra@google.com",
@@ -1049,7 +1051,19 @@ gpu.ci.linux_builder(
 # Child Testers                                                                #
 ################################################################################
 
-ci.thin_tester(
+def dawn_ci_thin_tester(**kwargs):
+    """Adds a Dawn CI thin tester builder.
+
+    Args:
+        **kwargs: Builder arguments to forward on to ci.thin_tester().
+    """
+
+    # luci.chromium.gpu.try does not have 2-core Linux bots, so shadow thin
+    # testers into luci.chromium.try (matching Chromium's GPU thin testers).
+    kwargs.setdefault("shadow_pool", "luci.chromium.try")
+    ci.thin_tester(**kwargs)
+
+dawn_ci_thin_tester(
     name = "dawn-linux-x64-intel-uhd630-rel",
     description_html = "Tests release Dawn on Linux/x64 on Intel CPUs w/ UHD 630 GPUs",
     parent = "dawn-linux-x64-builder-rel",
@@ -1085,7 +1099,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-linux-x64-intel-uhd770-rel",
     description_html = "Tests release Dawn on Linux/x64 on Intel CPUs w/ UHD 770 GPUs",
     parent = "dawn-linux-x64-builder-rel",
@@ -1121,7 +1135,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-linux-x64-nvidia-gtx1660-exp-rel",
     description_html = "Tests release Dawn on Linux/x64 on NVIDIA GTX 1660 GPUs w/ experimental OS/driver configs",
     parent = "dawn-linux-x64-builder-rel",
@@ -1157,7 +1171,7 @@ ci.thin_tester(
     list_view = "exp",
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-linux-x64-nvidia-gtx1660-rel",
     description_html = "Tests release Dawn on Linux/x64 on NVIDIA GTX 1660 GPUs",
     parent = "dawn-linux-x64-builder-rel",
@@ -1194,7 +1208,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-linux-x64-sws-dbg",
     description_html = "Tests debug Dawn on Linux/x64 with SwiftShader",
     parent = "dawn-linux-x64-builder-dbg",
@@ -1231,7 +1245,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-linux-x64-sws-rel",
     description_html = "Tests release Dawn on Linux/x64 with SwiftShader",
     parent = "dawn-linux-x64-builder-rel",
@@ -1268,7 +1282,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-linux-x64-sws-tsan",
     description_html = "Tests release Dawn on Linux/x64 with SwiftShader with TSAN",
     parent = "dawn-linux-x64-builder-tsan",
@@ -1304,7 +1318,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-linux-x86-sws-dbg",
     description_html = "Tests debug Dawn on Linux/x86 with SwiftShader",
     parent = "dawn-linux-x86-builder-dbg",
@@ -1340,7 +1354,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-linux-x86-sws-rel",
     description_html = "Tests release Dawn on Linux/x86 with SwiftShader",
     parent = "dawn-linux-x86-builder-rel",
@@ -1376,7 +1390,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-mac-arm64-apple-m2-exp-rel",
     description_html = "Tests release Dawn on Mac/arm64 on Apple M2 devices w/ experimental OS configs",
     parent = "dawn-mac-arm64-builder-rel",
@@ -1413,7 +1427,7 @@ ci.thin_tester(
     list_view = "exp",
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-mac-arm64-apple-m2-rel",
     description_html = "Tests release Dawn on Mac/arm64 on Apple M2 devices",
     parent = "dawn-mac-arm64-builder-rel",
@@ -1450,7 +1464,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-mac-x64-amd-5300m-rel",
     description_html = "Tests release Dawn on Mac/x64 on 16\" 2019 Macbook Pros w/ 5300M GPUs",
     parent = "dawn-mac-x64-builder-rel",
@@ -1486,7 +1500,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-mac-x64-amd-555x-rel",
     description_html = "Tests release Dawn on Mac/x64 on 15\" 2019 Macbook Pros w/ AMD Radeon Pro 555X GPUs",
     parent = "dawn-mac-x64-builder-rel",
@@ -1522,7 +1536,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-mac-x64-intel-uhd630-exp-rel",
     description_html = "Tests release Dawn on Mac/x64 on 2018 Mac Minis w/ Intel UHD 630 GPUs w/ experimental OS configs",
     parent = "dawn-mac-x64-builder-rel",
@@ -1560,7 +1574,7 @@ ci.thin_tester(
     list_view = "exp",
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-mac-x64-intel-uhd630-rel",
     description_html = "Tests release Dawn on Mac/x64 on 2018 Mac Minis w/ Intel UHD 630 GPUs",
     parent = "dawn-mac-x64-builder-rel",
@@ -1596,7 +1610,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-mac-x64-sws-dbg",
     description_html = "Tests debug Dawn on Mac/x64 with SwiftShader",
     parent = "dawn-mac-x64-builder-dbg",
@@ -1633,7 +1647,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-mac-x64-sws-rel",
     description_html = "Tests release Dawn on Mac/x64 with SwiftShader",
     parent = "dawn-mac-x64-builder-rel",
@@ -1670,7 +1684,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-win-arm64-qualcomm-snapdragonxelite-rel",
     description_html = "Tests release Dawn on Windows/arm64 on devices with Snapdragon X Elite SoCs",
     parent = "dawn-win-arm64-builder-rel",
@@ -1715,7 +1729,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-win-x64-amd-rx5500xt-rel",
     description_html = "Tests release Dawn on Windows/x64 on AMD RX 5500 XT GPUs",
     parent = "dawn-win-x64-builder-rel",
@@ -1751,7 +1765,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-win-x64-intel-uhd630-asan",
     description_html = "Tests release Dawn on Windows/x64/ASAN on Intel CPUs w/ UHD 630 GPUs",
     parent = "dawn-win-x64-builder-asan",
@@ -1780,8 +1794,38 @@ ci.thin_tester(
             "win10_intel_uhd_630_stable",
         ],
         per_test_modifications = {
+            "dawn_end2end_implicit_sync_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 4,
+                ),
+            ),
+            "dawn_end2end_no_dxc_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 4,
+                ),
+            ),
             "dawn_end2end_no_dxc_validation_layers_tests": targets.remove(
                 reason = "Removed from ASan testers for capacity reasons.",
+            ),
+            "dawn_end2end_skip_validation_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 4,
+                ),
+            ),
+            "dawn_end2end_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 4,
+                ),
+            ),
+            "dawn_end2end_validation_layers_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 6,
+                ),
+            ),
+            "dawn_end2end_wire_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 4,
+                ),
             ),
         },
     ),
@@ -1795,7 +1839,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-win-x64-intel-uhd630-rel",
     description_html = "Tests release Dawn on Windows/x64 on Intel CPUs w/ UHD 630 GPUs",
     parent = "dawn-win-x64-builder-rel",
@@ -1834,7 +1878,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-win-x64-intel-uhd770-rel",
     description_html = "Tests release Dawn on Windows/x64 on Intel CPUs w/ UHD 770 GPUs",
     parent = "dawn-win-x64-builder-rel",
@@ -1854,6 +1898,7 @@ ci.thin_tester(
     ),
     targets = targets.bundle(
         targets = [
+            "real_hardware_win_gtests",
         ],
         mixins = [
             "win10_intel_uhd_770_stable",
@@ -1869,7 +1914,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-win-x64-nvidia-gtx1660-asan",
     description_html = "Tests release Dawn on Windows/x64/ASAN on NVIDIA GTX 1660 GPUs",
     parent = "dawn-win-x64-builder-asan",
@@ -1895,8 +1940,38 @@ ci.thin_tester(
             "win10_nvidia_gtx_1660_stable",
         ],
         per_test_modifications = {
+            "dawn_end2end_implicit_sync_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 4,
+                ),
+            ),
+            "dawn_end2end_no_dxc_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 4,
+                ),
+            ),
             "dawn_end2end_no_dxc_validation_layers_tests": targets.remove(
                 reason = "Removed from ASan testers for capacity reasons.",
+            ),
+            "dawn_end2end_skip_validation_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 4,
+                ),
+            ),
+            "dawn_end2end_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 4,
+                ),
+            ),
+            "dawn_end2end_validation_layers_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 6,
+                ),
+            ),
+            "dawn_end2end_wire_tests": targets.mixin(
+                swarming = targets.swarming(
+                    shards = 4,
+                ),
             ),
         },
     ),
@@ -1910,7 +1985,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-win-x64-nvidia-gtx1660-exp-rel",
     description_html = "Tests release Dawn on Windows/x64 on NVIDIA GTX 1660 GPUs w/ experimental OS/driver configs",
     parent = "dawn-win-x64-builder-rel",
@@ -1946,7 +2021,7 @@ ci.thin_tester(
     list_view = "exp",
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-win-x64-nvidia-gtx1660-rel",
     description_html = "Tests release Dawn on Windows/x64 on NVIDIA GTX 1660 GPUs",
     parent = "dawn-win-x64-builder-rel",
@@ -1983,7 +2058,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-win-x64-sws-dbg",
     description_html = "Tests debug Dawn on Windows/x64 with SwiftShader",
     parent = "dawn-win-x64-builder-dbg",
@@ -2020,7 +2095,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-win-x64-sws-msvc-dbg",
     description_html = "Tests debug Dawn on Windows/x64 with SwiftShader using binaries built with MSVC",
     parent = "dawn-win-x64-builder-msvc-dbg",
@@ -2057,7 +2132,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-win-x64-sws-msvc-rel",
     description_html = "Tests release Dawn on Windows/x64 with SwiftShader using binaries built with MSVC",
     parent = "dawn-win-x64-builder-msvc-rel",
@@ -2094,7 +2169,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-win-x64-sws-rel",
     description_html = "Tests release Dawn on Windows/x64 with SwiftShader",
     parent = "dawn-win-x64-builder-rel",
@@ -2131,7 +2206,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-win-x86-intel-uhd630-rel",
     description_html = "Tests release Dawn on Windows/x86 on Intel CPUs w/ UHD 630 GPUs",
     parent = "dawn-win-x86-builder-rel",
@@ -2170,7 +2245,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-win-x86-nvidia-gtx1660-rel",
     description_html = "Tests release Dawn on Windows/x86 on NVIDIA GTX 1660 GPUs",
     parent = "dawn-win-x86-builder-rel",
@@ -2206,7 +2281,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-win-x86-sws-dbg",
     description_html = "Tests debug Dawn on Windows/x86 with SwiftShader",
     parent = "dawn-win-x86-builder-dbg",
@@ -2242,7 +2317,7 @@ ci.thin_tester(
     ),
 )
 
-ci.thin_tester(
+dawn_ci_thin_tester(
     name = "dawn-win-x86-sws-rel",
     description_html = "Tests release Dawn on Windows/x86 with SwiftShader",
     parent = "dawn-win-x86-builder-rel",

@@ -29,9 +29,7 @@ void main_inner(uvec3 GlobalInvocationID) {
       uint v_7 = (flatIndex + i);
       uint v_8 = min(v_7, (uint(result.values.length()) - 1u));
       result.values[v_8] = texel.x;
-      {
-        i = (i + 1u);
-      }
+      i = (i + 1u);
     }
   }
 }

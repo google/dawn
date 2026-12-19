@@ -27,7 +27,9 @@
 
 #include "dawn/native/DawnNative.h"
 #include "dawn/native/MetalBackend.h"
+#include "src/dawn/native/Device.h"
 #include "src/dawn/tests/DawnTest.h"
+#include "src/dawn/utils/SystemUtils.h"
 #include "src/dawn/utils/WGPUHelpers.h"
 
 namespace dawn::native {
@@ -213,6 +215,52 @@ TEST_P(MetalBackendTests, MapAsyncOnFailedCommandBuffer) {
                  });
 
     while (!deviceLostCalled || !mapCompleted) {
+        WaitABit();
+    }
+}
+
+// Tests that API calls made after a Metal command buffer fails (putting the device into
+// State::Disconnecting on the Metal completion thread) but before Tick() delivers the device lost
+// callback do not trigger spurious UncapturedError callbacks.
+TEST_P(MetalBackendTests, NoUncapturedErrorWhenDisconnectingFromExecutionError) {
+    bool deviceLostCalled = false;
+    EXPECT_CALL(mDeviceLostCallback, Call(CHandleIs(device.Get()), wgpu::DeviceLostReason::Unknown,
+                                          HasSubstr("Metal command buffer failed")))
+        .WillOnce([&](auto, auto, auto) { deviceLostCalled = true; });
+
+    wgpu::BufferDescriptor desc;
+    desc.size = 4;
+    desc.usage = wgpu::BufferUsage::CopySrc | wgpu::BufferUsage::CopyDst;
+    wgpu::Buffer src = device.CreateBuffer(&desc);
+    wgpu::Buffer dst = device.CreateBuffer(&desc);
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    encoder.CopyBufferToBuffer(src, 0, dst, 0, 4);
+    wgpu::CommandBuffer commands = encoder.Finish();
+
+    EnableErrorInjector();
+    InjectErrorAt(0u);
+
+    queue.Submit(1, &commands);
+
+    // Wait for Metal's CompletedHandler to run and move the device into State::Disconnecting
+    // without ticking Dawn yet, so the device lost callback has not fired.
+    while (FromAPI(device.Get())->GetState() != DeviceBase::State::Disconnecting) {
+        utils::USleep(100);
+    }
+    EXPECT_FALSE(deviceLostCalled);
+
+    // CreateBuffer, CreateCommandEncoder, Finish, and Submit are valid calls that fail
+    // ValidateIsAlive() in Disconnecting, routing "device is lost" errors through HandleError().
+    // Neither they nor InjectError() may call mDeviceErrorCallback (a StrictMock).
+    device.CreateBuffer(&desc);
+    wgpu::CommandEncoder encoder2 = device.CreateCommandEncoder();
+    wgpu::CommandBuffer commands2 = encoder2.Finish();
+    queue.Submit(1, &commands2);
+    device.InjectError(wgpu::ErrorType::Validation, "validation error");
+    device.InjectError(wgpu::ErrorType::OutOfMemory, "oom error");
+
+    while (!deviceLostCalled) {
         WaitABit();
     }
 }

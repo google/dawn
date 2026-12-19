@@ -274,6 +274,8 @@ source_set("sources") {
     "BuddyMemoryAllocator.h",
     "Buffer.cpp",
     "Buffer.h",
+    "BufferTextureCopy.cpp",
+    "BufferTextureCopy.h",
     "BufferTextureCopyOversizedRow.cpp",
     "BufferTextureCopyOversizedRow.h",
     "CacheKey.cpp",
@@ -287,6 +289,10 @@ source_set("sources") {
     "CallbackTaskManager.h",
     "ChainUtils.h",
     "ChainUtilsImpl.inl",
+    "CmdRefed.cpp",
+    "CmdRefed.h",
+    "CmdRefs.cpp",
+    "CmdRefs.h",
     "CommandAllocator.cpp",
     "CommandAllocator.h",
     "CommandBuffer.cpp",
@@ -384,6 +390,7 @@ source_set("sources") {
     "QuerySet.h",
     "Queue.cpp",
     "Queue.h",
+    "RefedByCmd.h",
     "RenderBundle.cpp",
     "RenderBundle.h",
     "RenderBundleEncoder.cpp",
@@ -472,6 +479,7 @@ source_set("sources") {
   }
 
   if (is_android) {
+    libs += [ "android" ]
     sources += [
       "AHBFunctions.cpp",
       "AHBFunctions.h",
@@ -673,6 +681,8 @@ source_set("sources") {
       "d3d12/SharedBufferMemoryD3D12.h",
       "d3d12/SharedFenceD3D12.cpp",
       "d3d12/SharedFenceD3D12.h",
+      "d3d12/SharedHostMemory.cpp",
+      "d3d12/SharedHostMemory.h",
       "d3d12/SharedTextureMemoryD3D12.cpp",
       "d3d12/SharedTextureMemoryD3D12.h",
       "d3d12/StagingDescriptorAllocatorD3D12.cpp",
@@ -1019,7 +1029,6 @@ source_set("sources") {
         "vulkan/external_semaphore/SemaphoreServiceImplementationFD.h",
       ]
       if (is_android) {
-        libs += [ "android" ]
         sources += [
           "vulkan/external_memory/MemoryServiceImplementationAHardwareBuffer.cpp",
           "vulkan/external_memory/MemoryServiceImplementationAHardwareBuffer.h",
@@ -1060,16 +1069,16 @@ source_set("sources") {
     if (dawn_enable_spirv_validation) {
       defines += [ "DAWN_ENABLE_SPIRV_VALIDATION" ]
     }
+  }
 
-    # These backends can make use of RenderDoc's API
-    if (dawn_enable_d3d12 || (dawn_enable_vulkan && !is_fuchsia)) {
-      defines += [ "DAWN_ENABLE_RENDERDOC" ]
-      include_dirs += [ "$dawn_root/third_party/renderdoc" ]
-      sources += [
-        "utils/RenderDoc.cpp",
-        "utils/RenderDoc.h",
-      ]
-    }
+  # These backends can make use of RenderDoc's API
+  if (dawn_enable_d3d12 || (dawn_enable_vulkan && !is_fuchsia)) {
+    defines += [ "DAWN_ENABLE_RENDERDOC" ]
+    include_dirs += [ "$dawn_root/third_party/renderdoc" ]
+    sources += [
+      "utils/RenderDoc.cpp",
+      "utils/RenderDoc.h",
+    ]
   }
 }
 

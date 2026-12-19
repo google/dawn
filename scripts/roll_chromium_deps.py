@@ -192,6 +192,7 @@ EXPORTED_CHROMIUM_REPOS = {
     'third_party/chromium-tools-build/src': '../tools/build',
     'third_party/jinja2': None,
     'third_party/markupsafe': None,
+    'third_party/minizip': None,
     'third_party/partition_alloc': 'base/allocator/partition_allocator',
     'third_party/protobuf': None,
     'third_party/zlib': None,

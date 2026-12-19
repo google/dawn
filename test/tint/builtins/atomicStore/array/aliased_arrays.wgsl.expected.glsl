@@ -10,9 +10,7 @@ void compute_main_inner(uint tint_local_index) {
         break;
       }
       atomicExchange(wg[(v / 2u)][(v % 2u)][0u], 0u);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   barrier();

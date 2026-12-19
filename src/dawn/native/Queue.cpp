@@ -371,22 +371,10 @@ MaybeUnknownError QueueBase::WriteTextureInternal(const TexelCopyTextureInfo* de
     }
 
     const TypedTexelBlockInfo& blockInfo = GetBlockInfo(destination);
+    const BlockExtent3D blockWriteSize = blockInfo.ToBlock(*writeSize);
     TexelCopyBufferLayout layout = dataLayout;
     ApplyDefaultTexelCopyBufferLayoutOptions(&layout, blockInfo.ToTexelBlockInfo(), *writeSize);
-
-    const BlockExtent3D blockWriteSize = blockInfo.ToBlock(*writeSize);
-    const uint32_t compactBytesPerRow =
-        checked_cast<uint32_t>(blockInfo.ToBytes(blockWriteSize.width));
-    const uint32_t compactRowsPerImage = dchecked_cast<uint32_t>(blockWriteSize.height);
-
-    // Clamp unused strides on single-layer or single-row writes so arbitrary large values (valid
-    // per WebGPU when unused) do not cause integer overflows during upload.
-    if (blockWriteSize.depthOrArrayLayers == BlockCount{1u}) {
-        layout.rowsPerImage = compactRowsPerImage;
-        if (blockWriteSize.height == BlockCount{1u}) {
-            layout.bytesPerRow = compactBytesPerRow;
-        }
-    }
+    ClampUnusedCopyStrides(&layout, blockInfo, blockWriteSize);
 
     // Backends with persistently mapped staging buffers (D3D12, Vulkan, Metal) always upload via a
     // staging buffer. Other backends (D3D11, OpenGL, WGPU) normally upload directly from caller
@@ -441,14 +429,17 @@ MaybeError QueueBase::WriteTextureUsingStagingBuffer(const TexelCopyTextureInfo&
     }
 
     return GetDevice()->GetDynamicUploader()->WithUploadReservation(
-        packedDataSize, offsetAlignment, [&](UploadReservation reservation) -> MaybeError {
+        packedDataSize, offsetAlignment, [&](UploadReservation& reservation) -> MaybeError {
             CopyTextureData(
-                reservation.mappedData, data.subspan(checked_cast<size_t>(dataLayout.offset)),
+                reservation.GetMappedData(), data.subspan(checked_cast<size_t>(dataLayout.offset)),
                 writeSizePixel.depthOrArrayLayers, dchecked_cast<uint32_t>(rowsPerImage),
                 dataLayout.rowsPerImage, bytesPerRow, alignedBytesPerRow, dataLayout.bytesPerRow);
 
+            StagingBuffer staging;
+            DAWN_TRY_ASSIGN(staging, reservation.FinishWrite());
+
             TexelCopyBufferLayout passDataLayout = dataLayout;
-            passDataLayout.offset = reservation.offsetInBuffer;
+            passDataLayout.offset = staging.offsetInBuffer;
             passDataLayout.bytesPerRow = alignedBytesPerRow;
             passDataLayout.rowsPerImage = dchecked_cast<uint32_t>(rowsPerImage);
 
@@ -458,7 +449,7 @@ MaybeError QueueBase::WriteTextureUsingStagingBuffer(const TexelCopyTextureInfo&
             textureCopy.origin = destination.origin;
             textureCopy.aspect = ConvertAspect(format, destination.aspect);
 
-            return GetDevice()->CopyFromStagingToTexture(reservation.buffer.Get(), passDataLayout,
+            return GetDevice()->CopyFromStagingToTexture(staging.buffer, passDataLayout,
                                                          textureCopy, writeSizePixel);
         });
 }
@@ -573,16 +564,17 @@ MaybeValError QueueBase::ValidateSubmit(Span<CommandBufferBase* const> commands,
             }
         }
 
-        for (BufferBase* buffer : usages.topLevelBuffers) {
-            DAWN_TRY(ValidateBuffer(buffer));
+        const CmdRefs& references = commandBuffer->GetReferences();
+        for (const Ref<BufferBase>& buffer : references.Get<BufferBase>()) {
+            DAWN_TRY(ValidateBuffer(buffer.Get()));
         }
-        for (const TextureBase* texture : usages.topLevelTextures) {
+        for (const Ref<TextureBase>& texture : references.Get<TextureBase>()) {
             DAWN_TRY(texture->ValidateCanUseInSubmitNow());
         }
-        for (const QuerySetBase* querySet : usages.usedQuerySets) {
+        for (const Ref<QuerySetBase>& querySet : references.Get<QuerySetBase>()) {
             DAWN_TRY(querySet->ValidateCanUseInSubmitNow());
         }
-        for (const ResourceTableBase* resourceTable : usages.topLevelResourceTables) {
+        for (const Ref<ResourceTableBase>& resourceTable : references.Get<ResourceTableBase>()) {
             DAWN_TRY(resourceTable->ValidateCanUseInSubmitNow());
         }
     }

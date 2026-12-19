@@ -34,10 +34,12 @@
 
 #include "partition_alloc/pointers/raw_ptr.h"
 #include "src/dawn/common/Ref.h"
+#include "src/dawn/native/Buffer.h"
 #include "src/dawn/native/Error.h"
 #include "src/dawn/native/Forward.h"
 #include "src/dawn/native/IntegerTypes.h"
 #include "src/dawn/native/RingBufferAllocator.h"
+#include "src/utils/assert.h"
 #include "src/utils/non_movable.h"
 #include "src/utils/span.h"
 
@@ -45,12 +47,43 @@
 // usage.
 namespace dawn::native {
 
-class BufferBase;
-
-struct UploadReservation {
-    Span<std::byte> mappedData = {};
+struct StagingBuffer {
+    raw_ptr<BufferBase> buffer = nullptr;
     uint64_t offsetInBuffer = 0;
-    Ref<BufferBase> buffer;
+};
+
+class UploadReservation {
+  public:
+    UploadReservation();
+    ~UploadReservation();
+
+    UploadReservation(UploadReservation&&);
+    UploadReservation& operator=(UploadReservation&&);
+
+    Span<std::byte> GetMappedData() const {
+        DAWN_ASSERT(!mFinishedWriting);
+        return mMappedData;
+    }
+
+    // Ends CPU writes to the reservation and prepares the staging buffer for GPU copy, unmapping
+    // it on backends without persistently mapped staging buffers.
+    ResultOrError<StagingBuffer> FinishWrite();
+
+  private:
+    friend class DynamicUploader;
+    UploadReservation(DeviceBase* device,
+                      Ref<BufferBase> buffer,
+                      Span<std::byte> mappedData,
+                      uint64_t offsetInBuffer);
+
+    raw_ptr<DeviceBase> mDevice = nullptr;
+    Ref<BufferBase> mBuffer;
+    Span<std::byte> mMappedData = {};
+    uint64_t mOffsetInBuffer = 0;
+    bool mFinishedWriting = false;
+    // Declared after `mBuffer` so `~ScopedUseBuffer` calls `FinishUse()` before `mBuffer` is
+    // released.
+    BufferBase::ScopedUseBuffer mScopedUse;
 };
 
 class DynamicUploader : NonMovable {
@@ -59,6 +92,21 @@ class DynamicUploader : NonMovable {
     ~DynamicUploader() = default;
 
     // Transiently makes a reservation for an upload area for the functor passed in argument.
+    // Callers write CPU data to `reservation.GetMappedData()`, call `reservation.FinishWrite()`
+    // to finish CPU writes and obtain the staging buffer and offset, and then encode GPU copies
+    // from it (without accessing the mapped span after `FinishWrite()`):
+    //
+    //   DAWN_TRY(device->GetDynamicUploader()->WithUploadReservation(
+    //       data.size(), kCopyBufferToBufferOffsetAlignment,
+    //       [&](UploadReservation& reservation) -> MaybeError {
+    //           reservation.GetMappedData().CopyFrom(data);
+    //
+    //           StagingBuffer staging;
+    //           DAWN_TRY_ASSIGN(staging, reservation.FinishWrite());
+    //
+    //           return device->CopyFromStagingToBuffer(staging.buffer, staging.offsetInBuffer,
+    //                                                  dstBuffer, dstOffset, data.size());
+    //       }));
     template <typename F>
     MaybeError WithUploadReservation(uint64_t size, uint64_t offsetAlignment, F&& f) {
         // TODO(crbug.com/448168642): Assert that pending command serial doesn't change.

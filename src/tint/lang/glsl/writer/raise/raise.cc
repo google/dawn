@@ -40,6 +40,8 @@
 #include "src/tint/lang/core/ir/transform/decompose_access.h"
 #include "src/tint/lang/core/ir/transform/demote_to_helper.h"
 #include "src/tint/lang/core/ir/transform/direct_variable_access.h"
+#include "src/tint/lang/core/ir/transform/guard_control_flow_conditions.h"
+#include "src/tint/lang/core/ir/transform/guard_operands_and_results.h"
 #include "src/tint/lang/core/ir/transform/multiplanar_external_texture.h"
 #include "src/tint/lang/core/ir/transform/polyfill_bool_vector_dynamic_loads.h"
 #include "src/tint/lang/core/ir/transform/prepare_immediate_data.h"
@@ -51,12 +53,15 @@
 #include "src/tint/lang/core/ir/transform/remove_uniform_vector_component_loads.h"
 #include "src/tint/lang/core/ir/transform/rename_conflicts.h"
 #include "src/tint/lang/core/ir/transform/replace_array_and_buffer_length.h"
+#include "src/tint/lang/core/ir/transform/replicate_continue_target.h"
 #include "src/tint/lang/core/ir/transform/robustness.h"
 #include "src/tint/lang/core/ir/transform/signed_integer_polyfill.h"
 #include "src/tint/lang/core/ir/transform/single_entry_point.h"
+#include "src/tint/lang/core/ir/transform/split_entry_block_for_large_arrays.h"
 #include "src/tint/lang/core/ir/transform/substitute_overrides.h"
 #include "src/tint/lang/core/ir/transform/value_to_let.h"
 #include "src/tint/lang/core/ir/transform/vectorize_scalar_matrix_constructors.h"
+#include "src/tint/lang/core/ir/transform/wrap_large_array_variables.h"
 #include "src/tint/lang/core/ir/transform/zero_init_workgroup_memory.h"
 #include "src/tint/lang/core/type/array.h"
 #include "src/tint/lang/core/type/f32.h"
@@ -127,8 +132,35 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
             core::InternalImmediate::kFragDepthMax, options.depth_range_offsets.value().max,
             module.symbols.New("tint_frag_depth_max"), module.Types().f32()));
     }
+    if (options.non_constant_zero_offset.has_value()) {
+        TINT_CHECK_RESULT(immediate_data_config.AddInternalImmediateData(
+            core::InternalImmediate::kNonConstantZero, options.non_constant_zero_offset.value(),
+            module.symbols.New("tint_non_constant_zero"), module.Types().u32()));
+    } else {
+        if (options.workarounds.guard_control_flow_conditions) {
+            return Failure("guard_control_flow_conditions requires non_constant_zero_offset");
+        }
+        if (options.workarounds.split_entry_block_for_large_arrays) {
+            return Failure("split_entry_block_for_large_arrays requires non_constant_zero_offset");
+        }
+        if (options.workarounds.guard_conversions_and_bitcasts) {
+            return Failure("guard_conversions_and_bitcasts requires non_constant_zero_offset");
+        }
+        if (options.workarounds.guard_u32_div_mod) {
+            return Failure("guard_u32_div_mod requires non_constant_zero_offset");
+        }
+    }
     TINT_CHECK_RESULT_UNWRAP(immediate_data_layout, core::ir::transform::PrepareImmediateData(
                                                         module, immediate_data_config));
+
+    // GuardControlFlowConditions runs right after PrepareImmediateData so it guards user control
+    // flow without guarding synthetic fixed-count loops introduced by later transforms such as
+    // ZeroInitWorkgroupMemory, PreservePadding, and DecomposeAccess (which should remain
+    // unrollable).
+    if (options.workarounds.guard_control_flow_conditions) {
+        TINT_CHECK_RESULT(
+            core::ir::transform::GuardControlFlowConditions(module, {immediate_data_layout}));
+    }
 
     tint::transform::multiplanar::BindingsMap multiplanar_map{};
     RemapperData remapper_data{};
@@ -242,6 +274,22 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
         TINT_CHECK_RESULT(core::ir::transform::PolyfillBoolVectorDynamicLoads(module));
     }
 
+    // GuardOperandsAndResults runs after core polyfills and before GLSL dialect lowering (so
+    // core builtins like countOneBits and quantizeToF16 are still core IR) and before
+    // DecomposeAccess decomposes the immediate block and BitcastPolyfill lowers core bitcasts.
+    core::ir::transform::GuardOperandsAndResultsConfig guard_config{
+        .immediate_data_layout = immediate_data_layout,
+        .nontrivial_numeric_convert_results = options.workarounds.guard_conversions_and_bitcasts,
+        .int_to_float_bitcast_operands = options.workarounds.guard_conversions_and_bitcasts,
+        .f16_to_int_bitcast_results = options.workarounds.guard_conversions_and_bitcasts,
+        .pack_unpack_and_quantize_results = options.workarounds.guard_conversions_and_bitcasts,
+        .count_one_bits_results = options.workarounds.guard_conversions_and_bitcasts,
+        .u32_div_mod_lhs_operands = options.workarounds.guard_u32_div_mod,
+    };
+    if (guard_config.AnyEnabled()) {
+        TINT_CHECK_RESULT(core::ir::transform::GuardOperandsAndResults(module, guard_config));
+    }
+
     TINT_CHECK_RESULT(raise::BinaryPolyfill(module));
     // Must come after zero-init as it will add builtins
     TINT_CHECK_RESULT(raise::BuiltinPolyfill(module));
@@ -269,6 +317,12 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
                                                           .immediate_data = immediate_data_layout,
                                                       }));
 
+    // Must come before DecomposeAccess, as it reads immediate data.
+    if (options.workarounds.split_entry_block_for_large_arrays) {
+        TINT_CHECK_RESULT(core::ir::transform::SplitEntryBlockForLargeArrays(
+            module, {.immediate_data_layout = immediate_data_layout}));
+    }
+
     TINT_CHECK_RESULT(core::ir::transform::DecomposeAccess(
         module, {.immediate = true, .minimum_array_size = options.minimum_immediate_size}));
 
@@ -279,9 +333,14 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
     // Must come after DecomposeImmediateAccess and BuiltinPolyfill as those can add bitcasts.
     TINT_CHECK_RESULT(raise::BitcastPolyfill(module));
 
+    if (options.workarounds.wrap_large_array_variables) {
+        TINT_CHECK_RESULT(core::ir::transform::WrapLargeArrayVariables(module));
+    }
+
     // These transforms need to be run last as various transforms introduce terminator arguments,
     // naming conflicts, and expressions that need to be explicitly not inlined.
     TINT_CHECK_RESULT(core::ir::transform::RemoveTerminatorArgs(module));
+    TINT_CHECK_RESULT(core::ir::transform::ReplicateContinueTarget(module, {}));
     TINT_CHECK_RESULT(core::ir::transform::RenameConflicts(module));
 
     {

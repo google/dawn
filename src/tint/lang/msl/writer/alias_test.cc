@@ -345,9 +345,7 @@ void entry_inner(uint tint_local_index, tint_module_vars_struct tint_module_vars
         break;
       }
       (*tint_module_vars.v)[v_1] = 0u;
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   (threadgroup_barrier(mem_flags::mem_threadgroup));
@@ -402,9 +400,7 @@ void entry_inner(uint tint_local_index, tint_module_vars_struct tint_module_vars
         break;
       }
       (*tint_module_vars.v)[v_1] = 0u;
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   (threadgroup_barrier(mem_flags::mem_threadgroup));
@@ -522,9 +518,7 @@ void entry_inner(uint tint_local_index, tint_module_vars_struct tint_module_vars
         break;
       }
       (*tint_module_vars.v)[v_1] = 0u;
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   (threadgroup_barrier(mem_flags::mem_threadgroup));

@@ -289,16 +289,16 @@ MaybeError ResidencyManager::EnsureHeapsAreResident(Span<Heap* const> heaps) {
     }
 
     if (localSizeToMakeResident > 0) {
-        return MakeAllocationsResident(&mVideoMemoryInfo.local, localSizeToMakeResident,
-                                       localHeapsToMakeResident.size(),
-                                       localHeapsToMakeResident.data());
+        DAWN_TRY(MakeAllocationsResident(&mVideoMemoryInfo.local, localSizeToMakeResident,
+                                         localHeapsToMakeResident.size(),
+                                         localHeapsToMakeResident.data()));
     }
 
     if (nonLocalSizeToMakeResident > 0) {
         DAWN_ASSERT(!mDevice->GetDeviceInfo().isUMA);
-        return MakeAllocationsResident(&mVideoMemoryInfo.nonLocal, nonLocalSizeToMakeResident,
-                                       nonLocalHeapsToMakeResident.size(),
-                                       nonLocalHeapsToMakeResident.data());
+        DAWN_TRY(MakeAllocationsResident(&mVideoMemoryInfo.nonLocal, nonLocalSizeToMakeResident,
+                                         nonLocalHeapsToMakeResident.size(),
+                                         nonLocalHeapsToMakeResident.data()));
     }
 
     return {};

@@ -48,9 +48,7 @@ void f_inner(uint tint_local_index, tint_module_vars_struct tint_module_vars) {
       }
       (*tint_module_vars.w)[v_7][0u].packed = packed_half3(half3(0.0h));
       (*tint_module_vars.w)[v_7][1u].packed = packed_half3(half3(0.0h));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   (threadgroup_barrier(mem_flags::mem_threadgroup));

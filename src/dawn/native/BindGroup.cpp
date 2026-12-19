@@ -190,35 +190,6 @@ MaybeValError ValidateTextureBindGroupEntry(const DeviceBase* device, const Bind
     return {};
 }
 
-MaybeValError ValidateCompatibilityModeTextureViewArrayLayer(DeviceBase* device,
-                                                             const TextureViewBase* view,
-                                                             const TextureBase* texture) {
-    DAWN_INVALID_IF(
-        view->GetBaseArrayLayer() != 0 || view->GetLayerCount() != texture->GetArrayLayers(),
-        "Texture binding uses %s with baseArrayLayer (%u) and arrayLayerCount (%u), but must use "
-        "all (%u) layers of %s in compatibility mode.",
-        view, view->GetBaseArrayLayer(), view->GetLayerCount(), texture->GetArrayLayers(), texture);
-
-    return {};
-}
-
-MaybeValError ValidateTextureBindingViewDimension(DeviceBase* device,
-                                                  TextureViewBase* view,
-                                                  TextureBase* texture) {
-    if (!device->HasFlexibleTextureViews()) {
-        DAWN_INVALID_IF(
-            view->GetDimension() != texture->GetCompatibilityTextureBindingViewDimension(),
-            "Dimension (%s) of %s must match textureBindingViewDimension (%s) of "
-            "%s in compatibility mode.",
-            view->GetDimension(), view, texture->GetCompatibilityTextureBindingViewDimension(),
-            texture);
-
-        DAWN_TRY(ValidateCompatibilityModeTextureViewArrayLayer(device, view, texture));
-    }
-
-    return {};
-}
-
 MaybeValError ValidateSampledTextureBinding(DeviceBase* device,
                                             const BindGroupEntry& entry,
                                             const TextureBindingInfo& layout,
@@ -255,7 +226,7 @@ MaybeValError ValidateSampledTextureBinding(DeviceBase* device,
                     "Dimension (%s) of %s doesn't match the expected dimension (%s).",
                     entry.textureView->GetDimension(), entry.textureView, layout.viewDimension);
 
-    DAWN_TRY(ValidateTextureBindingViewDimension(device, view, texture));
+    DAWN_TRY(ValidateTextureBindingViewDimension(device, view));
 
     return {};
 }
@@ -289,6 +260,8 @@ MaybeValError ValidateTextureViewBindingUsedAsExternalTexture(DeviceBase* device
     DAWN_INVALID_IF(texture->GetSampleCount() != 1, "%s sample count (%u) is not 1.", texture,
                     texture->GetSampleCount());
 
+    DAWN_TRY(ValidateTextureBindingViewDimension(device, view));
+
     return {};
 }
 
@@ -320,11 +293,7 @@ MaybeValError ValidateStorageTextureBinding(DeviceBase* device,
     // check) instead of recomputing.
     DAWN_INVALID_IF(!view->IsSwizzleIdentity(), "Swizzle of %s must be identity.", view);
 
-    if (!device->HasFlexibleTextureViews()) {
-        DAWN_TRY(ValidateCompatibilityModeTextureViewArrayLayer(device, view, texture));
-    }
-
-    DAWN_TRY(ValidateTextureBindingViewDimension(device, view, texture));
+    DAWN_TRY(ValidateTextureBindingViewDimension(device, view));
 
     return {};
 }

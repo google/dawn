@@ -163,7 +163,7 @@ MaybeError Device::Initialize(const UnpackedPtr<DeviceDescriptor>& descriptor) {
 
     const OpenGLFunctions& gl = mGL;
 
-    mFormatTable = BuildGLFormatTable(gl);
+    mFormatTable = BuildGLFormatTable(gl, IsToggleEnabled(Toggle::GLUseRGBA8ForBGRA8Unorm));
 
     // Use the debug output functionality to get notified about GL errors
     // TODO(crbug.com/dawn/1475): add support for the KHR_debug and ARB_debug_output
@@ -507,12 +507,9 @@ MaybeError Device::CopyFromStagingToTextureImpl(BufferBase* source,
                                                 const TexelCopyBufferLayout& src,
                                                 const TextureCopy& dst,
                                                 const Extent3D& copySizePixels) {
-    // TODO(crbug.com/586941722): Make Unmap/UseInternal happen automatically.
-    DAWN_TRY(source->Unmap());
-    auto scopedUseBuffer = source->UseInternal();
     ToBackend(source)->TrackUsage();
 
-    Texture* texture = ToBackend(dst.texture.Get());
+    Texture* texture = ToBackend(dst.texture);
     DAWN_TRY(texture->SynchronizeTextureBeforeUse());
 
     SubresourceRange range = GetSubresourcesAffectedByCopy(dst, copySizePixels);
@@ -532,9 +529,8 @@ MaybeError Device::CopyFromStagingToTextureImpl(BufferBase* source,
         DAWN_GL_TRY(gl, BindBuffer(GL_PIXEL_UNPACK_BUFFER, buffer->GetHandle()));
         TexelCopyBufferLayout dataLayout = src;
         dataLayout.offset = 0;
-        DAWN_TRY(DoTexSubImage(gl, dst,
-                               reinterpret_cast<const void*>(static_cast<uintptr_t>(src.offset)),
-                               dataLayout, copySizePixels));
+        DAWN_TRY(
+            DoTexSubImageFromPixelUnpackBuffer(gl, dst, src.offset, dataLayout, copySizePixels));
         DAWN_GL_TRY(gl, BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0));
         return {};
     });
@@ -616,6 +612,27 @@ ContextEGL* Device::GetContext() const {
 
 const Buffer* Device::GetInternalTextureBuiltinsUniformBuffer() const {
     return mTextureBuiltinsBuffer.Get();
+}
+
+std::optional<ContextEGL::ScopedMakeCurrent> Device::MakeCurrent() {
+    // ImplicitDeviceSynchronization and GLDefer are not supported here for now:
+    // - ImplicitDeviceSynchronization would require acquiring DeviceGuard before MakeCurrent to
+    //   prevent AB-BA deadlocks with other threads.
+    // - GLDefer would require flushing pending deferred GL commands first so commands inside this
+    //   scope don't execute out of order ahead of previously enqueued work.
+    DAWN_ASSERT(!HasFeature(Feature::ImplicitDeviceSynchronization));
+    DAWN_ASSERT(!IsToggleEnabled(Toggle::GLDefer));
+
+    if (IsLost()) {
+        return std::nullopt;
+    }
+
+    ContextEGL::ScopedMakeCurrent scopedCurrentContext;
+    if (ConsumedError(mContext->MakeCurrent(), &scopedCurrentContext)) {
+        return std::nullopt;
+    }
+
+    return scopedCurrentContext;
 }
 
 }  // namespace dawn::native::opengl

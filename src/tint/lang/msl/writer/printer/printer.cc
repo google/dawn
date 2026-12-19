@@ -42,7 +42,6 @@
 #include "src/tint/lang/core/fluent_types.h"
 #include "src/tint/lang/core/ir/access.h"
 #include "src/tint/lang/core/ir/binary.h"
-#include "src/tint/lang/core/ir/break_if.h"
 #include "src/tint/lang/core/ir/constant.h"
 #include "src/tint/lang/core/ir/construct.h"
 #include "src/tint/lang/core/ir/continue.h"
@@ -250,9 +249,6 @@ class Printer : public tint::TextGenerator {
     const core::ir::Function* current_function_ = nullptr;
     /// The current block being emitted
     const core::ir::Block* current_block_ = nullptr;
-
-    /// Block to emit for a continuing
-    std::vector<std::unique_ptr<std::function<void()>>> emit_continuing_;
 
     void FindAliasedResults() {
         // Aliasable roots are the results of msl.alias_pointer_offset calls.
@@ -588,7 +584,6 @@ class Printer : public tint::TextGenerator {
         for (auto* inst : *block) {
             Switch(
                 inst,                                                                    //
-                [&](const core::ir::BreakIf* i) { EmitBreakIf(i); },                     //
                 [&](const core::ir::Continue* c) { EmitContinue(c); },                   //
                 [&](const core::ir::Discard*) { EmitDiscard(); },                        //
                 [&](const core::ir::ExitIf*) { /* do nothing handled by transform */ },  //
@@ -797,45 +792,17 @@ class Printer : public tint::TextGenerator {
 
     void EmitExitLoop() { Line() << "break;"; }
 
-    void EmitBreakIf(const core::ir::BreakIf* b) {
-        auto out = Line();
-        out << "if (";
-        EmitValue(out, b->Condition());
-        out << ") { break; }";
-    }
-
     void EmitContinue(const core::ir::Continue* c) {
-        if (!emit_continuing_.empty()) {
-            auto fn = emit_continuing_.back().get();
-            (*fn)();
-        }
         if (c->Block() != c->Loop()->Body()) {
             Line() << "continue;";
         }
     }
 
     void EmitLoop(const core::ir::Loop* l) {
-        // Note, we can't just emit the continuing inside a conditional at the top of the loop
-        // because any variable declared in the block must be visible to the continuing.
-        //
-        // loop {
-        //   var a = 3;
-        //   continue {
-        //     let y = a;
-        //   }
-        // }
+        TINT_IR_ASSERT(ir_, l->Continuing()->IsEmpty());
 
         Line() << "{";
         {
-            emit_continuing_.push_back(std::make_unique<std::function<void()>>([&] {
-                Line() << "{";
-                {
-                    const ScopedIndent si(current_buffer_);
-                    EmitBlock(l->Continuing());
-                }
-                Line() << "}";
-            }));
-
             ScopedIndent init(current_buffer_);
             EmitBlock(l->Initializer());
 
@@ -845,8 +812,6 @@ class Printer : public tint::TextGenerator {
                 EmitBlock(l->Body());
             }
             Line() << "}";
-
-            emit_continuing_.pop_back();
         }
         Line() << "}";
     }

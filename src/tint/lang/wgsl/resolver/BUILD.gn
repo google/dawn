@@ -90,11 +90,9 @@ if (tint_build_wgsl_reader || tint_build_wgsl_writer) {
   }
 }
 if (tint_build_unittests) {
-  if (tint_build_wgsl_reader) {
+  if (tint_build_wgsl_reader || tint_build_wgsl_writer) {
     tint_unittests_source_set("unittests") {
       sources = [
-        "address_space_layout_validation_test.cc",
-        "address_space_validation_test.cc",
         "alias_analysis_test.cc",
         "array_accessor_test.cc",
         "assignment_validation_test.cc",
@@ -140,7 +138,6 @@ if (tint_build_unittests) {
         "increment_decrement_validation_test.cc",
         "inferred_type_test.cc",
         "input_attachments_extension_test.cc",
-        "interpolated_string_test.cc",
         "is_storeable_test.cc",
         "language_features_test.cc",
         "load_test.cc",
@@ -182,7 +179,6 @@ if (tint_build_unittests) {
         "${tint_src_dir}/lang/core",
         "${tint_src_dir}/lang/core/constant",
         "${tint_src_dir}/lang/core/intrinsic",
-        "${tint_src_dir}/lang/core/ir",
         "${tint_src_dir}/lang/core/type",
         "${tint_src_dir}/lang/core/type:unittests",
         "${tint_src_dir}/lang/wgsl",
@@ -190,7 +186,6 @@ if (tint_build_unittests) {
         "${tint_src_dir}/lang/wgsl/ast:unittests",
         "${tint_src_dir}/lang/wgsl/intrinsic",
         "${tint_src_dir}/lang/wgsl/program",
-        "${tint_src_dir}/lang/wgsl/reader",
         "${tint_src_dir}/lang/wgsl/resolver",
         "${tint_src_dir}/lang/wgsl/sem",
         "${tint_src_dir}/lang/wgsl/sem:unittests",

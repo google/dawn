@@ -55,8 +55,8 @@ MemberBuiltinCall::~MemberBuiltinCall() = default;
 
 MemberBuiltinCall* MemberBuiltinCall::Clone(core::ir::CloneContext& ctx) {
     auto* new_result = ctx.Clone(Result());
-    auto* new_object = ctx.Clone(Object());
-    auto new_args = ctx.Clone<MemberBuiltinCall::kDefaultNumOperands>(Args());
+    auto* new_object = ctx.Remap(Object());
+    auto new_args = ctx.Remap<MemberBuiltinCall::kDefaultNumOperands>(Args());
     auto* cloned = ctx.ir.CreateInstruction<MemberBuiltinCall>(new_result, func_, new_object,
                                                                std::move(new_args));
     cloned->SetExplicitTemplateParams(ExplicitTemplateParams());

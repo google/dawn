@@ -13,9 +13,7 @@ Matrix_left_f16_8x8 tint_subgroup_matrix_scalar_op(Matrix_left_f16_8x8 m, float1
         break;
       }
       result.Set(v, (result.Get(v) - s));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   return result;

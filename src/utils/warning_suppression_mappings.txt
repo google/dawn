@@ -99,7 +99,7 @@ src:*build{/,\\}build_config.h
 # V8 headers test V8_TARGET_ARCH_* and USING_V8_SHARED macros with #if.
 src:*third_party{/,\\}v8{/,\\}src{/,\\}include{/,\\}*
 # minizip's ioapi.h tests __ANDROID_API__ on platforms that do not define it.
-src:*third_party{/,\\}zlib{/,\\}contrib{/,\\}minizip{/,\\}ioapi.h
+src:*third_party{/,\\}minizip{/,\\}src{/,\\}ioapi.h
 # GoogleTest's gtest-port.h tests GTEST_HAS_DEATH_TEST with #if on platforms that do not define it (e.g. Emscripten, iOS).
 src:*third_party{/,\\}googletest{/,\\}{,src/,src\\}googletest{/,\\}include{/,\\}gtest{/,\\}internal{/,\\}gtest-port.h
 

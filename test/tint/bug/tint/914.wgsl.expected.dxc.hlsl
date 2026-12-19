@@ -74,9 +74,7 @@ void main_inner(uint3 local_id, uint3 global_id, uint tint_local_index) {
       }
       mm_Asub[(v_6 / 64u)][(v_6 % 64u)] = 0.0f;
       mm_Bsub[(v_6 / 64u)][(v_6 % 64u)] = 0.0f;
-      {
-        idx = (idx + 256u);
-      }
+      idx = (idx + 256u);
     }
   }
   GroupMemoryBarrierWithGroupSync();
@@ -97,9 +95,7 @@ void main_inner(uint3 local_id, uint3 global_id, uint tint_local_index) {
       }
       uint v_7 = index;
       acc[v_7] = 0.0f;
-      {
-        index = (index + 1u);
-      }
+      index = (index + 1u);
     }
   }
   uint ColPerThreadA = 4u;
@@ -138,18 +134,14 @@ void main_inner(uint3 local_id, uint3 global_id, uint tint_local_index) {
               uint inputRow = (tileRow + innerRow);
               uint inputCol = (tileColA + innerCol);
               mm_Asub[inputRow][min(inputCol, 63u)] = mm_readA((globalRow + innerRow), ((t * 64u) + inputCol));
-              {
-                uint tint_low_inc_1 = (tint_loop_idx_1.x - 1u);
-                tint_loop_idx_1.x = tint_low_inc_1;
-                uint tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
-                tint_loop_idx_1.y = (tint_loop_idx_1.y - tint_carry_1);
-                innerCol = (innerCol + 1u);
-              }
+              uint tint_low_inc_1 = (tint_loop_idx_1.x - 1u);
+              tint_loop_idx_1.x = tint_low_inc_1;
+              uint tint_carry_1 = uint((tint_low_inc_1 == 4294967295u));
+              tint_loop_idx_1.y = (tint_loop_idx_1.y - tint_carry_1);
+              innerCol = (innerCol + 1u);
             }
           }
-          {
-            innerRow = (innerRow + 1u);
-          }
+          innerRow = (innerRow + 1u);
         }
       }
       {
@@ -174,18 +166,14 @@ void main_inner(uint3 local_id, uint3 global_id, uint tint_local_index) {
               uint inputCol = (tileCol + innerCol);
               uint v_8 = innerCol;
               mm_Bsub[v_8][inputCol] = mm_readB(((t * 64u) + inputRow), (globalCol + innerCol));
-              {
-                innerCol = (innerCol + 1u);
-              }
+              innerCol = (innerCol + 1u);
             }
           }
-          {
-            uint tint_low_inc_2 = (tint_loop_idx_2.x - 1u);
-            tint_loop_idx_2.x = tint_low_inc_2;
-            uint tint_carry_2 = uint((tint_low_inc_2 == 4294967295u));
-            tint_loop_idx_2.y = (tint_loop_idx_2.y - tint_carry_2);
-            innerRow = (innerRow + 1u);
-          }
+          uint tint_low_inc_2 = (tint_loop_idx_2.x - 1u);
+          tint_loop_idx_2.x = tint_low_inc_2;
+          uint tint_carry_2 = uint((tint_low_inc_2 == 4294967295u));
+          tint_loop_idx_2.y = (tint_loop_idx_2.y - tint_carry_2);
+          innerRow = (innerRow + 1u);
         }
       }
       GroupMemoryBarrierWithGroupSync();
@@ -207,9 +195,7 @@ void main_inner(uint3 local_id, uint3 global_id, uint tint_local_index) {
               uint v_10 = k;
               uint v_11 = (tileCol + inner);
               BCached[v_9] = mm_Bsub[v_10][v_11];
-              {
-                inner = (inner + 1u);
-              }
+              inner = (inner + 1u);
             }
           }
           {
@@ -234,29 +220,21 @@ void main_inner(uint3 local_id, uint3 global_id, uint tint_local_index) {
                   float v_15 = ACached;
                   uint v_16 = innerCol;
                   acc[index] = (v_14 + (v_15 * BCached[v_16]));
-                  {
-                    innerCol = (innerCol + 1u);
-                  }
+                  innerCol = (innerCol + 1u);
                 }
               }
-              {
-                innerRow = (innerRow + 1u);
-              }
+              innerRow = (innerRow + 1u);
             }
           }
-          {
-            k = (k + 1u);
-          }
+          k = (k + 1u);
         }
       }
       GroupMemoryBarrierWithGroupSync();
-      {
-        uint tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-        t = (t + 1u);
-      }
+      uint tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      t = (t + 1u);
     }
   }
   {
@@ -275,14 +253,10 @@ void main_inner(uint3 local_id, uint3 global_id, uint tint_local_index) {
           }
           uint index = ((innerRow * 4u) + innerCol);
           mm_write((globalRow + innerRow), (globalCol + innerCol), acc[index]);
-          {
-            innerCol = (innerCol + 1u);
-          }
+          innerCol = (innerCol + 1u);
         }
       }
-      {
-        innerRow = (innerRow + 1u);
-      }
+      innerRow = (innerRow + 1u);
     }
   }
 }

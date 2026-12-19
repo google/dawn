@@ -46,9 +46,7 @@ ary_ret v_8(uint start_byte_offset) {
         break;
       }
       a_2[v_9] = v_1((start_byte_offset + (v_9 * 16u)));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   matrix<float16_t, 4, 2> v_10[4] = a_2;

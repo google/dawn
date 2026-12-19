@@ -78,7 +78,14 @@ class DAWN_WIRE_EXPORT WireClient : public CommandHandler {
     explicit WireClient(const WireClientDescriptor& descriptor);
     ~WireClient() override;
 
+    // Processes any commands previously queued via QueueCommands(), followed by `commands`, on
+    // the calling thread. May invoke spontaneous, error, and logging callbacks. Returns false if
+    // any command fails to deserialize or handle.
     bool HandleCommands(std::span<const volatile std::byte> commands) override;
+
+    // Thread-safely queues incoming server->client commands to be processed later on the client
+    // thread. Does not deserialize commands or invoke any event callbacks.
+    void QueueCommands(std::span<const volatile std::byte> commands);
 
     ReservedBuffer ReserveBuffer(WGPUDevice device, const WGPUBufferDescriptor* descriptor);
     ReservedTexture ReserveTexture(WGPUDevice device, const WGPUTextureDescriptor* descriptor);
@@ -118,10 +125,8 @@ class DAWN_WIRE_EXPORT MemoryTransferService {
         MappedAtCreationData,
         MappedBuffer,
     };
-    // TODO(386255678): Remove the one-parameter overload when it is no longer used in Chromium.
-    virtual std::unique_ptr<MemoryHandle> CreateMemoryHandle(size_t size);
     virtual std::unique_ptr<MemoryHandle> CreateMemoryHandle(size_t size,
-                                                             MemoryHandleUse memoryHandleUse);
+                                                             MemoryHandleUse memoryHandleUse) = 0;
 
     class DAWN_WIRE_EXPORT MemoryHandle {
       public:

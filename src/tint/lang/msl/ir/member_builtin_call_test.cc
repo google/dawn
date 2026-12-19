@@ -86,6 +86,20 @@ TEST_F(IR_MslMemberBuiltinCallTest, CloneWithExplicitParams) {
     EXPECT_THAT(new_b->ExplicitTemplateParams(), testing::ElementsAre(mod.Types().i32()));
 }
 
+TEST_F(IR_MslMemberBuiltinCallTest, CloneRemapsExternalOperands) {
+    auto* t = b.FunctionParam("t", ty.sampled_texture(core::type::TextureDimension::k2d, ty.f32()));
+    auto* s = b.FunctionParam("s", ty.sampler());
+    auto* coords = b.Let("coords", b.Zero<vec2<f32>>());
+    auto* builtin = b.MemberCall<MemberBuiltinCall>(mod.Types().void_(), BuiltinFn::kSample, t, s,
+                                                    coords->Result());
+
+    auto* new_b = clone_ctx.Clone(builtin);
+    EXPECT_EQ(new_b->Object(), t);
+    ASSERT_EQ(2u, new_b->Args().size());
+    EXPECT_EQ(new_b->Args()[0], s);
+    EXPECT_EQ(new_b->Args()[1], coords->Result());
+}
+
 TEST_F(IR_MslMemberBuiltinCallTest, DoesNotMatchNonMemberFunction) {
     auto* a = b.FunctionParam("t", ty.ptr<workgroup>(ty.atomic<u32>()));
     auto* func = b.Function("foo", ty.u32());

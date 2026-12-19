@@ -30,9 +30,7 @@ ary_ret v_3(uint start_byte_offset) {
       }
       Inner v_5 = v((start_byte_offset + (v_4 * 32u)));
       a[v_4] = v_5;
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   Inner v_6[4] = a;
@@ -50,9 +48,7 @@ ary_ret_1 v_7(uint start_byte_offset) {
         break;
       }
       a[v_8] = asfloat(ub[((start_byte_offset + (v_8 * 16u)) / 16u)].xyz);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   float3 v_9[2] = a;

@@ -50,85 +50,75 @@ fragment void fs(const constant ulong* tint_resource_table [[buffer(28)]], const
   } else {
     v_4 = (0u + (*tint_module_vars.tint_resource_table_metadata).array_length);
   }
-  bool v_5 = false;
+  texture1d<float, access::sample> const v_5 = reinterpret_cast<const constant tint_resource_table_struct_texture_1d_f32*>(tint_module_vars.tint_resource_table)[v_4].resource;
+  bool v_6 = false;
   if ((0u < (*tint_module_vars.tint_resource_table_metadata).array_length)) {
-    v_5 = any((uint2((*tint_module_vars.tint_resource_table_metadata).bindings[0u]) == uint2(1u, 2u)));
+    v_6 = any((uint2((*tint_module_vars.tint_resource_table_metadata).bindings[0u]) == uint2(1u, 2u)));
   } else {
-    v_5 = false;
+    v_6 = false;
   }
-  uint v_6 = 0u;
-  if (v_5) {
-    v_6 = 0u;
+  uint v_7 = 0u;
+  if (v_6) {
+    v_7 = 0u;
   } else {
-    v_6 = (0u + (*tint_module_vars.tint_resource_table_metadata).array_length);
+    v_7 = (0u + (*tint_module_vars.tint_resource_table_metadata).array_length);
   }
-  (min(0u, (reinterpret_cast<const constant tint_resource_table_struct_texture_1d_f32*>(tint_module_vars.tint_resource_table)[v_4].resource.get_num_mip_levels() - 1u)));
-  float4 const t1d = v_2.read(min(0u, (uint(reinterpret_cast<const constant tint_resource_table_struct_texture_1d_f32*>(tint_module_vars.tint_resource_table)[v_6].resource.get_width()) - 1u)));
-  bool v_7 = false;
+  (min(0u, (v_5.get_num_mip_levels() - 1u)));
+  float4 const t1d = v_2.read(min(0u, (uint(reinterpret_cast<const constant tint_resource_table_struct_texture_1d_f32*>(tint_module_vars.tint_resource_table)[v_7].resource.get_width()) - 1u)));
+  bool v_8 = false;
   if ((1u < (*tint_module_vars.tint_resource_table_metadata).array_length)) {
-    v_7 = ((*tint_module_vars.tint_resource_table_metadata).bindings[1u] == 9u);
+    v_8 = ((*tint_module_vars.tint_resource_table_metadata).bindings[1u] == 9u);
   } else {
-    v_7 = false;
+    v_8 = false;
   }
-  uint v_8 = 0u;
-  if (v_7) {
-    v_8 = 1u;
+  uint v_9 = 0u;
+  if (v_8) {
+    v_9 = 1u;
   } else {
-    v_8 = (2u + (*tint_module_vars.tint_resource_table_metadata).array_length);
+    v_9 = (2u + (*tint_module_vars.tint_resource_table_metadata).array_length);
   }
-  texture2d<int, access::sample> const v_9 = reinterpret_cast<const constant tint_resource_table_struct_texture_2d_i32*>(tint_module_vars.tint_resource_table)[v_8].resource;
-  bool v_10 = false;
+  texture2d<int, access::sample> const v_10 = reinterpret_cast<const constant tint_resource_table_struct_texture_2d_i32*>(tint_module_vars.tint_resource_table)[v_9].resource;
+  bool v_11 = false;
   if ((1u < (*tint_module_vars.tint_resource_table_metadata).array_length)) {
-    v_10 = ((*tint_module_vars.tint_resource_table_metadata).bindings[1u] == 9u);
+    v_11 = ((*tint_module_vars.tint_resource_table_metadata).bindings[1u] == 9u);
   } else {
-    v_10 = false;
+    v_11 = false;
   }
-  uint v_11 = 0u;
-  if (v_10) {
-    v_11 = 1u;
+  uint v_12 = 0u;
+  if (v_11) {
+    v_12 = 1u;
   } else {
-    v_11 = (2u + (*tint_module_vars.tint_resource_table_metadata).array_length);
+    v_12 = (2u + (*tint_module_vars.tint_resource_table_metadata).array_length);
   }
-  bool v_12 = false;
+  texture2d<int, access::sample> const v_13 = reinterpret_cast<const constant tint_resource_table_struct_texture_2d_i32*>(tint_module_vars.tint_resource_table)[v_12].resource;
+  bool v_14 = false;
   if ((1u < (*tint_module_vars.tint_resource_table_metadata).array_length)) {
-    v_12 = ((*tint_module_vars.tint_resource_table_metadata).bindings[1u] == 9u);
+    v_14 = ((*tint_module_vars.tint_resource_table_metadata).bindings[1u] == 9u);
   } else {
-    v_12 = false;
+    v_14 = false;
   }
-  uint v_13 = 0u;
-  if (v_12) {
-    v_13 = 1u;
+  uint v_15 = 0u;
+  if (v_14) {
+    v_15 = 1u;
   } else {
-    v_13 = (2u + (*tint_module_vars.tint_resource_table_metadata).array_length);
+    v_15 = (2u + (*tint_module_vars.tint_resource_table_metadata).array_length);
   }
-  texture2d<int, access::sample> const v_14 = reinterpret_cast<const constant tint_resource_table_struct_texture_2d_i32*>(tint_module_vars.tint_resource_table)[v_13].resource;
-  uint const v_15 = min(0u, (reinterpret_cast<const constant tint_resource_table_struct_texture_2d_i32*>(tint_module_vars.tint_resource_table)[v_11].resource.get_num_mip_levels() - 1u));
-  int4 const t2d = v_9.read(min(uint2(0u, 1u), (uint2(v_14.get_width(v_15), v_14.get_height(v_15)) - uint2(1u))), v_15);
-  bool v_16 = false;
+  texture2d<int, access::sample> const v_16 = reinterpret_cast<const constant tint_resource_table_struct_texture_2d_i32*>(tint_module_vars.tint_resource_table)[v_15].resource;
+  uint const v_17 = min(0u, (v_13.get_num_mip_levels() - 1u));
+  int4 const t2d = v_10.read(min(uint2(0u, 1u), (uint2(v_16.get_width(v_17), v_16.get_height(v_17)) - uint2(1u))), v_17);
+  bool v_18 = false;
   if ((2u < (*tint_module_vars.tint_resource_table_metadata).array_length)) {
-    v_16 = ((*tint_module_vars.tint_resource_table_metadata).bindings[2u] == 20u);
+    v_18 = ((*tint_module_vars.tint_resource_table_metadata).bindings[2u] == 20u);
   } else {
-    v_16 = false;
+    v_18 = false;
   }
-  uint v_17 = 0u;
-  if (v_16) {
-    v_17 = 2u;
+  uint v_19 = 0u;
+  if (v_18) {
+    v_19 = 2u;
   } else {
-    v_17 = (3u + (*tint_module_vars.tint_resource_table_metadata).array_length);
+    v_19 = (3u + (*tint_module_vars.tint_resource_table_metadata).array_length);
   }
-  texture3d<uint, access::sample> const v_18 = reinterpret_cast<const constant tint_resource_table_struct_texture_3d_u32*>(tint_module_vars.tint_resource_table)[v_17].resource;
-  bool v_19 = false;
-  if ((2u < (*tint_module_vars.tint_resource_table_metadata).array_length)) {
-    v_19 = ((*tint_module_vars.tint_resource_table_metadata).bindings[2u] == 20u);
-  } else {
-    v_19 = false;
-  }
-  uint v_20 = 0u;
-  if (v_19) {
-    v_20 = 2u;
-  } else {
-    v_20 = (3u + (*tint_module_vars.tint_resource_table_metadata).array_length);
-  }
+  texture3d<uint, access::sample> const v_20 = reinterpret_cast<const constant tint_resource_table_struct_texture_3d_u32*>(tint_module_vars.tint_resource_table)[v_19].resource;
   bool v_21 = false;
   if ((2u < (*tint_module_vars.tint_resource_table_metadata).array_length)) {
     v_21 = ((*tint_module_vars.tint_resource_table_metadata).bindings[2u] == 20u);
@@ -142,6 +132,19 @@ fragment void fs(const constant ulong* tint_resource_table [[buffer(28)]], const
     v_22 = (3u + (*tint_module_vars.tint_resource_table_metadata).array_length);
   }
   texture3d<uint, access::sample> const v_23 = reinterpret_cast<const constant tint_resource_table_struct_texture_3d_u32*>(tint_module_vars.tint_resource_table)[v_22].resource;
-  uint const v_24 = min(0u, (reinterpret_cast<const constant tint_resource_table_struct_texture_3d_u32*>(tint_module_vars.tint_resource_table)[v_20].resource.get_num_mip_levels() - 1u));
-  uint4 const tcube = v_18.read(min(uint3(2u, 1u, 0u), (uint3(v_23.get_width(v_24), v_23.get_height(v_24), v_23.get_depth(v_24)) - uint3(1u))), v_24);
+  bool v_24 = false;
+  if ((2u < (*tint_module_vars.tint_resource_table_metadata).array_length)) {
+    v_24 = ((*tint_module_vars.tint_resource_table_metadata).bindings[2u] == 20u);
+  } else {
+    v_24 = false;
+  }
+  uint v_25 = 0u;
+  if (v_24) {
+    v_25 = 2u;
+  } else {
+    v_25 = (3u + (*tint_module_vars.tint_resource_table_metadata).array_length);
+  }
+  texture3d<uint, access::sample> const v_26 = reinterpret_cast<const constant tint_resource_table_struct_texture_3d_u32*>(tint_module_vars.tint_resource_table)[v_25].resource;
+  uint const v_27 = min(0u, (v_23.get_num_mip_levels() - 1u));
+  uint4 const tcube = v_20.read(min(uint3(2u, 1u, 0u), (uint3(v_26.get_width(v_27), v_26.get_height(v_27), v_26.get_depth(v_27)) - uint3(1u))), v_27);
 }

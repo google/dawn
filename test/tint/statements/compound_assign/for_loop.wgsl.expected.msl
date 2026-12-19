@@ -37,14 +37,12 @@ kernel void foo() {
       } else {
         break;
       }
-      {
-        uint const tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint const tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-        thread float* const v_2 = (&a[min(uint(idx3(tint_module_vars)), 3u)]);
-        (*v_2) = ((*v_2) + 1.0f);
-      }
+      uint const tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint const tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      thread float* const v_2 = (&a[min(uint(idx3(tint_module_vars)), 3u)]);
+      (*v_2) = ((*v_2) + 1.0f);
     }
   }
 }

@@ -7,6 +7,6 @@ int m() {
 
 [numthreads(1, 1, 1)]
 void f() {
-  float16_t v = float16_t(m());
+  float16_t v = float16_t(clamp(m(), int(-65504), int(65504)));
 }
 

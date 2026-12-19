@@ -21,9 +21,7 @@ mat3x4[4] v_3(uint start_byte_offset) {
         break;
       }
       a[v_4] = v_2((start_byte_offset + (v_4 * 48u)));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   return a;

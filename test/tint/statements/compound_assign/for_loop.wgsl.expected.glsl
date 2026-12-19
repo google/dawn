@@ -29,14 +29,12 @@ void main() {
       } else {
         break;
       }
-      {
-        uint tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-        uint v_3 = min(uint(idx3()), 3u);
-        a[v_3] = (a[v_3] + 1.0f);
-      }
+      uint tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      uint v_3 = min(uint(idx3()), 3u);
+      a[v_3] = (a[v_3] + 1.0f);
     }
   }
 }

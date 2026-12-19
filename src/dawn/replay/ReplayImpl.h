@@ -29,7 +29,6 @@
 #define SRC_DAWN_REPLAY_REPLAYIMPL_H_
 
 #include <memory>
-#include <string>
 #include <string_view>
 #include <vector>
 
@@ -63,14 +62,6 @@ class ReplayImpl : public Replay {
     // testing and debugging.
     template <typename T>
     T GetObjectByLabel(std::string_view label) const;
-
-    template <typename T>
-    T GetObjectById(schema::ObjectId id) const;
-
-    template <typename T>
-    const std::string& GetLabel(const T& object) const;
-
-    const std::string& GetLabel(schema::ObjectId id) const;
 
   private:
     ReplayImpl(wgpu::Device device, std::unique_ptr<CaptureImpl> capture);

@@ -47,9 +47,7 @@ ary_ret v_11(uint start_byte_offset) {
       }
       S v_13 = v_6((start_byte_offset + (v_12 * 128u)));
       a[v_12] = v_13;
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   S v_14[4] = a;
@@ -66,9 +64,7 @@ void f_inner(uint tint_local_index) {
       }
       S v_16 = (S)0;
       w[v_15] = v_16;
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   GroupMemoryBarrierWithGroupSync();

@@ -30,8 +30,10 @@
 
 #include "dawn/native/OpenGLBackend.h"
 
+#include <memory>
 #include <utility>
 
+#include "src/dawn/native/Texture.h"
 #include "src/dawn/native/opengl/DeviceGL.h"
 
 namespace dawn::native::opengl {
@@ -64,6 +66,30 @@ WGPUTexture WrapExternalGLTexture(WGPUDevice device,
     Ref<TextureBase> texture =
         backendDevice->CreateTextureWrappingGLTexture(descriptor, descriptor->texture);
     return ToAPI(ReturnToAPI(std::move(texture)));
+}
+
+namespace {
+
+class ScopedGLMakeCurrentImpl final : public ScopedGLMakeCurrent {
+  public:
+    explicit ScopedGLMakeCurrentImpl(ContextEGL::ScopedMakeCurrent scopedMakeCurrent)
+        : mScopedMakeCurrent(std::move(scopedMakeCurrent)) {}
+
+  private:
+    ContextEGL::ScopedMakeCurrent mScopedMakeCurrent;
+};
+
+}  // namespace
+
+ScopedGLMakeCurrent::~ScopedGLMakeCurrent() = default;
+
+std::unique_ptr<ScopedGLMakeCurrent> MakeGLCurrent(WGPUDevice device) {
+    Device* backendDevice = ToBackend(FromAPI(device));
+    auto scopedCurrentContext = backendDevice->MakeCurrent();
+    if (!scopedCurrentContext.has_value()) {
+        return nullptr;
+    }
+    return std::make_unique<ScopedGLMakeCurrentImpl>(std::move(*scopedCurrentContext));
 }
 
 }  // namespace dawn::native::opengl

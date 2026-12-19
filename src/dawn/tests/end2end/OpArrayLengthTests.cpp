@@ -727,6 +727,9 @@ class MaxArrayLengthTest : public DawnTestWithParams<MaxArrayLengthTestParams> {
         // hardware.
         DAWN_SUPPRESS_TEST_IF(IsApple() && !GetRequireUseTieredLimits());
 
+        // TODO(crbug.com/597359834): OpArrayLength returns 0 for 2 GiB buffers on ARM Vulkan.
+        DAWN_SUPPRESS_TEST_IF(IsVulkan() && IsARM() && !GetRequireUseTieredLimits());
+
         auto maxBindingSizeSize = AlignDown(GetSupportedLimits().maxStorageBufferBindingSize, 4);
 
         // Create buffers of various sizes to check the length() implementation

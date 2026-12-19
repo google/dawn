@@ -25,9 +25,7 @@ void main() {
       v3i_2[i] = 1;
       v4u_2[i] = 1u;
       v2b_2[i] = true;
-      {
-        i = int((uint(i) + 1u));
-      }
+      i = int((uint(i) + 1u));
     }
   }
 }

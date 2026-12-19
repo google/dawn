@@ -16,14 +16,14 @@ kernel void foo(device array<int, 10>* output [[buffer(0)]]) {
         break;
       }
       int x = (*tint_module_vars.output)[min(uint(i), 9u)];
-      {
-        uint const tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint const tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-        int x_1 = (*tint_module_vars.output)[min(uint(x), 9u)];
-        i = as_type<int>((as_type<uint>(i) + as_type<uint>(x_1)));
-        if ((i > 10)) { break; }
+      uint const tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint const tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      int x_1 = (*tint_module_vars.output)[min(uint(x), 9u)];
+      i = as_type<int>((as_type<uint>(i) + as_type<uint>(x_1)));
+      if ((i > 10)) {
+        break;
       }
     }
   }

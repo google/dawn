@@ -47,9 +47,7 @@ void tint_store_and_preserve_padding_3(uint target_indices[1], vec3 value_param[
         break;
       }
       sb.arr[target_indices[0u]].arr2_vec3_f32[v] = value_param[v];
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }

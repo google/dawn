@@ -34,7 +34,6 @@
 #include <utility>
 
 #include "src/dawn/common/Compiler.h"
-#include "src/dawn/common/Ref.h"
 #include "src/dawn/common/RefCounted.h"
 #include "src/utils/assert.h"
 #include "src/utils/non_copyable.h"
@@ -84,8 +83,6 @@ class DAWN_MUTEX_CAPABILITY MutexBase : public RefCounted, NonCopyable {
 
     // This scoped lock won't keep the mutex alive.
     using AutoLock = AutoLockBase<MutexBase<MutexT>*>;
-    // This scoped lock will keep the mutex alive until out of scope.
-    using AutoLockAndHoldRef = AutoLockBase<Ref<MutexBase<MutexT>>>;
 
     ~MutexBase() override = default;
 

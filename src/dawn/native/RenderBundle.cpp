@@ -31,7 +31,6 @@
 
 #include "absl/strings/str_format.h"
 #include "dawn/native/ObjectType_autogen.h"
-#include "src/dawn/native/Commands.h"
 #include "src/dawn/native/Device.h"
 #include "src/dawn/native/RenderBundleEncoder.h"
 
@@ -46,6 +45,7 @@ RenderBundleBase::RenderBundleBase(RenderBundleEncoder* encoder,
                                    RenderPassResourceUsage resourceUsage,
                                    IndirectDrawMetadata indirectDrawMetadata)
     : ApiObjectBase(encoder->GetDevice(), kLabelNotImplemented),
+      mReferences(encoder->AcquireReferences()),
       mCommands(encoder->AcquireCommands()),
       mIndirectDrawMetadata(std::move(indirectDrawMetadata)),
       mAttachmentState(std::move(attachmentState)),
@@ -54,19 +54,20 @@ RenderBundleBase::RenderBundleBase(RenderBundleEncoder* encoder,
       mUsesResourceTable(usesResourceTable),
       mDrawCount(encoder->GetDrawCount()),
       mResourceUsage(std::move(resourceUsage)),
-      mUsedRenderPipelines(encoder->AcquireUsedRenderPipelines()),
       mEncoderLabel(encoder->GetLabel()) {
     GetObjectTrackingList()->Track(this);
 }
 
 void RenderBundleBase::DestroyImpl(DestroyReason reason) {
     // Resource usages contain raw_ptrs to resources (buffers, textures). Clear them before
-    // releasing references in mIndirectDrawMetadata or commands to avoid dangling raw_ptrs.
+    // releasing references in mIndirectDrawMetadata or mReferences to avoid dangling raw_ptrs.
     mResourceUsage = {};
-    mUsedRenderPipelines.clear();
 
     mIndirectDrawMetadata.ClearIndexedIndirectBufferValidationInfo();
-    FreeCommands(&mCommands);
+    mCommands.Destroy();
+
+    // Release references last, after usages, indirect draw metadata, and commands.
+    mReferences = {};
 
     // Remove reference to the attachment state so that we don't have lingering references to
     // it preventing it from being uncached in the device.
@@ -141,13 +142,13 @@ const RenderPassResourceUsage& RenderBundleBase::GetResourceUsage() const {
     return mResourceUsage;
 }
 
-const IndirectDrawMetadata& RenderBundleBase::GetIndirectDrawMetadata() {
-    return mIndirectDrawMetadata;
+const CmdRefs& RenderBundleBase::GetReferences() const {
+    DAWN_CHECK(!IsError());
+    return mReferences;
 }
 
-const std::vector<RenderPipelineBase*>& RenderBundleBase::GetUsedRenderPipelines() const {
-    DAWN_CHECK(!IsError());
-    return mUsedRenderPipelines;
+const IndirectDrawMetadata& RenderBundleBase::GetIndirectDrawMetadata() {
+    return mIndirectDrawMetadata;
 }
 
 }  // namespace dawn::native

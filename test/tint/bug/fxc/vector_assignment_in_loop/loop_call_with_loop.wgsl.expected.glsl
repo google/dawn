@@ -16,9 +16,7 @@ void foo() {
       v3i[i] = 1;
       v4u[i] = 1u;
       v2b[i] = true;
-      {
-        i = int((uint(i) + 1u));
-      }
+      i = int((uint(i) + 1u));
     }
   }
 }
@@ -32,9 +30,7 @@ void main() {
         break;
       }
       foo();
-      {
-        i = int((uint(i) + 1u));
-      }
+      i = int((uint(i) + 1u));
     }
   }
 }

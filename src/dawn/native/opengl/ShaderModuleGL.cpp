@@ -437,9 +437,22 @@ ResultOrUnknownError<std::string> ShaderModule::CompileShader(
         GetDevice()->IsToggleEnabled(Toggle::PolyfillPackUnpack4x8Norm);
     req.tintOptions.workarounds.polyfill_bool_vec_dynamic_load =
         GetDevice()->IsToggleEnabled(Toggle::PolyfillBoolVecDynamicLoad);
-    req.tintOptions.workarounds.limit_storage_buffer_key_length =
-        GetDevice()->IsToggleEnabled(Toggle::GLLimitStorageBufferKeyLength);
+    req.tintOptions.workarounds.limit_member_key_length =
+        GetDevice()->IsToggleEnabled(Toggle::GLLimitMemberKeyLength);
     req.tintOptions.workarounds.polyfill_pow = GetDevice()->IsToggleEnabled(Toggle::PolyfillPow);
+    bool guardControlFlowConditions =
+        GetDevice()->IsToggleEnabled(Toggle::GuardControlFlowConditions);
+    bool splitEntryBlockForLargeArrays =
+        GetDevice()->IsToggleEnabled(Toggle::SplitEntryBlockForLargeArrays);
+    bool guardConversionsAndBitcasts =
+        GetDevice()->IsToggleEnabled(Toggle::GuardConversionsAndBitcasts);
+    bool guardU32DivMod = GetDevice()->IsToggleEnabled(Toggle::GuardU32DivMod);
+    req.tintOptions.workarounds.guard_control_flow_conditions = guardControlFlowConditions;
+    req.tintOptions.workarounds.split_entry_block_for_large_arrays = splitEntryBlockForLargeArrays;
+    req.tintOptions.workarounds.guard_conversions_and_bitcasts = guardConversionsAndBitcasts;
+    req.tintOptions.workarounds.guard_u32_div_mod = guardU32DivMod;
+    req.tintOptions.workarounds.wrap_large_array_variables =
+        GetDevice()->IsToggleEnabled(Toggle::WrapLargeArrayVariables);
 
     // If the size or alignment of the vertex and fragment stage immediate variables differ (e.g.,
     // the vertex shader immediates contain a vec4 and the fragment shader do not), the generated
@@ -468,6 +481,16 @@ ResultOrUnknownError<std::string> ShaderModule::CompileShader(
             &RenderImmediates::clampFragDepth, pipelineImmediateMask);
         req.tintOptions.depth_range_offsets = {offsetStartBytes,
                                                offsetStartBytes + kImmediateElementByteSize};
+    }
+
+    if (guardControlFlowConditions || splitEntryBlockForLargeArrays ||
+        guardConversionsAndBitcasts || guardU32DivMod) {
+        req.tintOptions.non_constant_zero_offset =
+            stage == SingleShaderStage::Compute
+                ? GetImmediateByteOffsetInPipeline(&ComputeImmediates::nonConstantZero,
+                                                   pipelineImmediateMask)
+                : GetImmediateByteOffsetInPipeline(&RenderImmediates::nonConstantZero,
+                                                   pipelineImmediateMask);
     }
 
     if (stage == SingleShaderStage::Vertex) {

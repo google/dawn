@@ -27,6 +27,7 @@
 
 #include "src/dawn/native/d3d11/SharedTextureMemoryD3D11.h"
 
+#include <tuple>
 #include <utility>
 
 #include "dawn/native/D3D11Backend.h"
@@ -62,14 +63,28 @@ ResultOrValError<SharedTextureMemoryProperties> PropertiesFromD3D11Texture(
                     "Resource Height (%u) exceeds maxTextureDimension2D (%u).", desc.Height,
                     limits.v1.maxTextureDimension2D);
 
-    // Y410 can only be accessed through its R10G10B10A2_UNORM view alias, so it is imported as
-    // RGB10A2Unorm. D3D11 can't copy or resolve between Y410 and R10G10B10A2_UNORM resources.
+    // Y410 and Y210 can only be accessed through their view aliases, so Y410 is imported as
+    // RGB10A2Unorm, and Y210 as RGBA16Unorm with half the width since each of its texels holds two
+    // pixels. D3D11 can't copy or resolve between these formats and their aliases.
     const bool isY410 = desc.Format == DXGI_FORMAT_Y410;
+    const bool isY210 = desc.Format == DXGI_FORMAT_Y210;
+    const bool isPackedYuv = isY410 || isY210;
+    uint32_t width = desc.Width;
     wgpu::TextureFormat wgpuFormat;
     if (isY410) {
         DAWN_INVALID_IF(!device->HasFeature(Feature::SharedTextureMemoryDXGIY410),
                         "%s is not enabled.", wgpu::FeatureName::SharedTextureMemoryDXGIY410);
         wgpuFormat = wgpu::TextureFormat::RGB10A2Unorm;
+    } else if (isY210) {
+        DAWN_INVALID_IF(!device->HasFeature(Feature::SharedTextureMemoryDXGIY210),
+                        "%s is not enabled.", wgpu::FeatureName::SharedTextureMemoryDXGIY210);
+        // RGBA16Unorm is enabled by either Unorm16TextureFormats or TextureFormatsTier1. The format
+        // isn't needed here, but the successful result has to be taken or it asserts when it is
+        // destroyed.
+        DAWN_TRY_ASSIGN(std::ignore, device->GetInternalFormat(wgpu::TextureFormat::RGBA16Unorm));
+        DAWN_INVALID_IF(desc.Width % 2 != 0, "Y210 Resource Width (%u) is not even.", desc.Width);
+        width = desc.Width / 2;
+        wgpuFormat = wgpu::TextureFormat::RGBA16Unorm;
     } else {
         DAWN_TRY_ASSIGN(wgpuFormat, d3d::FromUncompressedColorDXGITextureFormat(desc.Format));
     }
@@ -92,8 +107,7 @@ ResultOrValError<SharedTextureMemoryProperties> PropertiesFromD3D11Texture(
     }
 
     SharedTextureMemoryProperties properties;
-    properties.size = {static_cast<uint32_t>(desc.Width), static_cast<uint32_t>(desc.Height),
-                       desc.ArraySize};
+    properties.size = {width, static_cast<uint32_t>(desc.Height), desc.ArraySize};
     properties.format = wgpuFormat;
 
     // The usages that the underlying D3D11 texture supports are partially
@@ -110,7 +124,7 @@ ResultOrValError<SharedTextureMemoryProperties> PropertiesFromD3D11Texture(
                                                    ? wgpu::TextureUsage::RenderAttachment
                                                    : wgpu::TextureUsage::None;
 
-    wgpu::TextureUsage copyUsage = isY410
+    wgpu::TextureUsage copyUsage = isPackedYuv
                                        ? wgpu::TextureUsage::None
                                        : wgpu::TextureUsage::CopySrc | wgpu::TextureUsage::CopyDst;
 

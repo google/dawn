@@ -74,5 +74,84 @@ TEST(GPUInfo, DriverVersionToString) {
     EXPECT_EQ("20.19.15.5107", version.ToString());
 }
 
+TEST(GPUInfo, CompareDriverVersion) {
+    using gpu_info::DriverVersion;
+
+    auto expectEqual = [](const DriverVersion& a, const DriverVersion& b) {
+        EXPECT_EQ(a <=> b, std::strong_ordering::equal);
+        EXPECT_EQ(b <=> a, std::strong_ordering::equal);
+        EXPECT_TRUE(a == b);
+        EXPECT_TRUE(b == a);
+        EXPECT_FALSE(a != b);
+        EXPECT_FALSE(b != a);
+        EXPECT_FALSE(a < b);
+        EXPECT_FALSE(b < a);
+        EXPECT_FALSE(a > b);
+        EXPECT_FALSE(b > a);
+        EXPECT_TRUE(a <= b);
+        EXPECT_TRUE(b <= a);
+        EXPECT_TRUE(a >= b);
+        EXPECT_TRUE(b >= a);
+    };
+
+    auto expectLess = [](const DriverVersion& a, const DriverVersion& b) {
+        EXPECT_EQ(a <=> b, std::strong_ordering::less);
+        EXPECT_EQ(b <=> a, std::strong_ordering::greater);
+        EXPECT_FALSE(a == b);
+        EXPECT_FALSE(b == a);
+        EXPECT_TRUE(a != b);
+        EXPECT_TRUE(b != a);
+        EXPECT_TRUE(a < b);
+        EXPECT_FALSE(b < a);
+        EXPECT_FALSE(a > b);
+        EXPECT_TRUE(b > a);
+        EXPECT_TRUE(a <= b);
+        EXPECT_FALSE(b <= a);
+        EXPECT_FALSE(a >= b);
+        EXPECT_TRUE(b >= a);
+    };
+
+    // Equal versions with identical lengths.
+    expectEqual(DriverVersion(), DriverVersion());
+    expectEqual(DriverVersion({25}), DriverVersion({25}));
+    expectEqual(DriverVersion({25, 2}), DriverVersion({25, 2}));
+    expectEqual(DriverVersion({25, 2, 3}), DriverVersion({25, 2, 3}));
+    expectEqual(DriverVersion({25, 2, 3, 4}), DriverVersion({25, 2, 3, 4}));
+
+    // Missing trailing components are treated as 0.
+    expectEqual(DriverVersion(), DriverVersion({0}));
+    expectEqual(DriverVersion(), DriverVersion({0, 0}));
+    expectEqual(DriverVersion(), DriverVersion({0, 0, 0}));
+    expectEqual(DriverVersion(), DriverVersion({0, 0, 0, 0}));
+    expectEqual(DriverVersion({25}), DriverVersion({25, 0}));
+    expectEqual(DriverVersion({25}), DriverVersion({25, 0, 0}));
+    expectEqual(DriverVersion({25}), DriverVersion({25, 0, 0, 0}));
+    expectEqual(DriverVersion({25, 2}), DriverVersion({25, 2, 0}));
+    expectEqual(DriverVersion({25, 2}), DriverVersion({25, 2, 0, 0}));
+    expectEqual(DriverVersion({25, 2, 0}), DriverVersion({25, 2, 0, 0}));
+    expectEqual(DriverVersion({25, 2, 3}), DriverVersion({25, 2, 3, 0}));
+
+    // Strict ordering with same lengths.
+    expectLess(DriverVersion({24, 9, 9, 9}), DriverVersion({25, 0, 0, 0}));
+    expectLess(DriverVersion({25, 1, 9, 9}), DriverVersion({25, 2, 0, 0}));
+    expectLess(DriverVersion({25, 2, 2, 9}), DriverVersion({25, 2, 3, 0}));
+    expectLess(DriverVersion({25, 2, 3, 3}), DriverVersion({25, 2, 3, 4}));
+
+    // Strict ordering with different lengths.
+    expectLess(DriverVersion(), DriverVersion({1}));
+    expectLess(DriverVersion(), DriverVersion({0, 1}));
+    expectLess(DriverVersion(), DriverVersion({0, 0, 0, 1}));
+    expectLess(DriverVersion({25}), DriverVersion({25, 1}));
+    expectLess(DriverVersion({25}), DriverVersion({25, 0, 1}));
+    expectLess(DriverVersion({25}), DriverVersion({25, 0, 0, 1}));
+    expectLess(DriverVersion({25, 2}), DriverVersion({25, 2, 1}));
+    expectLess(DriverVersion({25, 2}), DriverVersion({25, 2, 0, 1}));
+    expectLess(DriverVersion({25, 2, 0}), DriverVersion({25, 2, 0, 1}));
+    expectLess(DriverVersion({25, 2, 3}), DriverVersion({25, 2, 3, 1}));
+    expectLess(DriverVersion({25, 1, 9}), DriverVersion({25, 2}));
+    expectLess(DriverVersion({25, 1, 9}), DriverVersion({25, 2, 0, 0}));
+    expectLess(DriverVersion({25, 2, 0, 0}), DriverVersion({25, 2, 1}));
+}
+
 }  // anonymous namespace
 }  // namespace dawn

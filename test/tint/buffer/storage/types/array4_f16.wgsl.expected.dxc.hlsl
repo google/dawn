@@ -10,9 +10,7 @@ void v_2(uint offset, float16_t obj[4]) {
         break;
       }
       v_1.Store<float16_t>((offset + (v_3 * 2u)), obj[v_3]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -28,9 +26,7 @@ ary_ret v_4(uint offset) {
         break;
       }
       a[v_5] = v.Load<float16_t>((offset + (v_5 * 2u)));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   float16_t v_6[4] = a;

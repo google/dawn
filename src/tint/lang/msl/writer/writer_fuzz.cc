@@ -63,7 +63,7 @@ struct FuzzedOptions {
     bool polyfill_tanh_f16;
     bool replace_workgroup_bool_with_u32;
     bool collapse_subgroup_min_max;
-    bool fix_u32_div_mod;
+    bool guard_u32_div_mod;
     bool polyfill_bool_vec_dynamic_store;
     uint32_t non_constant_zero_offset;
     bool polyfill_extract_bits;
@@ -92,7 +92,7 @@ struct FuzzedOptions {
                  polyfill_tanh_f16,
                  replace_workgroup_bool_with_u32,
                  collapse_subgroup_min_max,
-                 fix_u32_div_mod,
+                 guard_u32_div_mod,
                  polyfill_bool_vec_dynamic_store,
                  non_constant_zero_offset,
                  polyfill_extract_bits,
@@ -156,7 +156,7 @@ Result<SuccessType> IRFuzzer(core::ir::Module& module,
     options.vertex_pulling_config = fuzzed_options.vertex_pulling_config;
     options.group_to_argument_buffer_info = fuzzed_options.group_to_argument_buffer_info;
     options.substitute_overrides_config = fuzzed_options.substitute_overrides_config;
-    options.workarounds.fix_u32_div_mod = fuzzed_options.fix_u32_div_mod;
+    options.workarounds.guard_u32_div_mod = fuzzed_options.guard_u32_div_mod;
     options.workarounds.polyfill_bool_vec_dynamic_store =
         fuzzed_options.polyfill_bool_vec_dynamic_store;
     options.non_constant_zero_offset = fuzzed_options.non_constant_zero_offset;

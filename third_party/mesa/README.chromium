@@ -1,0 +1,17 @@
+Name: Mesa
+Short Name: mesa
+URL: https://gitlab.freedesktop.org/mesa/mesa
+Version: N/A
+Revision: b5fa528e7454ef627760bf24ade1743848e88271
+Update Mechanism: Autoroll
+License: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, BSL-1.0
+License File: src/licenses/MIT, src/licenses/Apache-2.0, src/licenses/BSL-1.0, src/src/util/softfloat.h, src/src/util/xxhash.h
+Security Critical: no
+Shipped: no
+
+Description:
+Mesa (The Mesa 3D Graphics Library). Optionally built by Dawn on Linux to run
+Tint's Lavapipe software Vulkan fuzzers.
+
+Local Modifications:
+None

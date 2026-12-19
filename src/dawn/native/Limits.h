@@ -107,12 +107,13 @@ struct CombinedLimits {
     DawnTexelCopyBufferRowAlignmentLimits texelCopyBufferRowAlignmentLimits;
 };
 
-// Populate |limits| with the default limits.
+// Populate |limits| with the default limits. Host-mapped pointer alignment remains undefined
+// because its default depends on the adapter.
 void GetDefaultLimits(CombinedLimits* limits, wgpu::FeatureLevel featureLevel);
 
-// Returns a copy of |limits| where all undefined values are replaced
-// with their defaults. Also clamps to the defaults if the provided limits
-// are worse.
+// Returns a copy of |limits| with undefined values replaced by their fixed defaults and worse
+// values clamped to those defaults. Host-mapped pointer alignment is preserved; its
+// adapter-dependent default is applied at device creation.
 CombinedLimits ReifyDefaultLimits(const CombinedLimits& limits, wgpu::FeatureLevel featureLevel);
 
 // Fixup limits after device creation
@@ -125,11 +126,10 @@ MaybeValError ValidateLimits(const CombinedLimits& supportedLimits,
 // Validate that the |chainedLimits| are valid and unpack them into |out|.
 // When allowExperimentalChains is false, only chained limits structs that are part of Dawn's
 // stable ABI are accepted.
-MaybeValError ValidateAndUnpackLimitsIn(
-    const Limits* chainedLimits,
-    const std::unordered_set<wgpu::FeatureName>& supportedFeatures,
-    CombinedLimits* out,
-    bool allowExperimentalChains);
+MaybeValError ValidateAndUnpackLimitsIn(const Limits* chainedLimits,
+                                        const FeaturesSet& supportedFeatures,
+                                        CombinedLimits* out,
+                                        bool allowExperimentalChains);
 
 // Unpack |chainedLimits| into |out|.
 void UnpackLimitsIn(const Limits* chainedLimits, CombinedLimits* out);

@@ -67,6 +67,10 @@ tint_add_target(tint_lang_core_ir_transform lib
   lang/core/ir/transform/demote_to_helper.h
   lang/core/ir/transform/direct_variable_access.cc
   lang/core/ir/transform/direct_variable_access.h
+  lang/core/ir/transform/guard_control_flow_conditions.cc
+  lang/core/ir/transform/guard_control_flow_conditions.h
+  lang/core/ir/transform/guard_operands_and_results.cc
+  lang/core/ir/transform/guard_operands_and_results.h
   lang/core/ir/transform/lower_swizzle_view.cc
   lang/core/ir/transform/lower_swizzle_view.h
   lang/core/ir/transform/multiplanar_external_texture.cc
@@ -94,6 +98,8 @@ tint_add_target(tint_lang_core_ir_transform lib
   lang/core/ir/transform/rename_conflicts.h
   lang/core/ir/transform/replace_array_and_buffer_length.cc
   lang/core/ir/transform/replace_array_and_buffer_length.h
+  lang/core/ir/transform/replicate_continue_target.cc
+  lang/core/ir/transform/replicate_continue_target.h
   lang/core/ir/transform/resource_table.cc
   lang/core/ir/transform/resource_table.h
   lang/core/ir/transform/resource_table_helper.cc
@@ -106,6 +112,8 @@ tint_add_target(tint_lang_core_ir_transform lib
   lang/core/ir/transform/signed_integer_polyfill.h
   lang/core/ir/transform/single_entry_point.cc
   lang/core/ir/transform/single_entry_point.h
+  lang/core/ir/transform/split_entry_block_for_large_arrays.cc
+  lang/core/ir/transform/split_entry_block_for_large_arrays.h
   lang/core/ir/transform/substitute_overrides.cc
   lang/core/ir/transform/substitute_overrides.h
   lang/core/ir/transform/value_to_let.cc
@@ -114,6 +122,8 @@ tint_add_target(tint_lang_core_ir_transform lib
   lang/core/ir/transform/vectorize_scalar_matrix_constructors.h
   lang/core/ir/transform/vertex_pulling.cc
   lang/core/ir/transform/vertex_pulling.h
+  lang/core/ir/transform/wrap_large_array_variables.cc
+  lang/core/ir/transform/wrap_large_array_variables.h
   lang/core/ir/transform/zero_init_workgroup_memory.cc
   lang/core/ir/transform/zero_init_workgroup_memory.h
 )
@@ -163,6 +173,8 @@ tint_add_target(tint_lang_core_ir_transform_test test
   lang/core/ir/transform/decompose_access_test.cc
   lang/core/ir/transform/demote_to_helper_test.cc
   lang/core/ir/transform/direct_variable_access_test.cc
+  lang/core/ir/transform/guard_control_flow_conditions_test.cc
+  lang/core/ir/transform/guard_operands_and_results_test.cc
   lang/core/ir/transform/helper_test.h
   lang/core/ir/transform/lower_swizzle_view_test.cc
   lang/core/ir/transform/multiplanar_external_texture_test.cc
@@ -177,14 +189,17 @@ tint_add_target(tint_lang_core_ir_transform_test test
   lang/core/ir/transform/remove_uniform_vector_component_loads_test.cc
   lang/core/ir/transform/rename_conflicts_test.cc
   lang/core/ir/transform/replace_array_and_buffer_length_test.cc
+  lang/core/ir/transform/replicate_continue_target_test.cc
   lang/core/ir/transform/resource_table_test.cc
   lang/core/ir/transform/robustness_test.cc
   lang/core/ir/transform/signed_integer_polyfill_test.cc
   lang/core/ir/transform/single_entry_point_test.cc
+  lang/core/ir/transform/split_entry_block_for_large_arrays_test.cc
   lang/core/ir/transform/substitute_overrides_test.cc
   lang/core/ir/transform/value_to_let_test.cc
   lang/core/ir/transform/vectorize_scalar_matrix_constructors_test.cc
   lang/core/ir/transform/vertex_pulling_test.cc
+  lang/core/ir/transform/wrap_large_array_variables_test.cc
   lang/core/ir/transform/zero_init_workgroup_memory_test.cc
 )
 

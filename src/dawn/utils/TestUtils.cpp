@@ -146,14 +146,6 @@ uint64_t RequiredBytesInCopy(uint64_t bytesPerRow,
     return requiredBytesInCopy;
 }
 
-uint64_t GetTexelCountInCopyRegion(uint64_t bytesPerRow,
-                                   uint64_t rowsPerImage,
-                                   wgpu::Extent3D copyExtent,
-                                   wgpu::TextureFormat textureFormat) {
-    return RequiredBytesInCopy(bytesPerRow, rowsPerImage, copyExtent, textureFormat) /
-           dawn::utils::GetTexelBlockSizeInBytes(textureFormat);
-}
-
 void UnalignDynamicUploader(wgpu::Device device) {
     std::vector<uint8_t> data = {1};
 

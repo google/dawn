@@ -45,7 +45,7 @@ CommandIterator::CommandIterator() {
 }
 
 CommandIterator::~CommandIterator() {
-    DAWN_ASSERT(IsEmpty());
+    Destroy();
 }
 
 CommandIterator::CommandIterator(CommandIterator&& other) {
@@ -58,7 +58,10 @@ CommandIterator::CommandIterator(CommandIterator&& other) {
 }
 
 CommandIterator& CommandIterator::operator=(CommandIterator&& other) {
-    DAWN_ASSERT(IsEmpty());
+    if (this == &other) {
+        return *this;
+    }
+    Destroy();
     if (!other.IsEmpty()) {
         mBlocks = std::move(other.mBlocks);
         mPool = std::move(other.mPool);
@@ -121,8 +124,9 @@ void CommandIterator::Reset() {
     DAWN_ASSERT(IsPtrAligned(mCurrentBlock.data(), kMaxAllocatedCommandAlignment));
 }
 
-void CommandIterator::MakeEmptyAsDataWasDestroyed() {
+void CommandIterator::Destroy() {
     if (!IsEmpty()) {
+        DAWN_ASSERT(mPool != nullptr);
         mCurrentBlock = ByteSpanFromRef(mEndOfBlock);
         mPool->Return(std::move(mBlocks));
         Reset();

@@ -37,6 +37,7 @@ namespace dawn::native {
 
 class CommandAllocator;
 class CommandEncoder;
+class EncodingContext;
 
 // Determines whether a buffer<->texture copy needs to be split for oversized rows. This happens
 // when `bufferCopy`'s bytes per row, texels per row, or multi-slice bytes per image overflows the
@@ -80,16 +81,16 @@ MaybeError ForEachSplitBufferTextureCopyForOversizedRow(
 // {bufferCopy, textureCopy, copySize} as ForEachSplitBufferTextureCopyForOversizedRow does and
 // emitting a single command when no split is needed.
 void SplitCopyTextureToBufferForOversizedRow(CommandAllocator* allocator,
-                                             const BufferCopy& bufferCopy,
-                                             const TextureCopy& textureCopy,
+                                             const BufferCopyCmd& bufferCopy,
+                                             const TextureCopyCmd& textureCopy,
                                              const BlockExtent3D& copySize,
                                              const TypedTexelBlockInfo& blockInfo);
 
 // Same as SplitCopyTextureToBufferForOversizedRow for the buffer-to-texture direction: allocates
 // CopyBufferToTextureCmd(s) into `allocator` (a single command when no split is needed).
 void SplitCopyBufferToTextureForOversizedRow(CommandAllocator* allocator,
-                                             const BufferCopy& bufferCopy,
-                                             const TextureCopy& textureCopy,
+                                             const BufferCopyCmd& bufferCopy,
+                                             const TextureCopyCmd& textureCopy,
                                              const BlockExtent3D& copySize,
                                              const TypedTexelBlockInfo& blockInfo);
 
@@ -98,9 +99,10 @@ void SplitCopyBufferToTextureForOversizedRow(CommandAllocator* allocator,
 // `allocator`. Requires the device guard to be held, `NeedsTempBufferForOversizedRowCopy` to be
 // true, and 4-byte-aligned `bufferCopy.offset` and row byte stride.
 MaybeError CopyBufferToTextureViaTempBufferForOversizedRow(CommandEncoder* commandEncoder,
+                                                           EncodingContext* encodingContext,
                                                            CommandAllocator* allocator,
-                                                           const BufferCopy& bufferCopy,
-                                                           const TextureCopy& textureCopy,
+                                                           const BufferCopyCmd& bufferCopy,
+                                                           const TextureCopyCmd& textureCopy,
                                                            const BlockExtent3D& copySize,
                                                            const TypedTexelBlockInfo& blockInfo);
 
@@ -110,9 +112,10 @@ MaybeError CopyBufferToTextureViaTempBufferForOversizedRow(CommandEncoder* comma
 // `NeedsTempBufferForOversizedRowCopy` to be true, and 4-byte-aligned `bufferCopy.offset` and row
 // byte stride.
 MaybeError CopyTextureToBufferViaTempBufferForOversizedRow(CommandEncoder* commandEncoder,
+                                                           EncodingContext* encodingContext,
                                                            CommandAllocator* allocator,
-                                                           const TextureCopy& textureCopy,
-                                                           const BufferCopy& bufferCopy,
+                                                           const TextureCopyCmd& textureCopy,
+                                                           const BufferCopyCmd& bufferCopy,
                                                            const BlockExtent3D& copySize,
                                                            const TypedTexelBlockInfo& blockInfo);
 

@@ -43,6 +43,7 @@ namespace dawn::native {
 CommandBufferBase::CommandBufferBase(CommandEncoder* encoder,
                                      const CommandBufferDescriptor* descriptor)
     : ApiObjectBase(encoder->GetDevice(), descriptor->label),
+      mReferences(encoder->AcquireReferences()),
       mCommands(encoder->AcquireCommands()),
       mResourceUsages(encoder->AcquireResourceUsages()),
       mIndirectDrawMetadata(encoder->AcquireIndirectDrawMetadata()),
@@ -93,18 +94,25 @@ MaybeValError CommandBufferBase::ValidateCanUseInSubmitNow() const {
 
 void CommandBufferBase::DestroyImpl(DestroyReason reason) {
     // Resource usages contain raw_ptrs to resources (buffers, textures). Clear them before
-    // releasing references in mIndirectDrawMetadata or commands to avoid dangling raw_ptrs.
+    // releasing references in mIndirectDrawMetadata or mReferences to avoid dangling raw_ptrs.
     mResourceUsages = {};
 
     // These metadatas hold raw_ptr to the commands, so they need to be cleared before commands are
     // freed.
     mIndirectDrawMetadata.clear();
 
-    FreeCommands(&mCommands);
+    mCommands.Destroy();
+
+    // Release references last, after usages, indirect draw metadata, and commands.
+    mReferences = {};
 }
 
 const CommandBufferResourceUsage& CommandBufferBase::GetResourceUsages() const {
     return mResourceUsages;
+}
+
+const CmdRefs& CommandBufferBase::GetReferences() const {
+    return mReferences;
 }
 
 const ityp::vector<PassIndex, IndirectDrawMetadata>& CommandBufferBase::GetIndirectDrawMetadata() {
@@ -343,8 +351,8 @@ MaybeError LazyClearRenderPassAttachments(DeviceBase* device,
 
 bool IsFullBufferOverwrittenInTextureToBufferCopy(const CopyTextureToBufferCmd* copy) {
     DAWN_CHECK(copy != nullptr);
-    return IsFullBufferOverwrittenInTextureToBufferCopy(copy->source, copy->destination,
-                                                        copy->copySize);
+    return IsFullBufferOverwrittenInTextureToBufferCopy(copy->source.ToSpec(),
+                                                        copy->destination.ToSpec(), copy->copySize);
 }
 
 bool IsFullBufferOverwrittenInTextureToBufferCopy(const TextureCopy& source,

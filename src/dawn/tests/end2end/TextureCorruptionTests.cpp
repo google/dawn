@@ -433,6 +433,116 @@ DAWN_INSTANTIATE_TEST_P(TextureCorruptionTests_WidthAndHeight_IntelGen12,
                         {kDefaultSampleCount},
                         {WriteType::WriteTexture});
 
+// With d3d12_allocate_extra_memory_for_2d_array_color_texture, a 64x64x65 texture gets 132 array
+// slices in D3D12. Dawn must never touch the hidden slices, e.g. through an ALL_SUBRESOURCES
+// barrier or a whole-resource CopyResource. On most drivers this only shows up as a D3D12 debug
+// layer error, so these tests are most useful with backend validation on. The size is chosen so
+// that the workaround adds slices.
+class TextureCorruptionTests_HiddenArraySlices : public DawnTest {
+  protected:
+    static constexpr uint32_t kSize = 64;
+    static constexpr uint32_t kLayers = 65;
+    static constexpr uint32_t kBytesPerRow = kSize * sizeof(utils::RGBA8);
+
+    wgpu::Texture CreateArrayTexture(wgpu::TextureUsage usage) {
+        wgpu::TextureDescriptor texDesc = {};
+        texDesc.dimension = wgpu::TextureDimension::e2D;
+        texDesc.size = {kSize, kSize, kLayers};
+        texDesc.format = wgpu::TextureFormat::RGBA8Unorm;
+        texDesc.usage = usage;
+        return device.CreateTexture(&texDesc);
+    }
+};
+
+// A full-range transition must not use ALL_SUBRESOURCES, which would also transition the hidden
+// slices.
+TEST_P(TextureCorruptionTests_HiddenArraySlices, PerLayerRenderThenFullRangeCopy) {
+    wgpu::Texture texture =
+        CreateArrayTexture(wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::CopySrc);
+
+    wgpu::BufferDescriptor bufDesc = {};
+    bufDesc.size = uint64_t{kBytesPerRow} * kSize * kLayers;
+    bufDesc.usage = wgpu::BufferUsage::CopyDst | wgpu::BufferUsage::CopySrc;
+    wgpu::Buffer readback = device.CreateBuffer(&bufDesc);
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+
+    // Step 1: one render pass per visible layer. Each emits a single-subresource
+    // COMMON -> RENDER_TARGET barrier; the hidden slices [65, 132) stay in COMMON while Dawn's
+    // tracking of the 65 visible layers collapses to one uniform RENDER_TARGET entry.
+    for (uint32_t layer = 0; layer < kLayers; ++layer) {
+        wgpu::TextureViewDescriptor viewDesc = {};
+        viewDesc.dimension = wgpu::TextureViewDimension::e2D;
+        viewDesc.baseArrayLayer = layer;
+        viewDesc.arrayLayerCount = 1;
+
+        utils::ComboRenderPassDescriptor renderPass({texture.CreateView(&viewDesc)});
+        renderPass.cColorAttachments[0].loadOp = wgpu::LoadOp::Clear;
+        renderPass.cColorAttachments[0].storeOp = wgpu::StoreOp::Store;
+        renderPass.cColorAttachments[0].clearValue = {0.0, 1.0, 0.0, 1.0};
+        encoder.BeginRenderPass(&renderPass).End();
+    }
+
+    // Step 2: copy all 65 visible layers. This transitions the full visible range from
+    // RENDER_TARGET to COPY_SOURCE, which must only name the 65 visible slices.
+    wgpu::TexelCopyTextureInfo src = utils::CreateTexelCopyTextureInfo(texture, 0, {0, 0, 0});
+    wgpu::TexelCopyBufferInfo dst =
+        utils::CreateTexelCopyBufferInfo(readback, 0, kBytesPerRow, kSize);
+    wgpu::Extent3D extent = {kSize, kSize, kLayers};
+    encoder.CopyTextureToBuffer(&src, &dst, &extent);
+
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    // Forces the submit to complete; with backend validation on, any D3D12 debug-layer message
+    // surfaces here as an unexpected device error. Check the first and last layers.
+    constexpr uint64_t kLastLayerOffset = uint64_t{kBytesPerRow} * kSize * (kLayers - 1);
+    EXPECT_BUFFER_RGBA8_EQ(utils::RGBA8::kGreen, readback, 0);
+    EXPECT_BUFFER_RGBA8_EQ(utils::RGBA8::kGreen, readback, kLastLayerOffset);
+}
+
+// A full-size texture-to-texture copy must not use a whole-resource CopyResource, which would also
+// copy the hidden slices. Steps 1 and 2 leave the hidden slices of `dst` in a different state than
+// its visible slices, so such a CopyResource is reported by the D3D12 debug layer.
+TEST_P(TextureCorruptionTests_HiddenArraySlices, FullSizeTextureToTextureCopy) {
+    constexpr wgpu::TextureUsage kUsage = wgpu::TextureUsage::CopySrc | wgpu::TextureUsage::CopyDst;
+    wgpu::Texture src = CreateArrayTexture(kUsage);
+    wgpu::Texture dst = CreateArrayTexture(kUsage);
+    wgpu::Texture tmp = CreateArrayTexture(kUsage);
+
+    const wgpu::Extent3D kFullSize = {kSize, kSize, kLayers};
+    const wgpu::Extent3D kOneLayer = {kSize, kSize, 1};
+    wgpu::TexelCopyTextureInfo srcInfo = utils::CreateTexelCopyTextureInfo(src, 0, {0, 0, 0});
+    wgpu::TexelCopyTextureInfo dstInfo = utils::CreateTexelCopyTextureInfo(dst, 0, {0, 0, 0});
+    wgpu::TexelCopyTextureInfo tmpInfo = utils::CreateTexelCopyTextureInfo(tmp, 0, {0, 0, 0});
+
+    // Fill every layer of `src` so the final copy can be checked without backend validation.
+    std::vector<utils::RGBA8> srcData(size_t{kSize} * kSize * kLayers, utils::RGBA8::kGreen);
+    wgpu::TexelCopyBufferLayout srcLayout =
+        utils::CreateTexelCopyBufferLayout(0, kBytesPerRow, kSize);
+    queue.WriteTexture(&srcInfo, srcData.data(), srcData.size() * sizeof(utils::RGBA8), &srcLayout,
+                       &kFullSize);
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    // 1. dst -> tmp, full size.
+    encoder.CopyTextureToTexture(&dstInfo, &tmpInfo, &kFullSize);
+    // 2. tmp -> dst, one layer.
+    encoder.CopyTextureToTexture(&tmpInfo, &dstInfo, &kOneLayer);
+    // 3. src -> dst, full size.
+    encoder.CopyTextureToTexture(&srcInfo, &dstInfo, &kFullSize);
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    // Check the first and last layers of `dst`.
+    EXPECT_TEXTURE_EQ(utils::RGBA8::kGreen, dst, {0, 0, 0});
+    EXPECT_TEXTURE_EQ(utils::RGBA8::kGreen, dst, {kSize - 1, kSize - 1, kLayers - 1});
+}
+
+// The first instance uses the default toggles, the second forces the workaround on.
+DAWN_INSTANTIATE_TEST(TextureCorruptionTests_HiddenArraySlices,
+                      D3D12Backend(),
+                      D3D12Backend({"d3d12_allocate_extra_memory_for_2d_array_color_texture"}));
+
 class TextureCorruptionTests_ArrayLayer : public TextureCorruptionTests {};
 
 TEST_P(TextureCorruptionTests_ArrayLayer, Tests) {

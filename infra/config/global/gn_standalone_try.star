@@ -278,8 +278,7 @@ dawn_win_functional_cq_tester(
         "ci/dawn-win-x64-builder-rel",
         "ci/dawn-win-x64-amd-rx5500xt-rel",
         "ci/dawn-win-x64-intel-uhd630-rel",
-        # TODO(crbug.com/458768121): Add the UHD 770 config when capacity has
-        # recovered.
+        "ci/dawn-win-x64-intel-uhd770-rel",
         "ci/dawn-win-x64-nvidia-gtx1660-rel",
         "ci/dawn-win-x64-sws-rel",
     ],

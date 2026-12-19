@@ -58,12 +58,10 @@ DisplayEGL::DisplayEGL(wgpu::BackendType backend) : egl(mFunctions) {
     switch (backend) {
         case wgpu::BackendType::OpenGL:
             mApiEnum = EGL_OPENGL_API;
-            mApiBit = EGL_OPENGL_BIT;
             mRenderableBit = EGL_OPENGL_BIT;
             break;
         case wgpu::BackendType::OpenGLES:
             mApiEnum = EGL_OPENGL_ES_API;
-            mApiBit = EGL_OPENGL_ES3_BIT;
             mRenderableBit = EGL_OPENGL_ES2_BIT;
             break;
         default:
@@ -137,10 +135,6 @@ EGLDisplay DisplayEGL::GetDisplay() const {
 
 EGLint DisplayEGL::GetAPIEnum() const {
     return mApiEnum;
-}
-
-EGLint DisplayEGL::GetAPIBit() const {
-    return mApiBit;
 }
 
 absl::Span<const wgpu::TextureFormat> DisplayEGL::GetPotentialSurfaceFormats() const {

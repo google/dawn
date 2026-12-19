@@ -389,5 +389,137 @@ TEST_F(IR_ConversionPolyfillTest, F16_to_U32_Vec3) {
     EXPECT_EQ(expect, str());
 }
 
+TEST_F(IR_ConversionPolyfillTest, I32_to_F16_NoPolyfill) {
+    Build(ty.i32(), ty.f16());
+    auto* src = R"(
+%foo = func(%src:i32):f16 {
+  $B1: {
+    %result:f16 = convert %src
+    ret %result
+  }
+}
+)";
+    auto* expect = src;
+
+    EXPECT_EQ(src, str());
+
+    ConversionPolyfillConfig config;
+    config.itof16 = false;
+    Run(ConversionPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_ConversionPolyfillTest, I32_to_F16) {
+    Build(ty.i32(), ty.f16());
+    auto* src = R"(
+%foo = func(%src:i32):f16 {
+  $B1: {
+    %result:f16 = convert %src
+    ret %result
+  }
+}
+)";
+    auto* expect = R"(
+%foo = func(%src:i32):f16 {
+  $B1: {
+    %3:i32 = clamp %src, -65504i, 65504i
+    %result:f16 = convert %3
+    ret %result
+  }
+}
+)";
+
+    EXPECT_EQ(src, str());
+
+    ConversionPolyfillConfig config;
+    config.itof16 = true;
+    Run(ConversionPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_ConversionPolyfillTest, U32_to_F16) {
+    Build(ty.u32(), ty.f16());
+    auto* src = R"(
+%foo = func(%src:u32):f16 {
+  $B1: {
+    %result:f16 = convert %src
+    ret %result
+  }
+}
+)";
+    auto* expect = R"(
+%foo = func(%src:u32):f16 {
+  $B1: {
+    %3:u32 = min %src, 65504u
+    %result:f16 = convert %3
+    ret %result
+  }
+}
+)";
+
+    EXPECT_EQ(src, str());
+
+    ConversionPolyfillConfig config;
+    config.itof16 = true;
+    Run(ConversionPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_ConversionPolyfillTest, I32_to_F16_Vec3) {
+    Build(ty.vec3i(), ty.vec3h());
+    auto* src = R"(
+%foo = func(%src:vec3<i32>):vec3<f16> {
+  $B1: {
+    %result:vec3<f16> = convert %src
+    ret %result
+  }
+}
+)";
+    auto* expect = R"(
+%foo = func(%src:vec3<i32>):vec3<f16> {
+  $B1: {
+    %3:vec3<i32> = clamp %src, vec3<i32>(-65504i), vec3<i32>(65504i)
+    %result:vec3<f16> = convert %3
+    ret %result
+  }
+}
+)";
+
+    EXPECT_EQ(src, str());
+
+    ConversionPolyfillConfig config;
+    config.itof16 = true;
+    Run(ConversionPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_ConversionPolyfillTest, U32_to_F16_Vec4) {
+    Build(ty.vec4u(), ty.vec4h());
+    auto* src = R"(
+%foo = func(%src:vec4<u32>):vec4<f16> {
+  $B1: {
+    %result:vec4<f16> = convert %src
+    ret %result
+  }
+}
+)";
+    auto* expect = R"(
+%foo = func(%src:vec4<u32>):vec4<f16> {
+  $B1: {
+    %3:vec4<u32> = min %src, vec4<u32>(65504u)
+    %result:vec4<f16> = convert %3
+    ret %result
+  }
+}
+)";
+
+    EXPECT_EQ(src, str());
+
+    ConversionPolyfillConfig config;
+    config.itof16 = true;
+    Run(ConversionPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
 }  // namespace
 }  // namespace tint::core::ir::transform

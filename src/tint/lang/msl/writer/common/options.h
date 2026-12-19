@@ -138,8 +138,9 @@ struct Options {
         /// Set to `true` to collapse nested subgroupMin and subgroupMax operations.
         bool collapse_subgroup_min_max = false;
 
-        /// Set to `true` to work around a driver bug with u32 divide and modulo operations.
-        bool fix_u32_div_mod = false;
+        /// Set to `true` to mix a non-constant zero immediate into the LHS of unsigned 32-bit
+        /// integer divide and modulo instructions. Works around a driver bug on Apple Silicon.
+        bool guard_u32_div_mod = false;
 
         /// Set to `true` to polyfill dynamic component loads on boolean vectors with constant
         /// element extractions and a branchless scalar select chain.
@@ -162,7 +163,7 @@ struct Options {
                      polyfill_tanh_f16,
                      replace_workgroup_bool_with_u32,
                      collapse_subgroup_min_max,
-                     fix_u32_div_mod,
+                     guard_u32_div_mod,
                      polyfill_bool_vec_dynamic_load,
                      polyfill_bool_vec_dynamic_store,
                      polyfill_extract_bits);

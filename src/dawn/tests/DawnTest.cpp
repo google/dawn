@@ -406,16 +406,6 @@ void DawnTestEnvironment::ParseArgs(int argc, char** argv) {
             continue;
         }
 
-        if (strcmp("--assert-developer-mode", argv[i]) == 0) {
-#if DAWN_PLATFORM_IS(WINDOWS)
-            DAWN_CHECK(IsWindowsDeveloperModeEnabled());
-#else
-            ErrorLog() << "--assert-developer-mode is only supported on Windows";
-            DAWN_UNREACHABLE();
-#endif
-            continue;
-        }
-
         if (strcmp("--check-capture-replay", argv[i]) == 0) {
             mCheckCaptureReplay = true;
             // Force WebGPU backend.
@@ -619,9 +609,7 @@ void DawnTestEnvironment::ParseArgs(int argc, char** argv) {
                    "types. For each backend, tests will run only on adapters that match the first "
                    "available device type\n"
                    "  --run-suppressed-tests: Run all the tests that will be skipped by the macro "
-                   "DAWN_SUPPRESS_TEST_IF()\n"
-                   "  --assume-developer-mode: Fail loudly if Windows Developer Mode is not "
-                   "enabled\n";
+                   "DAWN_SUPPRESS_TEST_IF()\n";
             continue;
         }
 
@@ -2620,6 +2608,22 @@ testing::AssertionResult CheckImpl<float>(const float& expected,
         return tolerance == 0.0 ? testing::AssertionFailure() << expected << ", actual " << actual
                                 : testing::AssertionFailure() << "within " << tolerance << " of "
                                                               << expected << ", actual " << actual;
+    }
+    return testing::AssertionSuccess();
+}
+
+template <>
+testing::AssertionResult CheckImpl<uint8_t>(const uint8_t& expected,
+                                            const uint8_t& actual,
+                                            const uint8_t& tolerance) {
+    if (abs(static_cast<int32_t>(expected) - static_cast<int32_t>(actual)) > tolerance) {
+        if (tolerance == 0) {
+            return testing::AssertionFailure() << absl::StrFormat(
+                       "%u (0x%02X), actual %u (0x%02X)", expected, expected, actual, actual);
+        }
+        return testing::AssertionFailure()
+               << absl::StrFormat("within %u of %u (0x%02X), actual %u (0x%02X)", tolerance,
+                                  expected, expected, actual, actual);
     }
     return testing::AssertionSuccess();
 }

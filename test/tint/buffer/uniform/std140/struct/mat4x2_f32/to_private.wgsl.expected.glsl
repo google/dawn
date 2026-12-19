@@ -43,9 +43,7 @@ S[4] v_18(uint start_byte_offset) {
         break;
       }
       a[v_19] = v_12((start_byte_offset + (v_19 * 128u)));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   return a;

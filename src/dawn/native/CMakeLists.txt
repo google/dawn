@@ -64,12 +64,15 @@ set(private_headers
     "BuddyAllocator.h"
     "BuddyMemoryAllocator.h"
     "Buffer.h"
+    "BufferTextureCopy.h"
     "CachedObject.h"
     "CacheKey.h"
     "CacheRequest.h"
     "CacheResult.h"
     "CallbackTaskManager.h"
     "ChainUtils.h"
+    "CmdRefed.h"
+    "CmdRefs.h"
     "CommandAllocator.h"
     "CommandBuffer.h"
     "CommandBufferStateTracker.h"
@@ -124,6 +127,7 @@ set(private_headers
     "QueryHelper.h"
     "QuerySet.h"
     "Queue.h"
+    "RefedByCmd.h"
     "RenderBundle.h"
     "RenderBundleEncoder.h"
     "RenderEncoderBase.h"
@@ -191,11 +195,14 @@ set(sources
     "BuddyAllocator.cpp"
     "BuddyMemoryAllocator.cpp"
     "Buffer.cpp"
+    "BufferTextureCopy.cpp"
     "CachedObject.cpp"
     "CacheKey.cpp"
     "CacheRequest.cpp"
     "CallbackTaskManager.cpp"
     "ChainUtilsImpl.inl"
+    "CmdRefed.cpp"
+    "CmdRefs.cpp"
     "CommandAllocator.cpp"
     "CommandBuffer.cpp"
     "CommandBufferStateTracker.cpp"
@@ -297,6 +304,9 @@ if (ANDROID)
     )
     list(APPEND sources
         "AHBFunctions.cpp"
+    )
+    list(APPEND conditional_private_platform_depends
+        android
     )
 endif()
 
@@ -469,6 +479,7 @@ if (DAWN_ENABLE_D3D12)
         "d3d12/ShaderVisibleDescriptorAllocatorD3D12.h"
         "d3d12/SharedBufferMemoryD3D12.h"
         "d3d12/SharedFenceD3D12.h"
+        "d3d12/SharedHostMemory.h"
         "d3d12/SharedTextureMemoryD3D12.h"
         "d3d12/StagingDescriptorAllocatorD3D12.h"
         "d3d12/SwapChainD3D12.h"
@@ -509,6 +520,7 @@ if (DAWN_ENABLE_D3D12)
         "d3d12/ShaderVisibleDescriptorAllocatorD3D12.cpp"
         "d3d12/SharedBufferMemoryD3D12.cpp"
         "d3d12/SharedFenceD3D12.cpp"
+        "d3d12/SharedHostMemory.cpp"
         "d3d12/SharedTextureMemoryD3D12.cpp"
         "d3d12/StagingDescriptorAllocatorD3D12.cpp"
         "d3d12/StreamImplD3D12.cpp"
@@ -937,6 +949,7 @@ set(dawn_native_public_depends
     ${conditional_public_depends}
 )
 set(dawn_native_private_depends
+    absl::btree
     absl::function_ref
     absl::flat_hash_map
     absl::flat_hash_set

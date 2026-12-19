@@ -28,6 +28,7 @@
 #ifndef SRC_DAWN_NATIVE_VULKAN_BACKENDVK_H_
 #define SRC_DAWN_NATIVE_VULKAN_BACKENDVK_H_
 
+#include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -59,6 +60,7 @@ enum class ICD : uint8_t {
 constexpr uint32_t kICDCount = 2u;
 
 class Device;
+class VulkanAllocationCallbacks;
 
 // VulkanInstance holds the reference to the Vulkan library, the VkInstance, VkPhysicalDevices
 // on that instance, Vulkan functions loaded from the library, and global information
@@ -94,6 +96,7 @@ class VulkanInstance : public RefCounted {
 
     DynamicLib mVulkanLib;
     VulkanGlobalInfo mGlobalInfo = {};
+    std::unique_ptr<VulkanAllocationCallbacks> mAllocationCallbacks;
     VkInstance mInstance = VK_NULL_HANDLE;
     VulkanFunctions mFunctions;
 

@@ -40,6 +40,7 @@
 namespace dawn::native {
 struct BeginRenderPassCmd;
 class CommandEncoder;
+class EncodingContext;
 struct RenderPassDescriptor;
 class RenderPassResourceUsageTracker;
 class TextureBase;
@@ -56,6 +57,7 @@ class RenderPassWorkaroundsHelper : NonMovable {
     MaybeError Initialize(CommandEncoder* encoder,
                           const UnpackedPtr<RenderPassDescriptor>& renderPassDescriptor);
     MaybeError ApplyOnPostEncoding(CommandEncoder* encoder,
+                                   EncodingContext* encodingContext,
                                    const UnpackedPtr<RenderPassDescriptor>& renderPassDescriptor,
                                    RenderPassResourceUsageTracker* usageTracker,
                                    BeginRenderPassCmd* cmd,
@@ -79,4 +81,4 @@ class RenderPassWorkaroundsHelper : NonMovable {
 
 }  // namespace dawn::native
 
-#endif
+#endif  // SRC_DAWN_NATIVE_RENDERPASSWORKAROUNDSHELPER_H_

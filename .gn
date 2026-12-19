@@ -27,6 +27,7 @@
 
 # Defines `check_includes_strict_exceptions`, which (like in Chromium) opts all
 # targets out of GN's check_includes_strict mode until they are migrated.
+import("//build/dotfile_settings.gni")
 import("//build/strict_deps_failures.gni")
 buildconfig = "//build/config/BUILDCONFIG.gn"
 
@@ -109,3 +110,5 @@ check_includes_strict_exceptions += [
     includer = "//third_party/partition_alloc/*"
   },
 ]
+
+expand_directory_allowlist = build_dotfile_settings.expand_directory_allowlist

@@ -32,9 +32,7 @@ f16mat2x4[4] v_7(uint start_byte_offset) {
         break;
       }
       a[v_8] = v_2((start_byte_offset + (v_8 * 16u)));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   return a;

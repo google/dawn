@@ -30,6 +30,9 @@
 #pragma allow_unsafe_buffers
 #endif
 
+#include <array>
+#include <cstring>
+#include <utility>
 #include <vector>
 
 #include "src/dawn/common/Math.h"
@@ -75,6 +78,11 @@ class BufferZeroInitTest : public DawnTest {
         std::vector<wgpu::FeatureName> requiredFeatures = {};
         if (SupportsFeatures({wgpu::FeatureName::TimestampQuery})) {
             requiredFeatures.push_back(wgpu::FeatureName::TimestampQuery);
+        }
+        if (SupportsFeatures({wgpu::FeatureName::BufferMapExtendedUsages})) {
+            requiredFeatures.push_back(wgpu::FeatureName::BufferMapExtendedUsages);
+        } else if (SupportsFeatures({wgpu::FeatureName::BufferMapWriteExtendedUsages})) {
+            requiredFeatures.push_back(wgpu::FeatureName::BufferMapWriteExtendedUsages);
         }
         return requiredFeatures;
     }
@@ -792,6 +800,62 @@ TEST_P(BufferZeroInitTest, MapAsync_Write) {
     }
 }
 
+// Test that mapping an uninitialized buffer for write lazily zero-initializes it and preserves the
+// zeros across unmap even when only a subrange (or nothing) is written. Regression test for Vulkan
+// non-coherent memory where invalidating after lazy zero-init could discard unflushed zeros, which
+// is covered by combining MapWrite with GPU-writable usages (e.g. CopyDst or Storage). Without the
+// map extended usages features (e.g. on the wire) only the core MapWrite | CopySrc usage is tested.
+TEST_P(BufferZeroInitTest, MapAsync_Write_PreservesZerosAcrossUnmap) {
+    // TODO(crbug.com/473894293): [Capture] buffer mapping: replay doesn't add CopyDst to MapWrite
+    // buffers with extended usages (e.g. MapWrite | CopySrc | Storage) before WriteBuffer.
+    DAWN_SUPPRESS_TEST_IF(IsCaptureReplayCheckingEnabled());
+
+    constexpr uint32_t kBufferSize = 16u;
+    constexpr std::array<uint32_t, kBufferSize / sizeof(uint32_t)> kZeroData = {{0, 0, 0, 0}};
+    constexpr uint32_t kWrittenValue = 0x12345678u;
+    constexpr std::array<uint32_t, kBufferSize / sizeof(uint32_t)> kPartialWrittenData = {
+        {kWrittenValue, 0, 0, 0}};
+
+    std::vector<wgpu::BufferUsage> usages = {
+        wgpu::BufferUsage::MapWrite | wgpu::BufferUsage::CopySrc,
+    };
+    if (device.HasFeature(wgpu::FeatureName::BufferMapExtendedUsages) ||
+        device.HasFeature(wgpu::FeatureName::BufferMapWriteExtendedUsages)) {
+        usages.push_back(wgpu::BufferUsage::MapWrite | wgpu::BufferUsage::CopySrc |
+                         wgpu::BufferUsage::CopyDst);
+        usages.push_back(wgpu::BufferUsage::MapWrite | wgpu::BufferUsage::CopySrc |
+                         wgpu::BufferUsage::Storage);
+    }
+    if (device.HasFeature(wgpu::FeatureName::BufferMapExtendedUsages)) {
+        // Combining MapRead and MapWrite can select a non-coherent HOST_CACHED heap on Vulkan.
+        usages.push_back(wgpu::BufferUsage::MapRead | wgpu::BufferUsage::MapWrite |
+                         wgpu::BufferUsage::CopySrc | wgpu::BufferUsage::CopyDst);
+    }
+
+    for (wgpu::BufferUsage usage : usages) {
+        // Map the whole buffer for write, write nothing, and unmap.
+        {
+            wgpu::Buffer buffer = CreateBuffer(kBufferSize, usage);
+            EXPECT_LAZY_CLEAR(1u, MapAsyncAndWait(buffer, wgpu::MapMode::Write, 0, kBufferSize));
+            buffer.Unmap();
+
+            EXPECT_LAZY_CLEAR(
+                0u, EXPECT_BUFFER_U32_RANGE_EQ(kZeroData.data(), buffer, 0, kZeroData.size()));
+        }
+
+        // Map the whole buffer for write, write only a subrange, and unmap.
+        {
+            wgpu::Buffer buffer = CreateBuffer(kBufferSize, usage);
+            EXPECT_LAZY_CLEAR(1u, MapAsyncAndWait(buffer, wgpu::MapMode::Write, 0, kBufferSize));
+            memcpy(buffer.GetMappedRange(), &kWrittenValue, sizeof(kWrittenValue));
+            buffer.Unmap();
+
+            EXPECT_LAZY_CLEAR(0u, EXPECT_BUFFER_U32_RANGE_EQ(kPartialWrittenData.data(), buffer, 0,
+                                                             kPartialWrittenData.size()));
+        }
+    }
+}
+
 // Test that the code path of creating a buffer with BufferDescriptor.mappedAtCreation == true
 // clears the buffer correctly at the creation of the buffer.
 TEST_P(BufferZeroInitTest, MappedAtCreation) {
@@ -1345,6 +1409,226 @@ TEST_P(BufferZeroInitTest, PaddingInitialized) {
                 EXPECT_PIXEL_RGBA8_EQ(kExpectedPixelValue, colorAttachment, 0, 0);
             }
         }
+    }
+}
+
+// Test that the padding after a buffer allocation is initialized to 0 when the whole (logical)
+// buffer is written at once (with WriteBuffer or mappedAtCreation), which skips the lazy clear of
+// the buffer. This includes zero-sized buffers, for which the whole allocation is padding.
+// A vertex + uniform buffer of at most 4 bytes is padded in some backends (e.g. to 16 bytes in
+// OpenGL). The test then indexes off the end of the vertex buffer in indexed draw calls. A backend
+// which implements robust buffer access via clamping to the allocation should still see zeros in
+// the padding.
+// Regression test for https://crbug.com/574303076
+TEST_P(BufferZeroInitTest, PaddingInitializedAfterFullWrite) {
+    constexpr wgpu::TextureFormat kColorAttachmentFormat = wgpu::TextureFormat::RGBA8Unorm;
+    constexpr wgpu::VertexFormat kVertexFormat = wgpu::VertexFormat::Unorm8x4;
+    constexpr uint32_t kVertexSize = 4u;
+    DAWN_ASSERT(utils::VertexFormatSize(kVertexFormat) == kVertexSize);
+
+    // Out-of-bounds vertex fetches may also return (0, 0, 0, 1).
+    wgpu::RenderPipeline renderPipeline =
+        CreateRenderPipelineForTest(R"(
+            struct VertexOut {
+                @location(0) color : vec4f,
+                @builtin(position) position : vec4f,
+            }
+
+            @vertex fn main(@location(0) value : vec4f) -> VertexOut {
+                var output : VertexOut;
+                if (all(value.xyz == vec3f(0.0, 0.0, 0.0)) && (value.w == 0.0 || value.w == 1.0)) {
+                    output.color = vec4f(0.0, 1.0, 0.0, 1.0);
+                } else {
+                    output.color = vec4f(1.0, 0.0, 0.0, 1.0);
+                }
+                output.position = vec4f(0.0, 0.0, 0.0, 1.0);
+                return output;
+            })",
+                                    /* vertexBufferCount */ 1u, kVertexFormat);
+
+    const std::array<uint8_t, kVertexSize> kZeros = {};
+
+    for (bool mappedAtCreation : {false, true}) {
+        for (uint64_t bufferSize : {uint64_t{0}, uint64_t{kVertexSize}}) {
+            SCOPED_TRACE(testing::Message() << "mappedAtCreation: " << mappedAtCreation
+                                            << ", bufferSize: " << bufferSize);
+
+            // Create a vertex buffer holding at most a single vertex attribute. Uniform usage is
+            // added to force more padding in the backend allocation.
+            wgpu::Buffer vertexBuffer = CreateBuffer(
+                bufferSize,
+                wgpu::BufferUsage::Vertex | wgpu::BufferUsage::Uniform | wgpu::BufferUsage::CopyDst,
+                mappedAtCreation);
+
+            // Overwrite the whole buffer from the point-of-view of the API.
+            if (mappedAtCreation) {
+                if (bufferSize > 0) {
+                    memcpy(vertexBuffer.GetMappedRange(), kZeros.data(), bufferSize);
+                }
+                vertexBuffer.Unmap();
+            } else if (bufferSize > 0) {
+                // No lazy clear is needed.
+                EXPECT_LAZY_CLEAR(0u,
+                                  queue.WriteBuffer(vertexBuffer, 0, kZeros.data(), bufferSize));
+            } else {
+                queue.WriteBuffer(vertexBuffer, 0, kZeros.data(), 0);
+            }
+
+            // Index into the padding of the allocation (if any), past the end of the vertex
+            // buffer.
+            for (uint32_t index : {0u, 1u, 2u, 3u}) {
+                wgpu::Buffer indexBuffer = utils::CreateBufferFromData<uint32_t>(
+                    device, wgpu::BufferUsage::Index, {index});
+
+                wgpu::Texture colorAttachment =
+                    CreateAndInitializeTexture({1, 1, 1}, kColorAttachmentFormat);
+                utils::ComboRenderPassDescriptor renderPassDescriptor(
+                    {colorAttachment.CreateView()});
+
+                wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+                wgpu::RenderPassEncoder renderPass = encoder.BeginRenderPass(&renderPassDescriptor);
+                renderPass.SetVertexBuffer(0, vertexBuffer);
+                renderPass.SetIndexBuffer(indexBuffer, wgpu::IndexFormat::Uint32);
+                renderPass.SetPipeline(renderPipeline);
+                renderPass.DrawIndexed(1);
+                renderPass.End();
+                wgpu::CommandBuffer commandBuffer = encoder.Finish();
+                queue.Submit(1, &commandBuffer);
+
+                constexpr utils::RGBA8 kExpectedPixelValue = {0, 255, 0, 255};
+                EXPECT_PIXEL_RGBA8_EQ(kExpectedPixelValue, colorAttachment, 0, 0)
+                    << "index " << index;
+            }
+        }
+    }
+}
+
+// Test for crbug.com/576943767.
+// Test that out-of-bounds vertex fetches in an indexed draw only observe zeros (or 1 for the w
+// component) or the buffer's own contents, even when reusing previously populated memory.
+TEST_P(BufferZeroInitTest, OutOfBoundsVertexFetchAfterMemoryReuse) {
+    constexpr uint32_t kVertexCount = 16u;
+    constexpr uint32_t kData = 0x12345678u;
+
+    wgpu::RenderPipeline renderPipeline = CreateRenderPipelineForTest(
+        R"(
+        struct VertexOut {
+            @location(0) color : vec4f,
+            @builtin(position) position : vec4f,
+        }
+
+        fn isExpected(v : u32) -> bool {
+            return v == 0u || v == 0x12345678u;
+        }
+
+        @vertex fn main(@builtin(vertex_index) index : u32,
+                        @location(0) value : vec4u) -> VertexOut {
+            var output : VertexOut;
+            let ok = isExpected(value.x) && isExpected(value.y) && isExpected(value.z) &&
+                     (isExpected(value.w) || value.w == 1u);
+            output.color = select(vec4f(1.0, 0.0, 0.0, 1.0), vec4f(0.0, 1.0, 0.0, 1.0), ok);
+            output.position = vec4f((f32(index) + 0.5) / 8.0 - 1.0, 0.0, 0.0, 1.0);
+            return output;
+        })",
+        /* vertexBufferCount */ 1u, wgpu::VertexFormat::Uint32x4);
+
+    std::vector<uint32_t> indices(kVertexCount);
+    for (uint32_t i = 0; i < kVertexCount; ++i) {
+        indices[i] = i;
+    }
+    wgpu::Buffer indexBuffer = utils::CreateBufferFromData(
+        device, indices.data(), indices.size() * sizeof(uint32_t), wgpu::BufferUsage::Index);
+
+    // Fill and destroy buffers so subsequent small vertex buffers reuse suballocated memory.
+    {
+        constexpr uint32_t kFillBufferCount = 16u;
+        constexpr uint32_t kFillBufferSize = 4096u;
+        std::vector<uint8_t> fillData(kFillBufferSize, 0xA5);
+        std::vector<wgpu::Buffer> fillBuffers;
+        fillBuffers.reserve(kFillBufferCount);
+        for (uint32_t i = 0; i < kFillBufferCount; ++i) {
+            wgpu::Buffer buffer = CreateBuffer(
+                kFillBufferSize, wgpu::BufferUsage::Vertex | wgpu::BufferUsage::CopyDst);
+            queue.WriteBuffer(buffer, 0, fillData.data(), fillData.size());
+            fillBuffers.push_back(std::move(buffer));
+        }
+        queue.Submit(0, nullptr);
+        WaitForAllOperations();
+        for (wgpu::Buffer& buffer : fillBuffers) {
+            buffer.Destroy();
+        }
+        fillBuffers.clear();
+        // Submit so deferred suballocation deletions advance past the completed serial.
+        queue.Submit(0, nullptr);
+        WaitForAllOperations();
+    }
+
+    std::vector<wgpu::Buffer> vertexBuffers;
+    for (bool mappedAtCreation : {false, true}) {
+        for (uint64_t bufferSize : {uint64_t{0}, uint64_t{sizeof(kData)}}) {
+            for (uint32_t i = 0; i < 4u; ++i) {
+                wgpu::Buffer vertexBuffer =
+                    CreateBuffer(bufferSize, wgpu::BufferUsage::Vertex | wgpu::BufferUsage::CopyDst,
+                                 mappedAtCreation);
+                if (mappedAtCreation) {
+                    if (bufferSize > 0) {
+                        *static_cast<uint32_t*>(vertexBuffer.GetMappedRange()) = kData;
+                    }
+                    vertexBuffer.Unmap();
+                } else if (bufferSize > 0) {
+                    queue.WriteBuffer(vertexBuffer, 0, &kData, sizeof(kData));
+                }
+                vertexBuffers.push_back(std::move(vertexBuffer));
+            }
+        }
+    }
+
+    // Also cover mappable vertex buffers initialized via MapAsync (including MapRead | MapWrite
+    // which can select a non-coherent HOST_CACHED heap on Vulkan, crbug.com/597456697).
+    // TODO(crbug.com/473894293): [Capture] buffer mapping: replay doesn't add CopyDst to MapWrite
+    // buffers with extended usages before WriteBuffer.
+    std::vector<wgpu::BufferUsage> mappableUsages;
+    if (!IsCaptureReplayCheckingEnabled()) {
+        if (device.HasFeature(wgpu::FeatureName::BufferMapExtendedUsages) ||
+            device.HasFeature(wgpu::FeatureName::BufferMapWriteExtendedUsages)) {
+            mappableUsages.push_back(wgpu::BufferUsage::Vertex | wgpu::BufferUsage::MapWrite);
+        }
+        if (device.HasFeature(wgpu::FeatureName::BufferMapExtendedUsages)) {
+            mappableUsages.push_back(wgpu::BufferUsage::Vertex | wgpu::BufferUsage::MapRead |
+                                     wgpu::BufferUsage::MapWrite);
+        }
+    }
+    for (wgpu::BufferUsage usage : mappableUsages) {
+        for (bool mappedAtCreation : {false, true}) {
+            for (uint64_t bufferSize : {uint64_t{sizeof(kData)}, uint64_t{64}}) {
+                wgpu::Buffer vertexBuffer = CreateBuffer(bufferSize, usage, mappedAtCreation);
+                if (!mappedAtCreation) {
+                    MapAsyncAndWait(vertexBuffer, wgpu::MapMode::Write, 0, bufferSize);
+                }
+                *static_cast<uint32_t*>(vertexBuffer.GetMappedRange()) = kData;
+                vertexBuffer.Unmap();
+                vertexBuffers.push_back(std::move(vertexBuffer));
+            }
+        }
+    }
+
+    const std::vector<utils::RGBA8> expected(kVertexCount, utils::RGBA8(0, 255, 0, 255));
+    for (const wgpu::Buffer& vertexBuffer : vertexBuffers) {
+        wgpu::Texture colorAttachment =
+            CreateAndInitializeTexture({kVertexCount, 1u, 1u}, wgpu::TextureFormat::RGBA8Unorm);
+        utils::ComboRenderPassDescriptor renderPassDescriptor({colorAttachment.CreateView()});
+
+        wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+        wgpu::RenderPassEncoder renderPass = encoder.BeginRenderPass(&renderPassDescriptor);
+        renderPass.SetPipeline(renderPipeline);
+        renderPass.SetVertexBuffer(0, vertexBuffer);
+        renderPass.SetIndexBuffer(indexBuffer, wgpu::IndexFormat::Uint32);
+        renderPass.DrawIndexed(kVertexCount);
+        renderPass.End();
+        wgpu::CommandBuffer commandBuffer = encoder.Finish();
+        queue.Submit(1, &commandBuffer);
+
+        EXPECT_TEXTURE_EQ(expected.data(), colorAttachment, {0, 0}, {kVertexCount, 1});
     }
 }
 

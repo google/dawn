@@ -24,9 +24,7 @@ kernel void v() {
         }
       }
       if (tint_continue) {
-        {
-          i_1 = as_type<int>((as_type<uint>(i_1) + 1u));
-        }
+        i_1 = as_type<int>((as_type<uint>(i_1) + 1u));
         continue;
       }
       bool tint_continue_1 = false;
@@ -42,14 +40,10 @@ kernel void v() {
         }
       }
       if (tint_continue_1) {
-        {
-          i_1 = as_type<int>((as_type<uint>(i_1) + 1u));
-        }
+        i_1 = as_type<int>((as_type<uint>(i_1) + 1u));
         continue;
       }
-      {
-        i_1 = as_type<int>((as_type<uint>(i_1) + 1u));
-      }
+      i_1 = as_type<int>((as_type<uint>(i_1) + 1u));
     }
   }
 }

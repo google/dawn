@@ -33,23 +33,22 @@ int foo_inner(float v_1, vec2 coord) {
       int v_2 = i;
       uint v_3 = uint(result);
       result = int((v_3 + uint(v_2)));
-      {
-        uint tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-        int v_4 = 0;
-        if (continue_execution) {
-          v_4 = atomicAdd(v.inner, 1);
-        }
-        i = v_4;
+      uint tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      int v_4 = 0;
+      if (continue_execution) {
+        v_4 = atomicAdd(v.inner, 1);
       }
+      i = v_4;
     }
   }
+  int v_5 = result;
   if (!(continue_execution)) {
     discard;
   }
-  return result;
+  return v_5;
 }
 void main() {
   foo_loc0_Output = foo_inner(tint_interstage_location0, tint_interstage_location1);

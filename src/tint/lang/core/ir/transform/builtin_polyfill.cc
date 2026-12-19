@@ -103,12 +103,6 @@ struct State {
                             worklist.push_back([this, builtin] { Degrees(builtin); });
                         }
                         break;
-                    case core::BuiltinFn::kDistance:
-                        if (config.distance_scalar_float &&
-                            builtin->Args()[0]->Type()->IsFloatScalar()) {
-                            worklist.push_back([this, builtin] { DistanceScalarFloat(builtin); });
-                        }
-                        break;
                     case core::BuiltinFn::kSmoothstep:
                         worklist.push_back([this, builtin] { SmoothStep(builtin); });
                         break;
@@ -135,12 +129,6 @@ struct State {
                     case core::BuiltinFn::kInsertBits:
                         if (config.insert_bits != BuiltinPolyfillLevel::kNone) {
                             worklist.push_back([this, builtin] { InsertBits(builtin); });
-                        }
-                        break;
-                    case core::BuiltinFn::kLength:
-                        if (config.length_scalar_float &&
-                            builtin->Args()[0]->Type()->IsFloatScalar()) {
-                            worklist.push_back([this, builtin] { LengthScalarFloat(builtin); });
                         }
                         break;
                     case core::BuiltinFn::kPow:
@@ -525,17 +513,6 @@ struct State {
         call->Destroy();
     }
 
-    /// Polyfill a `distance()` builtin call for scalar f32 and f16.
-    /// @param call the builtin call instruction
-    void DistanceScalarFloat(ir::CoreBuiltinCall* call) {
-        // distance(x, y) -> abs(x - y)
-        b.InsertBefore(call, [&] {
-            auto* sub = b.Subtract(call->Args()[0], call->Args()[1]);
-            b.CallReplaceResult(call->DetachResult(), core::BuiltinFn::kAbs, sub);
-        });
-        call->Destroy();
-    }
-
     /// Polyfill an `smoothStep()` builtin call.
     /// @param call the builtin call instruction
     void SmoothStep(ir::CoreBuiltinCall* call) {
@@ -835,16 +812,6 @@ struct State {
             default:
                 TINT_IR_UNIMPLEMENTED(ir) << "insertBits polyfill level";
         }
-    }
-
-    /// Polyfill a `length()` builtin call for scalar f32 and f16.
-    /// @param call the builtin call instruction
-    void LengthScalarFloat(ir::CoreBuiltinCall* call) {
-        // length(x) -> abs(x)
-        b.InsertBefore(call, [&] {
-            b.CallReplaceResult(call->DetachResult(), core::BuiltinFn::kAbs, call->Args()[0]);
-        });
-        call->Destroy();
     }
 
     /// Polyfill a `pow()` builtin call.
