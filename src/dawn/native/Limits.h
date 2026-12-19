@@ -107,12 +107,13 @@ struct CombinedLimits {
     DawnTexelCopyBufferRowAlignmentLimits texelCopyBufferRowAlignmentLimits;
 };
 
-// Populate |limits| with the default limits.
+// Populate |limits| with the default limits. Host-mapped pointer alignment remains undefined
+// because its default depends on the adapter.
 void GetDefaultLimits(CombinedLimits* limits, wgpu::FeatureLevel featureLevel);
 
-// Returns a copy of |limits| where all undefined values are replaced
-// with their defaults. Also clamps to the defaults if the provided limits
-// are worse.
+// Returns a copy of |limits| with undefined values replaced by their fixed defaults and worse
+// values clamped to those defaults. Host-mapped pointer alignment is preserved; its
+// adapter-dependent default is applied at device creation.
 CombinedLimits ReifyDefaultLimits(const CombinedLimits& limits, wgpu::FeatureLevel featureLevel);
 
 // Fixup limits after device creation

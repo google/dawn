@@ -250,6 +250,8 @@ class DescriptorSetTracker : public BindGroupTrackerBase<true> {
     void DirtyAll() {
         mDirtyBindGroupsObjectChangedOrIsDynamic.set();
         mDirtyBindGroups.set();
+        mLastAppliedPipeline = nullptr;
+        mLastFramebufferFetchEnabled = false;
         mLastResourceTable = nullptr;
     }
 
@@ -617,13 +619,48 @@ VkClearValue ToVkClearValue(dawn::native::Color clearColor, TextureComponentType
 // tracking logic of both Compute and Render passes.
 template <typename BaseImmediateTracker, typename Pipeline, VkPipelineBindPoint PipelineBindPoint>
 struct ProgrammablePassState : public StackAllocated {
-    ProgrammablePassState(const VulkanFunctions& vk, CommandRecordingContext* recordingContext)
-        : vk(vk), recordingContext(recordingContext) {}
+    ProgrammablePassState(Device* device, CommandRecordingContext* recordingContext)
+        : device(device), vk(device->fn), recordingContext(recordingContext) {}
 
     void OnSetPipeline(Pipeline* pipeline) {
         lastPipeline = pipeline;
         descriptorSets.OnSetPipeline<Pipeline>(pipeline);
         immediates.OnSetPipeline(pipeline);
+    }
+
+    // Overwrites bound dynamic descriptor set slots not used as dynamic in `nextPipeline` (or all
+    // of them when `nextPipeline` is nullptr at pass end) with an empty descriptor set so stale
+    // dynamic buffer bindings don't persist in the command buffer (crbug.com/591909672).
+    void ClearStaleDynamicDescriptorSets(Pipeline* nextPipeline) {
+        if (!device->IsToggleEnabled(Toggle::VulkanClearStaleDynamicDescriptorSets)) {
+            return;
+        }
+
+        PipelineLayout::DescriptorSetMask newDynamicSets;
+        if (nextPipeline != nullptr) {
+            bool usesFramebufferFetch = false;
+            if constexpr (std::derived_from<Pipeline, RenderPipelineBase>) {
+                usesFramebufferFetch = nextPipeline->UsesFramebufferFetch();
+            }
+            newDynamicSets = ToBackend(nextPipeline->GetLayout())
+                                 ->GetDynamicOffsetDescriptorSetMask(usesFramebufferFetch);
+        }
+
+        PipelineLayout::DescriptorSetMask setsToClear =
+            lastBoundDynamicDescriptorSets & ~newDynamicSets;
+        if (setsToClear.any()) {
+            VkDescriptorSet emptySet = device->GetEmptyDescriptorSet();
+            VkPipelineLayout emptyLayout = device->GetEmptyVkPipelineLayout();
+            VkCommandBuffer commands = recordingContext->commandBuffer;
+            for (uint32_t i : setsToClear) {
+                vk.CmdBindDescriptorSets(commands, PipelineBindPoint, emptyLayout, i, 1, &*emptySet,
+                                         0, nullptr);
+            }
+            // Binding with emptyLayout disturbs previously bound descriptor sets.
+            descriptorSets.DirtyAll();
+            immediates.DirtyAll();
+        }
+        lastBoundDynamicDescriptorSets = newDynamicSets;
     }
 
     // Synchronizes all the dirty state before doing the operation.
@@ -632,6 +669,8 @@ struct ProgrammablePassState : public StackAllocated {
         VkCommandBuffer commands = recordingContext->commandBuffer;
 
         if (lastAppliedPipeline != lastPipeline) {
+            ClearStaleDynamicDescriptorSets(lastPipeline);
+
             if (lastPipeline->RequiresSpecialization()) {
                 return RunWithSpecialization(DoOperation);
             }
@@ -757,6 +796,7 @@ struct ProgrammablePassState : public StackAllocated {
         lastAppliedPipeline = nullptr;
     }
 
+    Device* device;
     const VulkanFunctions& vk;
     CommandRecordingContext* recordingContext;
 
@@ -765,6 +805,7 @@ struct ProgrammablePassState : public StackAllocated {
 
     Pipeline* lastPipeline = nullptr;
     Pipeline* lastAppliedPipeline = nullptr;
+    PipelineLayout::DescriptorSetMask lastBoundDynamicDescriptorSets;
 };
 
 using RenderPassState =
@@ -1579,13 +1620,15 @@ MaybeError CommandBuffer::RecordComputePass(CommandRecordingContext* recordingCo
     VkCommandBuffer commands = recordingContext->commandBuffer;
 
     size_t currentDispatch = 0;
-    ComputePassState state(device->fn, recordingContext);
+    ComputePassState state(device, recordingContext);
 
     Command type;
     while (mCommands.NextCommandId(&type)) {
         switch (type) {
             case Command::EndComputePass: {
                 mCommands.NextCommand<EndComputePassCmd>();
+
+                state.ClearStaleDynamicDescriptorSets(nullptr);
 
                 // Write timestamp at the end of compute pass if it's set.
                 if (computePassCmd->timestampWrites.endOfPassWriteIndex !=
@@ -1763,7 +1806,7 @@ MaybeError CommandBuffer::RecordRenderPass(CommandRecordingContext* recordingCon
 
     DAWN_TRY(RecordBeginRenderPass(recordingContext, device, renderPassCmd));
 
-    RenderPassState state(device->fn, recordingContext);
+    RenderPassState state(device, recordingContext);
 
     if (usage.usesFramebufferFetch) {
         VkDescriptorSet set;
@@ -2057,6 +2100,7 @@ MaybeError CommandBuffer::RecordRenderPass(CommandRecordingContext* recordingCon
                 }
 
                 RecordEndRenderPass(recordingContext, device);
+                state.ClearStaleDynamicDescriptorSets(nullptr);
 
                 // Write timestamp at the end of render pass if it's set.
                 // We've observed that this must be called after the render pass ends or the

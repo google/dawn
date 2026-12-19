@@ -1166,6 +1166,12 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
       "Wrap large function- and private-scope array variables in a struct. Works around a "
       "shader compiler bug in Qualcomm's proprietary Adreno driver.",
       "https://crbug.com/595619212", ToggleStage::Device}},
+    {Toggle::VulkanClearStaleDynamicDescriptorSets,
+     {"vulkan_clear_stale_dynamic_descriptor_sets",
+      "Overwrite unused descriptor set slots that previously held dynamic buffers with an empty "
+      "descriptor set before draws and dispatches. Works around a descriptor binding state bug "
+      "in Mesa's Intel Vulkan driver (ANV) >= 26.3.0.",
+      "https://crbug.com/591909672", ToggleStage::Device}},
     {Toggle::MetalMaximizeConcurrentCompilationOnBurst,
      {"metal_maximize_concurrent_compilation_on_burst",
       "Allow more concurrent Metal compilation tasks on macOS 13.3 and later only once a device "

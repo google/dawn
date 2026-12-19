@@ -79,13 +79,20 @@ bool IsReadOnly(const Value* ptr) {
     return true;
 }
 
-/// @returns true if @p type is a matrix or an array of matrices.
+/// @returns true if @p type is or contains a matrix.
 bool ContainsMatrix(const core::type::Type* type) {
     if (type->Is<core::type::Matrix>()) {
         return true;
     }
     if (auto* arr = type->As<core::type::Array>()) {
         return ContainsMatrix(arr->ElemType());
+    }
+    if (auto* str = type->As<core::type::Struct>()) {
+        for (auto* member : str->Members()) {
+            if (ContainsMatrix(member->Type())) {
+                return true;
+            }
+        }
     }
     return false;
 }

@@ -57,6 +57,12 @@ DAWN_NATIVE_EXPORT PFN_vkVoidFunction GetInstanceProcAddr(WGPUDevice device, con
     return (*backendDevice->fn.GetInstanceProcAddr)(backendDevice->GetVkInstance(), pName);
 }
 
+VulkanAllocationCallbacks::~VulkanAllocationCallbacks() = default;
+
+VulkanInstanceDescriptor::VulkanInstanceDescriptor() {
+    sType = wgpu::SType::VulkanInstanceDescriptor;
+}
+
 RequestAdapterOptionsVulkanUUIDs::RequestAdapterOptionsVulkanUUIDs() {
     sType = wgpu::SType::RequestAdapterOptionsVulkanUUIDs;
 }

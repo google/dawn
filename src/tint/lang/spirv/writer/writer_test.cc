@@ -1156,5 +1156,49 @@ TEST_F(SpirvWriterTest, GuardU32DivMod_MissingOffsetFails) {
     EXPECT_EQ(result.Failure().reason, "guard_u32_div_mod requires non_constant_zero_offset");
 }
 
+// Regression test for crbug.com/598149908: passing a large function-scope array variable by
+// pointer through nested function calls with WrapLargeArrayVariables enabled must keep
+// OpFunctionCall pointer operands as memory object declarations.
+TEST_F(SpirvWriterTest, WrapLargeArrayVariables_FunctionPtrParam) {
+    auto* t2 = ty.array<vec4<i32>, 2>();
+    auto* t1 = ty.array(t2, 3);
+    auto* t0 = ty.array(t1, 2);
+
+    auto* f1 = b.Function("f1", ty.vec4i());
+    auto* p1 = b.FunctionParam("p", ty.ptr(function, t1));
+    f1->SetParams({p1});
+    b.Append(f1->Block(), [&] {
+        auto* elem = b.Access(ty.ptr(function, ty.vec4i()), p1, 0_u, 1_u);
+        b.Return(f1, b.Load(elem));
+    });
+
+    auto* f0 = b.Function("f0", ty.vec4i());
+    auto* p0 = b.FunctionParam("p", ty.ptr(function, t0));
+    f0->SetParams({p0});
+    b.Append(f0->Block(), [&] {
+        auto* sub = b.Access(ty.ptr(function, t1), p0, 0_u);
+        b.Return(f0, b.Call(f1, sub));
+    });
+
+    auto* out = b.Var("out", ty.ptr(storage, ty.vec4i(), read_write));
+    out->SetBindingPoint(0, 0);
+    mod.root_block->Append(out);
+
+    auto* ep = b.ComputeFunction("main", 1_u, 1_u, 1_u);
+    b.Append(ep->Block(), [&] {
+        auto* v = b.Var("v", ty.ptr(function, t0));
+        b.Store(out, b.Call(f0, v));
+        b.Return(ep);
+    });
+
+    Options options;
+    options.workarounds.wrap_large_array_variables = true;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure() << output_;
+    EXPECT_INST("%v = OpVariable %_ptr_Function_tint_array_wrapper Function");
+    EXPECT_INST("OpFunctionCall %v4int %f0 %v");
+    EXPECT_INST("OpFunctionCall %v4int %f1 %p_root_0");
+}
+
 }  // namespace
 }  // namespace tint::spirv::writer

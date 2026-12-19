@@ -27,12 +27,18 @@
 
 #include "src/dawn/wire/client/Client.h"
 
+#include <cstddef>
+#include <utility>
 #include <vector>
 
 #include "src/dawn/common/Compiler.h"
+#include "src/dawn/common/Constants.h"
+#include "src/dawn/common/Math.h"
 #include "src/dawn/common/StringViewUtils.h"
 #include "src/dawn/wire/client/ClientInlineMemoryTransferService.h"
 #include "src/dawn/wire/client/Device.h"
+#include "src/utils/assert.h"
+#include "src/utils/span.h"
 
 namespace dawn::wire::client {
 
@@ -69,6 +75,10 @@ Client::Client(CommandSerializer* serializer, MemoryTransferService* memoryTrans
 }
 
 Client::~Client() {
+    // Discard any unread queued commands so callbacks fired during EventManager teardown cannot
+    // re-entrantly process new server commands on partially torn-down state.
+    MarkDisconnectedAndFreeCommands();
+
     // Keep a strong reference to all Instance objects during event manager teardown and object
     // unregistration. This prevents Instance (and its EventManager) from being destructed while
     // event callbacks are executing or before UnregisterAllObjects has set mClient = nullptr on all
@@ -156,8 +166,73 @@ void Client::ReclaimInstanceReservation(const ReservedInstance& reservation) {
     ReclaimReservation(FromAPI(reservation.instance));
 }
 
+void Client::QueueCommands(Span<const volatile std::byte> commands) {
+    DAWN_ASSERT(!commands.empty());
+    DAWN_CHECK(IsAligned(commands.size(), kWireBufferAlignment));
+
+    mPendingCommands.Use([&](auto pending) {
+        if (IsDisconnected()) {
+            return;
+        }
+        const size_t offset = pending->storage.size();
+        pending->storage.resize(offset + commands.size());
+        Span<std::byte>(pending->storage).subspan(offset, commands.size()).CopyFrom(commands);
+    });
+}
+
+bool Client::HandleQueuedCommands() {
+    if (IsDisconnected()) {
+        return true;
+    }
+
+    std::vector<std::byte> localStorage;
+    mPendingCommands.Use<NotifyType::None>([&](auto pending) {
+        if (pending->storage.empty()) {
+            return;
+        }
+        // Move queued data to a stack-local buffer so re-entrant calls from callbacks remain safe,
+        // and hand the warm spare buffer back to `pending` to avoid steady-state allocations.
+        localStorage.swap(pending->storage);
+        pending->spare.swap(pending->storage);
+    });
+
+    if (localStorage.empty()) {
+        return true;
+    }
+
+    if (!HandleCommands(localStorage)) {
+        return false;
+    }
+
+    // Retain the drained buffer as a reusable spare up to a bounded cap so one-off large bursts
+    // don't stay pinned indefinitely.
+    constexpr size_t kMaxRetainedBytes = 64 * 1024;
+    if (localStorage.capacity() <= kMaxRetainedBytes) {
+        localStorage.clear();
+        mPendingCommands.Use<NotifyType::None>([&](auto pending) {
+            if (pending->spare.capacity() < localStorage.capacity()) {
+                pending->spare.swap(localStorage);
+            }
+        });
+    }
+    return true;
+}
+
+bool Client::MarkDisconnectedAndFreeCommands() {
+    if (mDisconnected.exchange(true, std::memory_order_acq_rel)) {
+        return false;
+    }
+    mPendingCommands.Use<NotifyType::None>([](auto pending) {
+        pending->storage = {};
+        pending->spare = {};
+    });
+    return true;
+}
+
 void Client::Disconnect() {
-    mDisconnected = true;
+    if (!MarkDisconnectedAndFreeCommands()) {
+        return;
+    }
     mSerializer.SetCommandSerializerForDisconnect(NoopCommandSerializer::GetInstance());
 
     // Destroy all event managers.
@@ -177,7 +252,7 @@ void Client::Disconnect() {
 }
 
 bool Client::IsDisconnected() const {
-    return mDisconnected;
+    return mDisconnected.load(std::memory_order_acquire);
 }
 
 void Client::Unregister(ObjectBase* obj, ObjectType type) {

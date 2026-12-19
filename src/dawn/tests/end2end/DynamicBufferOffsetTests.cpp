@@ -26,8 +26,11 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <algorithm>
+#include <array>
 #include <numeric>
+#include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "src/dawn/common/Math.h"
@@ -259,6 +262,54 @@ class DynamicBufferOffsetTests : public DawnTest {
         csDesc.layout = device.CreatePipelineLayout(&pipelineLayoutDescriptor);
 
         return device.CreateComputePipeline(&csDesc);
+    }
+
+    // WebGPU default per-pipeline-layout dynamic buffer limits (Constants.h's
+    // kMaxDynamic*BuffersPerPipelineLayout are Dawn's higher internal ceilings of 16).
+    static constexpr uint32_t kDefaultMaxDynamicUniformCount = 8;
+    static constexpr uint32_t kDefaultMaxDynamicStorageCount = 4;
+    static constexpr uint32_t kDefaultMaxDynamicTotalCount =
+        kDefaultMaxDynamicUniformCount + kDefaultMaxDynamicStorageCount;
+
+    std::pair<wgpu::BindGroupLayout, wgpu::BindGroup> CreateMaxDynamicBuffersBindGroup(
+        wgpu::ShaderStage stage,
+        wgpu::Buffer uniformBuffer,
+        wgpu::Buffer storageBuffer,
+        wgpu::Buffer outBuffer = nullptr) {
+        const uint32_t count = kDefaultMaxDynamicTotalCount + (outBuffer ? 1u : 0u);
+        std::vector<wgpu::BindGroupLayoutEntry> bglEntries(count);
+        std::vector<wgpu::BindGroupEntry> bgEntries(count);
+        for (uint32_t i = 0; i < kDefaultMaxDynamicTotalCount; ++i) {
+            const bool isUniform = i < kDefaultMaxDynamicUniformCount;
+            bglEntries[i].binding = i;
+            bglEntries[i].visibility = stage;
+            bglEntries[i].buffer.type = isUniform ? wgpu::BufferBindingType::Uniform
+                                                  : wgpu::BufferBindingType::ReadOnlyStorage;
+            bglEntries[i].buffer.hasDynamicOffset = true;
+
+            bgEntries[i].binding = i;
+            bgEntries[i].buffer = isUniform ? uniformBuffer : storageBuffer;
+            bgEntries[i].size = sizeof(uint32_t) * 4;
+        }
+        if (outBuffer) {
+            bglEntries[kDefaultMaxDynamicTotalCount].binding = kDefaultMaxDynamicTotalCount;
+            bglEntries[kDefaultMaxDynamicTotalCount].visibility = stage;
+            bglEntries[kDefaultMaxDynamicTotalCount].buffer.type = wgpu::BufferBindingType::Storage;
+            bgEntries[kDefaultMaxDynamicTotalCount].binding = kDefaultMaxDynamicTotalCount;
+            bgEntries[kDefaultMaxDynamicTotalCount].buffer = outBuffer;
+            bgEntries[kDefaultMaxDynamicTotalCount].size = outBuffer.GetSize();
+        }
+
+        wgpu::BindGroupLayoutDescriptor bglDesc = {};
+        bglDesc.entryCount = count;
+        bglDesc.entries = bglEntries.data();
+        wgpu::BindGroupLayout bgl = device.CreateBindGroupLayout(&bglDesc);
+
+        wgpu::BindGroupDescriptor bgDesc = {};
+        bgDesc.layout = bgl;
+        bgDesc.entryCount = count;
+        bgDesc.entries = bgEntries.data();
+        return {bgl, device.CreateBindGroup(&bgDesc)};
     }
 };
 
@@ -614,6 +665,190 @@ TEST_P(DynamicBufferOffsetTests, UpdateDynamicOffsetsMultipleTimesComputePipelin
     EXPECT_BUFFER_U32_RANGE_EQ(expectedData.data(), mStorageBuffers[1], 0, expectedData.size());
 }
 
+// Switching between pipeline layouts that place a 12-dynamic-buffer bind group at different slots
+// ([empty, D] <-> [D]) within and across render passes must not leave stale dynamic descriptor
+// sets bound (crbug.com/591909672).
+TEST_P(DynamicBufferOffsetTests, SwitchPipelineLayoutsWithMaxDynamicBuffersRenderPipeline) {
+    // TODO(crbug.com/522869941): Produces incorrect result on Pixel 10.
+    DAWN_SUPPRESS_TEST_IF(IsAndroid() && IsImgTec() && IsVulkan());
+    DAWN_TEST_UNSUPPORTED_IF(GetSupportedLimits().maxStorageBuffersInFragmentStage < 4);
+
+    // Place distinct values at offsets 0, 1 * alignment, and 10 * alignment so each draw can
+    // verify that both the first (u0) and last (s3, binding 11) dynamic bindings read the expected
+    // offsets.
+    const uint32_t alignment =
+        std::max(mMinUniformBufferOffsetAlignment, mMinStorageBufferOffsetAlignment);
+    const uint32_t strideU32 = alignment / sizeof(uint32_t);
+    std::vector<uint32_t> bufferData(strideU32 * 11, 0);
+    bufferData[0] = 1;
+    bufferData[strideU32] = 2;
+    bufferData[strideU32 * 10] = 3;
+
+    wgpu::Buffer uniformBuffer =
+        utils::CreateBufferFromData(device, bufferData.data(), bufferData.size() * sizeof(uint32_t),
+                                    wgpu::BufferUsage::Uniform);
+    wgpu::Buffer storageBuffer =
+        utils::CreateBufferFromData(device, bufferData.data(), bufferData.size() * sizeof(uint32_t),
+                                    wgpu::BufferUsage::Storage);
+
+    wgpu::BindGroupLayout emptyBGL = utils::MakeBindGroupLayout(device, {});
+    wgpu::BindGroup emptyBG = utils::MakeBindGroup(device, emptyBGL, {});
+    auto [dynamicBGL, dynamicBG] =
+        CreateMaxDynamicBuffersBindGroup(wgpu::ShaderStage::Fragment, uniformBuffer, storageBuffer);
+
+    wgpu::ShaderModule vsModule = utils::CreateShaderModule(device, R"(
+        @vertex fn main(@builtin(vertex_index) idx : u32) -> @builtin(position) vec4f {
+            let pos = array(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
+            return vec4f(pos[idx], 0.0, 1.0);
+        })");
+    auto MakePipeline = [&](std::initializer_list<wgpu::BindGroupLayout> bgls, uint32_t group) {
+        std::ostringstream fs;
+        fs << "@group(" << group << ") @binding(0) var<uniform> u0 : vec4u;\n"
+           << "@group(" << group << ") @binding(11) var<storage, read> s3 : vec4u;\n"
+           << "@fragment fn main() -> @location(0) vec4f {\n"
+           << "    return vec4f(f32(u0.x) / 255.0, f32(s3.x) / 255.0, 1.0, 1.0);\n"
+           << "}\n";
+        utils::ComboRenderPipelineDescriptor desc;
+        desc.layout = utils::MakePipelineLayout(device, bgls);
+        desc.vertex.module = vsModule;
+        desc.cFragment.module = utils::CreateShaderModule(device, fs.str().c_str());
+        desc.cTargets[0].format = wgpu::TextureFormat::RGBA8Unorm;
+        return device.CreateRenderPipeline(&desc);
+    };
+
+    wgpu::RenderPipeline pipelineGroup1 = MakePipeline({emptyBGL, dynamicBGL}, 1);
+    wgpu::RenderPipeline pipelineGroup0 = MakePipeline({dynamicBGL}, 0);
+    utils::BasicRenderPass renderPass1 = utils::CreateBasicRenderPass(device, 4, 4);
+    utils::BasicRenderPass renderPass2 = utils::CreateBasicRenderPass(device, 4, 4);
+
+    // Use a large dynamic offset (0xa00 when alignment == 256) in group 1 so that if stale dynamic
+    // sets overflow ANV's 16-entry dynamic_offsets array, it overwrites subsequent push-constant
+    // state with a large size. Group 0 uses distinct small offsets (0 for u0, alignment for s3).
+    std::array<uint32_t, kDefaultMaxDynamicTotalCount> offsetsHigh;
+    offsetsHigh.fill(10 * alignment);
+    std::array<uint32_t, kDefaultMaxDynamicTotalCount> offsetsLow;
+    offsetsLow.fill(alignment);
+    offsetsLow[0] = 0;
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    // Pass 1: [empty, D] -> [D]. Switching to pipelineGroup0 leaves slot 1 unused; if stale slot 1
+    // isn't cleared, ANV accumulates 12 + 12 = 24 dynamic offsets across slots 0 and 1.
+    {
+        wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&renderPass1.renderPassInfo);
+        pass.SetPipeline(pipelineGroup1);
+        pass.SetBindGroup(0, emptyBG);
+        pass.SetBindGroup(1, dynamicBG, offsetsHigh.size(), offsetsHigh.data());
+        pass.Draw(3);
+        pass.SetPipeline(pipelineGroup0);
+        pass.SetBindGroup(0, dynamicBG, offsetsLow.size(), offsetsLow.data());
+        pass.Draw(3);
+        pass.End();
+    }
+    // Pass 2 (same command buffer): [D] -> [empty, D] across a pass boundary. Ensures slot 0's
+    // dynamic set from Pass 1 doesn't persist and shift or drop slot 1's offsets (u0 and s3).
+    {
+        wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&renderPass2.renderPassInfo);
+        pass.SetPipeline(pipelineGroup1);
+        pass.SetBindGroup(0, emptyBG);
+        pass.SetBindGroup(1, dynamicBG, offsetsHigh.size(), offsetsHigh.data());
+        pass.Draw(3);
+        pass.End();
+    }
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    EXPECT_PIXEL_RGBA8_EQ(utils::RGBA8(1, 2, 255, 255), renderPass1.color, 0, 0);
+    EXPECT_PIXEL_RGBA8_EQ(utils::RGBA8(3, 3, 255, 255), renderPass2.color, 0, 0);
+}
+
+// Compute-pass counterpart for SwitchPipelineLayoutsWithMaxDynamicBuffersRenderPipeline
+// (crbug.com/591909672).
+TEST_P(DynamicBufferOffsetTests, SwitchPipelineLayoutsWithMaxDynamicBuffersComputePipeline) {
+    // Place distinct values at offsets 0, 1 * alignment, and 10 * alignment so each dispatch can
+    // verify both the first (u0) and last (s3, binding 11) dynamic bindings read the expected
+    // offsets.
+    const uint32_t alignment =
+        std::max(mMinUniformBufferOffsetAlignment, mMinStorageBufferOffsetAlignment);
+    const uint32_t strideU32 = alignment / sizeof(uint32_t);
+    std::vector<uint32_t> bufferData(strideU32 * 11, 0);
+    bufferData[0] = 1;
+    bufferData[strideU32] = 2;
+    bufferData[strideU32 * 10] = 3;
+
+    wgpu::Buffer uniformBuffer =
+        utils::CreateBufferFromData(device, bufferData.data(), bufferData.size() * sizeof(uint32_t),
+                                    wgpu::BufferUsage::Uniform);
+    wgpu::Buffer storageBuffer =
+        utils::CreateBufferFromData(device, bufferData.data(), bufferData.size() * sizeof(uint32_t),
+                                    wgpu::BufferUsage::Storage);
+
+    wgpu::BufferDescriptor outDesc = {};
+    outDesc.size = sizeof(uint32_t) * 4;
+    outDesc.usage = wgpu::BufferUsage::Storage | wgpu::BufferUsage::CopySrc;
+    wgpu::Buffer outBuffer = device.CreateBuffer(&outDesc);
+
+    wgpu::BindGroupLayout emptyBGL = utils::MakeBindGroupLayout(device, {});
+    wgpu::BindGroup emptyBG = utils::MakeBindGroup(device, emptyBGL, {});
+    auto [dynamicBGL, dynamicBG] = CreateMaxDynamicBuffersBindGroup(
+        wgpu::ShaderStage::Compute, uniformBuffer, storageBuffer, outBuffer);
+
+    auto MakePipeline = [&](std::initializer_list<wgpu::BindGroupLayout> bgls, uint32_t group,
+                            uint32_t outIndex) {
+        std::ostringstream cs;
+        cs << "@group(" << group << ") @binding(0) var<uniform> u0 : vec4u;\n"
+           << "@group(" << group << ") @binding(11) var<storage, read> s3 : vec4u;\n"
+           << "@group(" << group << ") @binding(12) var<storage, read_write> out : vec4u;\n"
+           << "@compute @workgroup_size(1) fn main() { out[" << outIndex << "] = u0.x + s3.x; }\n";
+        wgpu::ComputePipelineDescriptor desc;
+        desc.layout = utils::MakePipelineLayout(device, bgls);
+        desc.compute.module = utils::CreateShaderModule(device, cs.str().c_str());
+        return device.CreateComputePipeline(&desc);
+    };
+
+    wgpu::ComputePipeline pipelineGroup1A = MakePipeline({emptyBGL, dynamicBGL}, 1, 0);
+    wgpu::ComputePipeline pipelineGroup0 = MakePipeline({dynamicBGL}, 0, 1);
+    wgpu::ComputePipeline pipelineGroup1B = MakePipeline({emptyBGL, dynamicBGL}, 1, 2);
+
+    // Use a large dynamic offset (0xa00 when alignment == 256) in group 1 so that if stale dynamic
+    // sets overflow ANV's 16-entry dynamic_offsets array, it overwrites subsequent push-constant
+    // state with a large size. Group 0 uses distinct small offsets (0 for u0, alignment for s3).
+    std::array<uint32_t, kDefaultMaxDynamicTotalCount> offsetsHigh;
+    offsetsHigh.fill(10 * alignment);
+    std::array<uint32_t, kDefaultMaxDynamicTotalCount> offsetsLow;
+    offsetsLow.fill(alignment);
+    offsetsLow[0] = 0;
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    // Pass 1: [empty, D] -> [D]. Switching to pipelineGroup0 leaves slot 1 unused; if stale slot 1
+    // isn't cleared, ANV accumulates 12 + 12 = 24 dynamic offsets across slots 0 and 1.
+    {
+        wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+        pass.SetPipeline(pipelineGroup1A);
+        pass.SetBindGroup(0, emptyBG);
+        pass.SetBindGroup(1, dynamicBG, offsetsHigh.size(), offsetsHigh.data());
+        pass.DispatchWorkgroups(1);
+        pass.SetPipeline(pipelineGroup0);
+        pass.SetBindGroup(0, dynamicBG, offsetsLow.size(), offsetsLow.data());
+        pass.DispatchWorkgroups(1);
+        pass.End();
+    }
+    // Pass 2 (same command buffer): [D] -> [empty, D] across a pass boundary. Ensures slot 0's
+    // dynamic set from Pass 1 doesn't persist and shift or drop slot 1's offsets (u0 and s3).
+    {
+        wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+        pass.SetPipeline(pipelineGroup1B);
+        pass.SetBindGroup(0, emptyBG);
+        pass.SetBindGroup(1, dynamicBG, offsetsHigh.size(), offsetsHigh.data());
+        pass.DispatchWorkgroups(1);
+        pass.End();
+    }
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    std::array<uint32_t, 3> expected = {6, 3, 6};
+    EXPECT_BUFFER_U32_RANGE_EQ(expected.data(), outBuffer, 0, expected.size());
+}
+
 using ReadBufferUsage = wgpu::BufferUsage;
 using OOBRead = bool;
 using OOBWrite = bool;
@@ -787,6 +1022,7 @@ DAWN_INSTANTIATE_TEST(DynamicBufferOffsetTests,
                       OpenGLBackend(),
                       OpenGLESBackend(),
                       VulkanBackend(),
+                      VulkanBackend({"vulkan_clear_stale_dynamic_descriptor_sets"}),
                       WebGPUBackend());
 
 // Only instantiate on D3D12 / Metal where we are sure of the robustness implementation.

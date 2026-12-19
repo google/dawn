@@ -277,9 +277,12 @@ VulkanInstance::~VulkanInstance() {
 
     // VkPhysicalDevices are destroyed when the VkInstance is destroyed
     if (mInstance != VK_NULL_HANDLE) {
-        mFunctions.DestroyInstance(mInstance, nullptr);
+        const VkAllocationCallbacks* pAllocator =
+            mAllocationCallbacks ? mAllocationCallbacks->GetCallbacks() : nullptr;
+        mFunctions.DestroyInstance(mInstance, pAllocator);
         mInstance = VK_NULL_HANDLE;
     }
+    mAllocationCallbacks.reset();
 }
 
 const VulkanFunctions& VulkanInstance::GetFunctions() const {
@@ -348,6 +351,15 @@ MaybeError VulkanInstance::Initialize(const InstanceBase* instance, ICD icd) {
         dawn::WarningLog() << "Backend validation enabled but Dawn was not built with "
                               "DAWN_ENABLE_VULKAN_VALIDATION_LAYERS.";
 #endif
+    }
+
+    mAllocationCallbacks = instance->CreateVulkanAllocationCallbacks();
+    if (mAllocationCallbacks != nullptr) {
+        const VkAllocationCallbacks* callbacks = mAllocationCallbacks->GetCallbacks();
+        DAWN_INVALID_IF(callbacks == nullptr || callbacks->pfnAllocation == nullptr ||
+                            callbacks->pfnReallocation == nullptr || callbacks->pfnFree == nullptr,
+                        "VulkanAllocationCallbacks::GetCallbacks() must return non-null "
+                        "callbacks with pfnAllocation, pfnReallocation, and pfnFree.");
     }
 
     DAWN_TRY(mFunctions.LoadGlobalProcs(mVulkanLib));
@@ -480,7 +492,9 @@ ResultOrError<VulkanGlobalKnobs> VulkanInstance::CreateVkInstance(const Instance
         createInfoChain.Add(&validationFeatures, VK_STRUCTURE_TYPE_VALIDATION_FEATURES_EXT);
     }
 
-    DAWN_TRY(CheckVkSuccess(mFunctions.CreateInstance(&createInfo, nullptr, &mInstance),
+    const VkAllocationCallbacks* pAllocator =
+        mAllocationCallbacks ? mAllocationCallbacks->GetCallbacks() : nullptr;
+    DAWN_TRY(CheckVkSuccess(mFunctions.CreateInstance(&createInfo, pAllocator, &mInstance),
                             "vkCreateInstance"));
     DAWN_INVALID_IF(mInstance == VK_NULL_HANDLE, "Failed to create VkInstance");
 

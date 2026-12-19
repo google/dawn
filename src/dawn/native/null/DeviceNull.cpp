@@ -98,6 +98,8 @@ void PhysicalDevice::InitializeSupportedFeaturesImpl() {
 MaybeError PhysicalDevice::InitializeSupportedLimitsImpl(CombinedLimits* limits) {
     GetDefaultLimitsForSupportedFeatureLevel(limits);
     limits->v1.maxImmediateSize = kMaxImmediateDataBytes;
+    // Use a nontrivial alignment to exercise host-mapped pointer limit validation.
+    limits->hostMappedPointerLimits.hostMappedPointerAlignment = 4096;
     // TODO(crbug.com/593297959): Set to 1 once DawnTexelCopyBufferRowAlignmentLimits is
     // supported in requiredLimits.
     limits->texelCopyBufferRowAlignmentLimits.minTexelCopyBufferRowAlignment =

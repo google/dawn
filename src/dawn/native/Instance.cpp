@@ -400,6 +400,11 @@ MaybeError InstanceBase::Initialize(const UnpackedPtr<InstanceDescriptor>& descr
 
         mLoggingCallbackInfo = dawnDesc->loggingCallbackInfo;
     }
+#if defined(DAWN_ENABLE_BACKEND_VULKAN)
+    if (const auto* vulkanDesc = descriptor.Get<vulkan::VulkanInstanceDescriptor>()) {
+        mVulkanCreateAllocationCallbacks = vulkanDesc->createAllocationCallbacks;
+    }
+#endif
     if (!mLoggingCallbackInfo.callback) {
         mLoggingCallbackInfo = kDefaultLoggingCallbackInfo;
     }
@@ -792,6 +797,13 @@ wgpu::WaitStatus InstanceBase::APIWaitAny(Span<FutureWaitInfo> futures, uint64_t
 const std::vector<std::string>& InstanceBase::GetRuntimeSearchPaths() const {
     return mRuntimeSearchPaths;
 }
+
+#if defined(DAWN_ENABLE_BACKEND_VULKAN)
+std::unique_ptr<vulkan::VulkanAllocationCallbacks> InstanceBase::CreateVulkanAllocationCallbacks()
+    const {
+    return mVulkanCreateAllocationCallbacks ? mVulkanCreateAllocationCallbacks() : nullptr;
+}
+#endif
 
 const Ref<CallbackTaskManager>& InstanceBase::GetCallbackTaskManager() const {
     return mCallbackTaskManager;

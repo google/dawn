@@ -4260,7 +4260,8 @@
             {"value": 83, "name": "dawn shader source SPIRV", "tags": ["dawn"]},
             {"value": 84, "name": "shared buffer memory host pointer descriptor", "tags": ["dawn", "native"]},
             {"value": 85, "name": "request adapter options vulkan UUIDs", "tags": ["dawn", "native"]},
-            {"value": 86, "name": "adapter properties vulkan UUIDs", "tags": ["dawn", "native"]}
+            {"value": 86, "name": "adapter properties vulkan UUIDs", "tags": ["dawn", "native"]},
+            {"value": 87, "name": "vulkan instance descriptor", "tags": ["dawn", "native"]}
         ]
     },
     "texture": {
