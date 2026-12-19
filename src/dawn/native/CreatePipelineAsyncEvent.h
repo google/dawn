@@ -30,6 +30,7 @@
 
 #include <webgpu/webgpu.h>
 
+#include <atomic>
 #include <memory>
 #include <string>
 #include <type_traits>
@@ -85,6 +86,7 @@ class CreatePipelineAsyncEvent final : public EventManager::TrackedEvent {
     // Body of pipeline initialization, called synchronously, or wrapped in an AsyncTask run by
     // AsyncTaskManager.
     void InitializeImpl(bool isAsync);
+    void FinishAsyncTask();
 
     CallbackType mCallback;
     raw_ptr<void> mUserdata1;
@@ -95,6 +97,7 @@ class CreatePipelineAsyncEvent final : public EventManager::TrackedEvent {
     std::unique_ptr<UnknownError> mError;
     // Used to keep ShaderModuleBase::mTintProgram alive until pipeline initialization is done.
     PipelineBase::ScopedUseShaderPrograms mScopedUseShaderPrograms;
+    std::atomic<bool> mAsyncTaskPending{false};
 };
 
 using CreateComputePipelineAsyncEvent =

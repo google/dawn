@@ -308,6 +308,9 @@ PhysicalDevice::PhysicalDevice(InstanceBase* instance,
 #elif DAWN_PLATFORM_IS(MACOS)
     // Note MTLDevices are process singletons, so this affects global state. If someone else in the
     // same process enabled shouldMaximizeConcurrentCompilation, we won't disable it.
+    // Toggle::MetalMaximizeConcurrentCompilationOnBurst intentionally leaves
+    // shouldMaximizeConcurrentCompilation = NO here and latches it per-device in DeviceMTL only
+    // when an async pipeline burst occurs.
     if (instance->GetTogglesState().IsEnabled(Toggle::MetalMaximizeConcurrentCompilation)) {
         if (@available(macOS 13.3, *)) {
             (*mDevice).shouldMaximizeConcurrentCompilation = YES;
