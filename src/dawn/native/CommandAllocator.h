@@ -93,6 +93,12 @@ constexpr uint32_t kAdditionalData = std::numeric_limits<uint32_t>::max() - 1;
 // complexity to handle variable alignment.
 static inline constexpr size_t kMaxAllocatedCommandAlignment = sizeof(uint64_t);
 
+// Types stored in CommandAllocator must fit its fixed alignment and be trivially destructible so
+// blocks can be freed without walking the command stream.
+template <typename T>
+concept CommandAllocatable =
+    alignof(T) <= kMaxAllocatedCommandAlignment && std::is_trivially_destructible_v<T>;
+
 class CommandAllocator;
 
 class CommandIterator : public NonCopyable {
@@ -116,16 +122,13 @@ class CommandIterator : public NonCopyable {
         return id.has_value();
     }
 
-    template <typename T>
-        requires(alignof(T) <= kMaxAllocatedCommandAlignment && std::is_trivially_destructible_v<T>)
+    template <CommandAllocatable T>
     T* NextCommand() {
         return reinterpret_cast<T*>(NextCommand(sizeof(T)).data());
     }
 
-    template <typename T, typename Index>
-        requires(alignof(T) <= kMaxAllocatedCommandAlignment &&
-                 std::is_trivially_destructible_v<T> &&
-                 (std::is_same_v<Index, size_t> || !std::is_integral_v<Index>))
+    template <CommandAllocatable T, typename Index>
+        requires(std::is_same_v<Index, size_t> || !std::is_integral_v<Index>)
     ityp::span<Index, const T> NextData(Index count) {
         size_t size = sizeof(T) * checked_cast<size_t>(count);
         return ReinterpretSpan<const T, Index>(NextData(size));
@@ -198,9 +201,8 @@ class CommandAllocator : public NonCopyable {
 
     bool IsEmpty() const;
 
-    template <typename T, typename E>
-        requires(std::is_same_v<UnderlyingType<E>, uint32_t> &&
-                 alignof(T) <= kMaxAllocatedCommandAlignment && std::is_trivially_destructible_v<T>)
+    template <CommandAllocatable T, typename E>
+        requires(std::is_same_v<UnderlyingType<E>, uint32_t>)
     T* Allocate(E commandId) {
         Span<std::byte> allocation = Allocate(static_cast<uint32_t>(commandId), sizeof(T));
         DAWN_CHECK(allocation.data() != nullptr);  // Crash on OOM
@@ -210,10 +212,8 @@ class CommandAllocator : public NonCopyable {
         return result;
     }
 
-    template <typename T, typename Index>
-        requires(alignof(T) <= kMaxAllocatedCommandAlignment &&
-                 std::is_trivially_destructible_v<T> &&
-                 (std::is_same_v<Index, size_t> || !std::is_integral_v<Index>))
+    template <CommandAllocatable T, typename Index>
+        requires(std::is_same_v<Index, size_t> || !std::is_integral_v<Index>)
     ityp::span<Index, T> AllocateData(Index count) {
         size_t size = sizeof(T) * checked_cast<size_t>(count);
         Span<std::byte> allocation = AllocateData(size);
