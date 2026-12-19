@@ -71,8 +71,6 @@ struct FuzzedOptions {
     bool subgroup_shuffle_clamped;
     bool polyfill_subgroup_broadcast_f16;
     bool pass_matrix_by_pointer;
-    bool polyfill_float_negation;
-    bool polyfill_float_abs;
     bool use_demote_to_helper_invocation;
     bool use_storage_input_output_16;
     bool use_zero_initialize_workgroup_memory;
@@ -88,8 +86,6 @@ struct FuzzedOptions {
     bool polyfill_saturate_as_min_max_f16;
     bool multisampled_framebuffer_fetch;
     bool cooperative_matrix_stride_is_matrix_elements;
-    bool polyfill_length_scalar_float;
-    bool polyfill_distance_scalar_float;
     bool collapse_subgroup_min_max;
     bool replace_workgroup_atomic_store_with_exchange;
     bool replace_unsigned_compare_zero;
@@ -98,10 +94,19 @@ struct FuzzedOptions {
     bool scalarize_clip_distances;
     bool polyfill_bool_vec_dynamic_load;
     bool guard_sample_rate_fragment_shaders;
+    bool guard_subgroup_fragment_shaders;
     bool polyfill_nested_aggregate_construct;
     bool polyfill_pow;
     bool fork_explicit_layout_matrix_structs;
     bool guard_control_flow_conditions;
+    bool disguise_transpose_matrix_multiply;
+    bool split_large_blocks;
+    bool polyfill_bool_vec_construct;
+    bool split_entry_block_for_large_arrays;
+    bool guard_conversions_and_bitcasts;
+    bool guard_u32_div_mod;
+    bool guard_subgroup_matrix_operands;
+    bool wrap_large_array_variables;
 
     /// Reflect the fields of this class so that it can be used by tint::ForeachField()
     TINT_REFLECT(FuzzedOptions,
@@ -119,8 +124,6 @@ struct FuzzedOptions {
                  subgroup_shuffle_clamped,
                  polyfill_subgroup_broadcast_f16,
                  pass_matrix_by_pointer,
-                 polyfill_float_negation,
-                 polyfill_float_abs,
                  use_demote_to_helper_invocation,
                  use_storage_input_output_16,
                  use_zero_initialize_workgroup_memory,
@@ -136,8 +139,6 @@ struct FuzzedOptions {
                  polyfill_saturate_as_min_max_f16,
                  multisampled_framebuffer_fetch,
                  cooperative_matrix_stride_is_matrix_elements,
-                 polyfill_length_scalar_float,
-                 polyfill_distance_scalar_float,
                  collapse_subgroup_min_max,
                  replace_workgroup_atomic_store_with_exchange,
                  replace_unsigned_compare_zero,
@@ -146,10 +147,19 @@ struct FuzzedOptions {
                  scalarize_clip_distances,
                  polyfill_bool_vec_dynamic_load,
                  guard_sample_rate_fragment_shaders,
+                 guard_subgroup_fragment_shaders,
                  polyfill_nested_aggregate_construct,
                  polyfill_pow,
                  fork_explicit_layout_matrix_structs,
-                 guard_control_flow_conditions);
+                 guard_control_flow_conditions,
+                 disguise_transpose_matrix_multiply,
+                 split_large_blocks,
+                 polyfill_bool_vec_construct,
+                 split_entry_block_for_large_arrays,
+                 guard_conversions_and_bitcasts,
+                 guard_u32_div_mod,
+                 guard_subgroup_matrix_operands,
+                 wrap_large_array_variables);
     TINT_REFLECT_HASH_CODE(FuzzedOptions);
 };
 
@@ -389,8 +399,6 @@ Result<SuccessType> IRFuzzer(core::ir::Module& module,
     options.workarounds.polyfill_subgroup_broadcast_f16 =
         fuzzed_options.polyfill_subgroup_broadcast_f16;
     options.workarounds.pass_matrix_by_pointer = fuzzed_options.pass_matrix_by_pointer;
-    options.workarounds.polyfill_float_negation = fuzzed_options.polyfill_float_negation;
-    options.workarounds.polyfill_float_abs = fuzzed_options.polyfill_float_abs;
     options.extensions.use_demote_to_helper_invocation =
         fuzzed_options.use_demote_to_helper_invocation;
     options.extensions.use_storage_input_output_16 = fuzzed_options.use_storage_input_output_16;
@@ -412,9 +420,6 @@ Result<SuccessType> IRFuzzer(core::ir::Module& module,
         fuzzed_options.texture_sample_compare_2d_polyfill;
     options.workarounds.polyfill_saturate_as_min_max_f16 =
         fuzzed_options.polyfill_saturate_as_min_max_f16;
-    options.workarounds.polyfill_length_scalar_float = fuzzed_options.polyfill_length_scalar_float;
-    options.workarounds.polyfill_distance_scalar_float =
-        fuzzed_options.polyfill_distance_scalar_float;
     options.workarounds.cooperative_matrix_stride_is_matrix_elements =
         fuzzed_options.cooperative_matrix_stride_is_matrix_elements;
     options.workarounds.collapse_subgroup_min_max = fuzzed_options.collapse_subgroup_min_max;
@@ -429,6 +434,8 @@ Result<SuccessType> IRFuzzer(core::ir::Module& module,
     options.workarounds.scalarize_clip_distances = fuzzed_options.scalarize_clip_distances;
     options.workarounds.guard_sample_rate_fragment_shaders =
         fuzzed_options.guard_sample_rate_fragment_shaders;
+    options.workarounds.guard_subgroup_fragment_shaders =
+        fuzzed_options.guard_subgroup_fragment_shaders;
     options.workarounds.polyfill_nested_aggregate_construct =
         fuzzed_options.polyfill_nested_aggregate_construct;
     options.workarounds.polyfill_pow = fuzzed_options.polyfill_pow;
@@ -436,10 +443,25 @@ Result<SuccessType> IRFuzzer(core::ir::Module& module,
         fuzzed_options.fork_explicit_layout_matrix_structs;
     options.workarounds.guard_control_flow_conditions =
         fuzzed_options.guard_control_flow_conditions;
+    options.workarounds.disguise_transpose_matrix_multiply =
+        fuzzed_options.disguise_transpose_matrix_multiply;
+    options.workarounds.split_large_blocks = fuzzed_options.split_large_blocks;
+    options.workarounds.polyfill_bool_vec_construct = fuzzed_options.polyfill_bool_vec_construct;
+    options.workarounds.split_entry_block_for_large_arrays =
+        fuzzed_options.split_entry_block_for_large_arrays;
+    options.workarounds.guard_conversions_and_bitcasts =
+        fuzzed_options.guard_conversions_and_bitcasts;
+    options.workarounds.guard_u32_div_mod = fuzzed_options.guard_u32_div_mod;
     options.multisampled_framebuffer_fetch = fuzzed_options.multisampled_framebuffer_fetch;
+    options.workarounds.guard_subgroup_matrix_operands =
+        fuzzed_options.guard_subgroup_matrix_operands;
+    options.workarounds.wrap_large_array_variables = fuzzed_options.wrap_large_array_variables;
 
     // Find the next available immediate offset for the non-constant zero value if needed.
-    if (fuzzed_options.guard_control_flow_conditions) {
+    if (fuzzed_options.guard_control_flow_conditions || fuzzed_options.split_large_blocks ||
+        fuzzed_options.split_entry_block_for_large_arrays ||
+        fuzzed_options.guard_conversions_and_bitcasts || fuzzed_options.guard_u32_div_mod ||
+        fuzzed_options.guard_subgroup_matrix_operands) {
         uint64_t offset = 0;
         for (auto* inst : *module.root_block) {
             if (auto* var = inst->As<core::ir::Var>()) {

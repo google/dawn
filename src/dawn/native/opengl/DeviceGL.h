@@ -30,6 +30,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -244,6 +245,8 @@ class Device final : public DeviceBase {
     const AHBFunctions* GetOrLoadAHBFunctions();
 
     const Buffer* GetInternalTextureBuiltinsUniformBuffer() const;
+
+    std::optional<ContextEGL::ScopedMakeCurrent> MakeCurrent();
 
   private:
     Device(AdapterBase* adapter,

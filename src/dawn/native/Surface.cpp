@@ -40,6 +40,10 @@
 #include "src/dawn/native/utils/NativeHelpers.h"
 #include "src/utils/platform.h"
 
+#if DAWN_PLATFORM_IS(ANDROID)
+#include <android/native_window.h>
+#endif  // DAWN_PLATFORM_IS(ANDROID)
+
 #if DAWN_PLATFORM_IS(WINDOWS)
 #include "src/utils/windows_with_undefs.h"
 #endif  // DAWN_PLATFORM_IS(WINDOWS)
@@ -318,6 +322,11 @@ Surface::Surface(InstanceBase* instance, const UnpackedPtr<SurfaceDescriptor>& d
             auto* subDesc = descriptor.Get<SurfaceSourceAndroidNativeWindow>();
             mType = Type::AndroidWindow;
             mAndroidNativeWindow = subDesc->window;
+#if DAWN_PLATFORM_IS(ANDROID)
+            if (mAndroidNativeWindow != nullptr) {
+                ANativeWindow_acquire(static_cast<ANativeWindow*>(mAndroidNativeWindow.get()));
+            }
+#endif  // DAWN_PLATFORM_IS(ANDROID)
             break;
         }
         case wgpu::SType::SurfaceSourceMetalLayer: {
@@ -381,6 +390,13 @@ Surface::~Surface() {
         mRecycledSwapChain->DetachFromSurface();
         mRecycledSwapChain = nullptr;
     }
+
+#if DAWN_PLATFORM_IS(ANDROID)
+    if (mType == Type::AndroidWindow && mAndroidNativeWindow != nullptr) {
+        ANativeWindow_release(
+            static_cast<ANativeWindow*>(mAndroidNativeWindow.ExtractAsDangling()));
+    }
+#endif  // DAWN_PLATFORM_IS(ANDROID)
 }
 
 InstanceBase* Surface::GetInstance() const {

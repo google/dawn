@@ -33,7 +33,9 @@
 #include "src/dawn/native/ErrorInjector.h"
 #include "src/dawn/native/opengl/OpenGLFunctions.h"
 #include "src/utils/assert.h"
+#include "src/utils/compiler.h"
 #include "src/utils/log.h"
+#include "src/utils/numeric.h"
 
 namespace dawn::native::opengl {
 
@@ -329,6 +331,22 @@ MaybeError CheckGraphicsResetStatus(const OpenGLFunctions& gl, const char* descr
     return DAWN_BACKEND_DEVICE_LOST_ERROR(std::string(description) +
                                           ": the OpenGL context was reset with status " +
                                           GLResetStatusAsString(status));
+}
+
+ResultOrError<Span<std::byte>> MapBufferRange(const OpenGLFunctions& gl,
+                                              GLenum target,
+                                              uint64_t offset,
+                                              size_t size,
+                                              GLbitfield access) {
+    DAWN_ASSERT(size != 0);
+    void* mappedPointer =
+        DAWN_GL_TRY_ALWAYS_CHECK(gl, MapBufferRange(target, checked_cast<GLintptr>(offset),
+                                                    checked_cast<GLsizeiptr>(size), access));
+    DAWN_UNRECOVERABLE_ERROR_IF(mappedPointer == nullptr, "glMapBufferRange returned null.");
+
+    // SAFETY: A successful call to glMapBufferRange returns a pointer to `size` bytes of data.
+    // The checks above guarantee that the call succeeded.
+    return DAWN_UNSAFE_BUFFERS(Span<std::byte>(static_cast<std::byte*>(mappedPointer), size));
 }
 
 }  // namespace dawn::native::opengl

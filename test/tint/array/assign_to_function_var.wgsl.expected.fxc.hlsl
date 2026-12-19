@@ -35,9 +35,7 @@ ary_ret_1 v_2(uint offset) {
         break;
       }
       a[v_3] = asint(src_storage.Load4((offset + (v_3 * 16u))));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   int4 v_4[4] = a;
@@ -55,9 +53,7 @@ ary_ret_2 v_5(uint start_byte_offset) {
         break;
       }
       a[v_6] = asint(src_uniform[((start_byte_offset + (v_6 * 16u)) / 16u)]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   int4 v_7[4] = a;
@@ -102,9 +98,7 @@ void main_inner(uint tint_local_index) {
         break;
       }
       src_workgroup[v_19] = (int(0)).xxxx;
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   GroupMemoryBarrierWithGroupSync();

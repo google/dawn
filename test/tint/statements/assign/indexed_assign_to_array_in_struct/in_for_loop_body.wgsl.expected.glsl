@@ -26,9 +26,7 @@ void main() {
       }
       uvec4 v_2 = v_1.inner[0u];
       s1.a1[min(v_2.x, 7u)] = v;
-      {
-        i = int((uint(i) + 1u));
-      }
+      i = int((uint(i) + 1u));
     }
   }
 }

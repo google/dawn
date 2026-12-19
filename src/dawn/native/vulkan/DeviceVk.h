@@ -92,6 +92,8 @@ class Device final : public DeviceBase {
     uint32_t GetGraphicsQueueFamily() const;
     const VkDescriptorSetLayout& GetResourceTableLayout() const;
     FramebufferFetchHelper* GetFramebufferFetchHelper();
+    VkDescriptorSet GetEmptyDescriptorSet() const;
+    VkPipelineLayout GetEmptyVkPipelineLayout() const;
 
     Ref<FencedDeleter>& GetFencedDeleter();
     FramebufferCache* GetFramebufferCache() const;
@@ -276,6 +278,8 @@ class Device final : public DeviceBase {
     Ref<TexelBufferView> mPlaceholderTexelBufferView;
     Ref<TextureView> mPlaceholderColorTextureView;
     Ref<TextureView> mPlaceholderDepthStencilTextureView;
+    Ref<BindGroup> mEmptyBindGroup;
+    VkPipelineLayout mEmptyPipelineLayout = VK_NULL_HANDLE;
 
     MaybeError ImportExternalImage(const ExternalImageDescriptorVk* descriptor,
                                    ExternalMemoryHandle memoryHandle,

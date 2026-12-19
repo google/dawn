@@ -189,59 +189,6 @@ TEST(FloatToBitPreservingStringTest, NaN) {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-// DoubleToString                                                              //
-////////////////////////////////////////////////////////////////////////////////
-
-TEST(DoubleToStringTest, Zero) {
-    EXPECT_EQ(DoubleToString(0.000000000), "0.0");
-}
-
-TEST(DoubleToStringTest, One) {
-    EXPECT_EQ(DoubleToString(1.000000000), "1.0");
-}
-
-TEST(DoubleToStringTest, MinusOne) {
-    EXPECT_EQ(DoubleToString(-1.000000000), "-1.0");
-}
-
-TEST(DoubleToStringTest, Billion) {
-    EXPECT_EQ(DoubleToString(1e9), "1000000000.0");
-}
-
-TEST(DoubleToStringTest, Small) {
-    EXPECT_NE(DoubleToString(std::numeric_limits<double>::epsilon()), "0.0");
-}
-
-TEST(DoubleToStringTest, Highest) {
-    const auto highest = std::numeric_limits<double>::max();
-    const auto expected_highest = 1.797693134862315708e+308;
-    if (highest < expected_highest || highest > expected_highest) {
-        GTEST_SKIP() << "std::numeric_limits<double>::max() is not as expected for "
-                        "this target";
-    }
-    EXPECT_EQ(DoubleToString(std::numeric_limits<double>::max()), "1.7976931348623157e+308");
-}
-
-TEST(DoubleToStringTest, Lowest) {
-    // Some compilers complain if you test floating point numbers for equality.
-    // So say it via two inequalities.
-    const auto lowest = std::numeric_limits<double>::lowest();
-    const auto expected_lowest = -1.797693134862315708e+308;
-    if (lowest < expected_lowest || lowest > expected_lowest) {
-        GTEST_SKIP() << "std::numeric_limits<double>::lowest() is not as expected for "
-                        "this target";
-    }
-    EXPECT_EQ(DoubleToString(std::numeric_limits<double>::lowest()), "-1.7976931348623157e+308");
-}
-
-TEST(DoubleToStringTest, Precision) {
-    EXPECT_EQ(DoubleToString(1e-8), "0.00000001");
-    EXPECT_EQ(DoubleToString(1e-9), "0.000000001");
-    EXPECT_EQ(DoubleToString(1e-10), "0.0000000001");
-    EXPECT_EQ(DoubleToString(1e-15), "0.000000000000001");
-}
-
-////////////////////////////////////////////////////////////////////////////////
 // DoubleToBitPreservingString                                                 //
 ////////////////////////////////////////////////////////////////////////////////
 

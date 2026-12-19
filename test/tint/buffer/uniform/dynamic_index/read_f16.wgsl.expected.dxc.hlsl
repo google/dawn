@@ -42,9 +42,7 @@ ary_ret v_8(uint start_byte_offset) {
         break;
       }
       a[v_9] = v_1((start_byte_offset + (v_9 * 16u)));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   matrix<float16_t, 4, 2> v_10[2] = a;
@@ -62,9 +60,7 @@ ary_ret_1 v_11(uint start_byte_offset) {
         break;
       }
       a[v_12] = asfloat(ub[((start_byte_offset + (v_12 * 16u)) / 16u)].xyz);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   float3 v_13[2] = a;

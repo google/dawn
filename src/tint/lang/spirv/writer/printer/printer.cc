@@ -2543,6 +2543,10 @@ class Printer {
                    res_ty->Size() == arg_ty->Size()) {
             // int to int (same bitwidth, different signedness).
             op = spv::Op::OpBitcast;
+        } else if (res_ty->IsUnsignedIntegerScalarOrVector() &&
+                   arg_ty->IsUnsignedIntegerScalarOrVector() && res_ty->Size() != arg_ty->Size()) {
+            // unsigned int to unsigned int (different bitwidth).
+            op = spv::Op::OpUConvert;
         } else if (res_ty->IsBoolScalarOrVector()) {
             if (arg_ty->IsIntegerScalarOrVector()) {
                 // int to bool.

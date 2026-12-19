@@ -27,9 +27,7 @@ void main_inner(uint3 lid, uint tint_local_index) {
       } else {
         break;
       }
-      {
-        S = asint((asuint(S) + 8u));
-      }
+      S = asint((asuint(S) + 8u));
     }
   }
   {
@@ -44,9 +42,7 @@ void main_inner(uint3 lid, uint tint_local_index) {
       uint4 result = outputs[lid.z][lid.x];
       uint2 v = uint2((uint(asint(U[3u].x))).xx);
       dst_image2d[v] = result;
-      {
-        s_group = asint((asuint(s_group) + 8u));
-      }
+      s_group = asint((asuint(s_group) + 8u));
     }
   }
 }

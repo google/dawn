@@ -83,9 +83,16 @@ uint64_t ComputeRequiredBytesInCopy(const TypedTexelBlockInfo& blockInfo,
                                     BlockCount blocksPerRow,
                                     BlockCount rowsPerImage);
 
+// Replace wgpu::kCopyStrideUndefined with real values, so backends don't have to think about
+// it.
 void ApplyDefaultTexelCopyBufferLayoutOptions(TexelCopyBufferLayout* layout,
                                               const TexelBlockInfo& blockInfo,
                                               const Extent3D& copyExtent);
+// Clamp unused strides on single-layer or single-row copies so arbitrary large values (valid per
+// WebGPU when unused) do not overflow or trigger signed driver checks.
+void ClampUnusedCopyStrides(TexelCopyBufferLayout* layout,
+                            const TypedTexelBlockInfo& blockInfo,
+                            const BlockExtent3D& blockCopySize);
 MaybeValError ValidateLinearTextureData(const TexelCopyBufferLayout& layout,
                                         uint64_t byteSize,
                                         const TexelBlockInfo& blockInfo,

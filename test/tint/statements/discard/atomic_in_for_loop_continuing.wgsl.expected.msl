@@ -38,23 +38,22 @@ int foo_inner(float in, float2 coord, tint_module_vars_struct tint_module_vars) 
         break;
       }
       result = as_type<int>((as_type<uint>(result) + as_type<uint>(i)));
-      {
-        uint const tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint const tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-        int v = 0;
-        if ((*tint_module_vars.continue_execution)) {
-          v = atomic_fetch_add_explicit(tint_module_vars.a, 1, memory_order_relaxed);
-        }
-        i = v;
+      uint const tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint const tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      int v = 0;
+      if ((*tint_module_vars.continue_execution)) {
+        v = atomic_fetch_add_explicit(tint_module_vars.a, 1, memory_order_relaxed);
       }
+      i = v;
     }
   }
+  int const v_1 = result;
   if (!((*tint_module_vars.continue_execution))) {
     discard_fragment();
   }
-  return result;
+  return v_1;
 }
 
 fragment foo_outputs foo(foo_inputs inputs [[stage_in]], texture2d<float, access::sample> t [[texture(0)]], sampler s [[sampler(0)]], device atomic_int* a [[buffer(0)]]) {

@@ -1823,9 +1823,10 @@ INSTANTIATE_TEST_SUITE_P(
         std::make_tuple(InterpolationType::kPerspective,
                         InterpolationSampling::kEither,
                         kLinearPerspectiveError),
-        std::make_tuple(InterpolationType::kUndefined,
-                        InterpolationSampling::kCenter,
-                        "undefined interpolation should on have an undefined sampling parameter")));
+        std::make_tuple(
+            InterpolationType::kUndefined,
+            InterpolationSampling::kCenter,
+            "undefined interpolation should only have an undefined sampling parameter")));
 
 TEST_F(IR_ValidatorTest, Function_Interpolate_IntegralVector_NotFlat) {
     auto* f = FragmentEntryPoint("my_func");
@@ -2142,9 +2143,10 @@ TEST_F(IR_ValidatorTest, Function_Param_BindingPointWithoutProperty) {
 
     auto res = ir::Validate(mod);
     ASSERT_NE(res, Success);
-    EXPECT_THAT(res.Failure().reason,
-                testing::HasSubstr(
-                    R"(:1:17 error: input param to non-entry point function has a binding point set
+    EXPECT_THAT(
+        res.Failure().reason,
+        testing::HasSubstr(
+            R"(:1:17 error: binding point IO attributes cannot be declared on a non-entry point input param
 %my_func = func(%my_param:ptr<uniform, i32, read> [@binding_point(0, 0)]):void {
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 )")) << res.Failure();
@@ -3674,6 +3676,118 @@ TEST_F(IR_ValidatorTest, Function_ParamPixelLocal) {
 %f = @fragment func(%invalid:ptr<pixel_local, i32, read_write> [@location(0)]):void {
                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 )")) << res.Failure();
+}
+
+TEST_F(IR_ValidatorTest, Function_NonEntryPoint_ParamLocation) {
+    auto* f = b.Function("my_func", ty.void_());
+    auto* p = b.FunctionParam("p", ty.f32());
+    p->SetLocation(0);
+    f->SetParams({p});
+
+    b.Append(f->Block(), [&] { b.Return(f); });
+
+    auto res = ir::Validate(mod);
+    ASSERT_NE(res, Success);
+    EXPECT_THAT(
+        res.Failure().reason,
+        testing::HasSubstr("location IO attributes cannot be declared on a non-entry point input "
+                           "param"))
+        << res.Failure();
+}
+
+TEST_F(IR_ValidatorTest, Function_NonEntryPoint_ReturnLocation) {
+    auto* f = b.Function("my_func", ty.f32());
+    f->SetReturnLocation(0);
+
+    b.Append(f->Block(), [&] { b.Return(f, 0_f); });
+
+    auto res = ir::Validate(mod);
+    ASSERT_NE(res, Success);
+    EXPECT_THAT(
+        res.Failure().reason,
+        testing::HasSubstr("location IO attributes cannot be declared on a non-entry point return "
+                           "value"))
+        << res.Failure();
+}
+
+TEST_F(IR_ValidatorTest, Function_NonEntryPoint_ReturnBuiltin) {
+    auto* f = b.Function("my_func", ty.vec4f());
+    f->SetReturnBuiltin(BuiltinValue::kPosition);
+
+    b.Append(f->Block(), [&] { b.Return(f, b.Zero<vec4<f32>>()); });
+
+    auto res = ir::Validate(mod);
+    ASSERT_NE(res, Success);
+    EXPECT_THAT(
+        res.Failure().reason,
+        testing::HasSubstr("builtin IO attributes cannot be declared on a non-entry point return "
+                           "value"))
+        << res.Failure();
+}
+
+TEST_F(IR_ValidatorTest, Function_NonEntryPoint_ParamColor) {
+    auto* f = b.Function("my_func", ty.void_());
+    auto* p = b.FunctionParam("p", ty.vec4f());
+    p->SetColor(0);
+    f->SetParams({p});
+
+    b.Append(f->Block(), [&] { b.Return(f); });
+
+    auto res = ir::Validate(mod);
+    ASSERT_NE(res, Success);
+    EXPECT_THAT(res.Failure().reason,
+                testing::HasSubstr(
+                    "color IO attributes cannot be declared on a non-entry point input param"))
+        << res.Failure();
+}
+
+TEST_F(IR_ValidatorTest, Function_NonEntryPoint_ParamInvariant) {
+    auto* f = b.Function("my_func", ty.void_());
+    auto* p = b.FunctionParam("p", ty.vec4f());
+    p->SetInvariant(true);
+    f->SetParams({p});
+
+    b.Append(f->Block(), [&] { b.Return(f); });
+
+    auto res = ir::Validate(mod);
+    ASSERT_NE(res, Success);
+    EXPECT_THAT(res.Failure().reason,
+                testing::HasSubstr(
+                    "invariant IO attributes cannot be declared on a non-entry point input param"))
+        << res.Failure();
+}
+
+TEST_F(IR_ValidatorTest, Function_NonEntryPoint_ParamStructWithLocationMember_Valid) {
+    auto* str_ty = ty.Struct(mod.symbols.New("MyStruct"),
+                             {
+                                 {mod.symbols.New("a"), ty.f32(), IOAttributes{.location = 0u}},
+                             });
+    auto* f = b.Function("my_func", str_ty);
+    auto* p = b.FunctionParam("p", str_ty);
+    f->SetParams({p});
+
+    b.Append(f->Block(), [&] { b.Return(f, p); });
+
+    auto res = ir::Validate(mod);
+    ASSERT_EQ(res, Success) << res.Failure();
+}
+
+TEST_F(IR_ValidatorTest, EntryPoint_Compute_OutputLocation_Var) {
+    auto* v = b.Var("out_var", ty.ptr<core::AddressSpace::kOut, f32>());
+    v->SetLocation(0);
+    mod.root_block->Append(v);
+
+    auto* f = ComputeEntryPoint();
+    b.Append(f->Block(), [&] {
+        b.Store(v, 1_f);
+        b.Return(f);
+    });
+
+    auto res = ir::Validate(mod);
+    ASSERT_NE(res, Success);
+    EXPECT_THAT(res.Failure().reason,
+                testing::HasSubstr("location attribute is not valid for compute shader outputs"))
+        << res.Failure();
 }
 
 }  // namespace tint::core::ir

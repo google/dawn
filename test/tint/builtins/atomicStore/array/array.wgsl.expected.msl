@@ -18,9 +18,7 @@ void compute_main_inner(uint tint_local_index, tint_module_vars_struct tint_modu
         break;
       }
       (atomic_store_explicit((&(*tint_module_vars.wg)[v]), 0u, memory_order_relaxed));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   (threadgroup_barrier(mem_flags::mem_threadgroup));

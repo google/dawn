@@ -47,9 +47,8 @@ struct TimestampParams {
 };
 
 MaybeError EncodeConvertTimestampsToNanoseconds(CommandEncoder* encoder,
-                                                uint32_t queryCount,
                                                 BufferBase* timestamps,
-                                                BufferBase* params);
+                                                const TimestampParams& params);
 
 }  // namespace dawn::native
 

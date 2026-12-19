@@ -42,7 +42,8 @@
 
 namespace dawn::native {
 
-MaybeValError ValidateExternalTexturePlane(const TextureViewBase* textureView) {
+MaybeValError ValidateExternalTexturePlane(const DeviceBase* device,
+                                           const TextureViewBase* textureView) {
     DAWN_INVALID_IF(
         (textureView->GetUsage() & wgpu::TextureUsage::TextureBinding) == 0,
         "The external texture plane (%s) usage (%s) doesn't include the required usage (%s)",
@@ -56,9 +57,12 @@ MaybeValError ValidateExternalTexturePlane(const TextureViewBase* textureView) {
                     "The external texture plane (%s) mip level count (%u) is not 1.", textureView,
                     textureView->GetLevelCount());
 
-    DAWN_INVALID_IF(textureView->GetTexture()->GetSampleCount() != 1,
+    const TextureBase* texture = textureView->GetTexture();
+    DAWN_INVALID_IF(texture->GetSampleCount() != 1,
                     "The external texture plane (%s) sample count (%u) is not one.", textureView,
-                    textureView->GetTexture()->GetSampleCount());
+                    texture->GetSampleCount());
+
+    DAWN_TRY(ValidateTextureBindingViewDimension(device, textureView));
 
     return {};
 }
@@ -79,7 +83,7 @@ MaybeValError ValidateExternalTextureDescriptor(const DeviceBase* device,
     DAWN_INVALID_IF(descriptor->dstTransferFunctionParameters.empty(),
                     "The destination transfer function parameters must be non-null.");
 
-    DAWN_TRY(ValidateExternalTexturePlane(descriptor->plane0));
+    DAWN_TRY(ValidateExternalTexturePlane(device, descriptor->plane0));
 
     auto CheckPlaneFormat = [](const DeviceBase* device, const Format& format,
                                uint32_t requiredComponentCount) -> MaybeValError {
@@ -111,7 +115,7 @@ MaybeValError ValidateExternalTextureDescriptor(const DeviceBase* device,
             "When more than one plane is set, the YUV-to-RGB conversion matrix must be non-null.");
 
         DAWN_TRY(device->ValidateObject(descriptor->plane1));
-        DAWN_TRY(ValidateExternalTexturePlane(descriptor->plane1));
+        DAWN_TRY(ValidateExternalTexturePlane(device, descriptor->plane1));
 
         // Y + UV case.
         DAWN_TRY_CONTEXT(CheckPlaneFormat(device, descriptor->plane0->GetFormat(), 1),

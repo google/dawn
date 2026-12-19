@@ -105,19 +105,9 @@ ResultOrError<D3D12DeviceInfo> GatherDeviceInfo(const PhysicalDevice& physicalDe
         info.supportsCastingFullyTypedFormat = featureOptions3.CastingFullyTypedFormatSupported;
     }
 
-    // Used to share resources cross-API. If we query CheckFeatureSupport for
-    // D3D12_FEATURE_D3D12_OPTIONS4 successfully, then we can use cross-API sharing.
-    info.supportsSharedResourceCapabilityTier1 = false;
     D3D12_FEATURE_DATA_D3D12_OPTIONS4 featureOptions4 = {};
     if (SUCCEEDED(d3d12Device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS4, &featureOptions4,
                                                    sizeof(featureOptions4)))) {
-        // Tier 1 support additionally enables the NV12 format. Since only the NV12 format
-        // is used by Dawn, check for Tier 1.
-        if (featureOptions4.SharedResourceCompatibilityTier >=
-            D3D12_SHARED_RESOURCE_COMPATIBILITY_TIER_1) {
-            info.supportsSharedResourceCapabilityTier1 = true;
-        }
-
         // featureOptions4.MSAA64KBAlignedTextureSupported indicates whether 64KB-aligned MSAA
         // textures are supported.
         info.use64KBAlignedMSAATexture = featureOptions4.MSAA64KBAlignedTextureSupported;

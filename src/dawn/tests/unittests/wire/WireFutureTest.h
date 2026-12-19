@@ -121,7 +121,9 @@ class WireFutureTestWithParamsBase : public WireTest, public testing::WithParamI
     }
     void FlushCallbacks() {
         // Flushing the server will cause Spontaneous callbacks to trigger right away.
-        WireTest::FlushServer();
+        if (IsSpontaneous()) {
+            WireTest::FlushServer();
+        }
 
         wgpu::CallbackMode callbackMode = GetParam().callbackMode;
         if (callbackMode == wgpu::CallbackMode::WaitAnyOnly) {

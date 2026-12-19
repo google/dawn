@@ -59,9 +59,7 @@ ary_ret v_14(uint start_byte_offset) {
       }
       Inner v_16 = v_12((start_byte_offset + (v_15 * 64u)));
       a_2[v_15] = v_16;
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   Inner v_17[4] = a_2;
@@ -86,9 +84,7 @@ ary_ret_1 v_21(uint start_byte_offset) {
       }
       Outer v_23 = v_18((start_byte_offset + (v_22 * 256u)));
       a_1[v_22] = v_23;
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   Outer v_24[4] = a_1;

@@ -2025,9 +2025,8 @@ var LibraryWebGPU = {
     var sourceCanvasHTMLSelector = nextInChainPtr;
 
     {{{ gpu.makeCheckDescriptor('sourceCanvasHTMLSelector') }}}
-    var selectorPtr = {{{ makeGetValue('sourceCanvasHTMLSelector', C_STRUCTS.WGPUEmscriptenSurfaceSourceCanvasHTMLSelector.selector, '*') }}};
-    {{{ gpu.makeCheck('selectorPtr') }}}
-    var canvas = findCanvasEventTarget(selectorPtr);
+    var selector = WebGPU.makeStringFromStringView(sourceCanvasHTMLSelector + {{{ C_STRUCTS.WGPUEmscriptenSurfaceSourceCanvasHTMLSelector.selector }}});
+    var canvas = findCanvasEventTarget(selector);
 #if OFFSCREENCANVAS_SUPPORT
     if (canvas.offscreenCanvas) canvas = canvas.offscreenCanvas;
 #endif

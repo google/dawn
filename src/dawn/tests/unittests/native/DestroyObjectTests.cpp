@@ -80,10 +80,6 @@ static constexpr std::string_view kVertexShader = R"(
         }
     )";
 
-static constexpr std::string_view kFragmentShader = R"(
-        @fragment fn main() {}
-    )";
-
 // Use a sampler that's not the default as it would reuse the placeholder sampler, which only gets
 // destroyed during device destruction.
 static constexpr SamplerDescriptor kSamplerDesc = {.label = "",
@@ -1089,65 +1085,6 @@ TEST_F(DestroyObjectTests, IsAliveRace) {
             bufferMock = nullptr;
         }
     });
-}
-
-class DestroyObjectRegressionTests : public DawnNativeTest {};
-
-// LastRefInCommand* tests are regression test(s) for https://crbug.com/chromium/1318792. The
-// regression tests here are not exhuastive. In order to have an exhuastive test case for this
-// class of failures, we should test every possible command with the commands holding the last
-// references (or as last as possible) of their needed objects. For now, including simple cases
-// including a stripped-down case from the original bug.
-
-// Tests that when a RenderPipeline's last reference is held in a command in an unfinished
-// CommandEncoder, that destroying the device still works as expected (and does not cause
-// double-free).
-TEST_F(DestroyObjectRegressionTests, LastRefInCommandRenderPipeline) {
-    ::dawn::utils::BasicRenderPass pass = ::dawn::utils::CreateBasicRenderPass(device, 1, 1);
-
-    ::dawn::utils::ComboRenderPassDescriptor passDesc{};
-    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
-    wgpu::RenderPassEncoder renderEncoder = encoder.BeginRenderPass(&pass.renderPassInfo);
-
-    ::dawn::utils::ComboRenderPipelineDescriptor pipelineDesc;
-    pipelineDesc.cTargets[0].writeMask = wgpu::ColorWriteMask::None;
-    pipelineDesc.vertex.module = ::dawn::utils::CreateShaderModule(device, kVertexShader.data());
-    pipelineDesc.cFragment.module =
-        ::dawn::utils::CreateShaderModule(device, kFragmentShader.data());
-    renderEncoder.SetPipeline(device.CreateRenderPipeline(&pipelineDesc));
-
-    device.Destroy();
-}
-
-// Tests that when a ComputePipelines's last reference is held in a command in an unfinished
-// CommandEncoder, that destroying the device still works as expected (and does not cause
-// double-free).
-TEST_F(DestroyObjectRegressionTests, LastRefInCommandComputePipeline) {
-    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
-    wgpu::ComputePassEncoder computeEncoder = encoder.BeginComputePass();
-
-    wgpu::ComputePipelineDescriptor pipelineDesc;
-    pipelineDesc.compute.module = ::dawn::utils::CreateShaderModule(device, kComputeShader.data());
-    computeEncoder.SetPipeline(device.CreateComputePipeline(&pipelineDesc));
-
-    device.Destroy();
-}
-
-// Tests that when a BindGroup's last reference is held in a command in an unfinished
-// CommandEncoder, that destroying the device still works as expected (and does not cause
-// double-free).
-TEST_F(DestroyObjectRegressionTests, LastRefInCommandBindGroup) {
-    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
-    wgpu::ComputePassEncoder computeEncoder = encoder.BeginComputePass();
-
-    wgpu::Sampler sampler = device.CreateSampler();
-    wgpu::BindGroupLayout layout = ::dawn::utils::MakeBindGroupLayout(
-        device, {{0, wgpu::ShaderStage::Compute, wgpu::SamplerBindingType::Filtering}});
-    wgpu::BindGroup bindGroup = ::dawn::utils::MakeBindGroup(device, layout, {{0, sampler}});
-
-    computeEncoder.SetBindGroup(0, bindGroup);
-
-    device.Destroy();
 }
 
 }  // anonymous namespace

@@ -44,9 +44,7 @@ ary_ret v_12(uint start_byte_offset) {
         break;
       }
       a[v_13] = v_1((start_byte_offset + (v_13 * 32u)));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   matrix<float16_t, 4, 4> v_14[4] = a;
@@ -62,9 +60,7 @@ void f_inner(uint tint_local_index) {
         break;
       }
       w[v_15] = matrix<float16_t, 4, 4>((float16_t(0.0h)).xxxx, (float16_t(0.0h)).xxxx, (float16_t(0.0h)).xxxx, (float16_t(0.0h)).xxxx);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   GroupMemoryBarrierWithGroupSync();

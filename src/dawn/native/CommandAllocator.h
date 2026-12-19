@@ -35,12 +35,12 @@
 #include <limits>
 #include <memory>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 #include "partition_alloc/pointers/raw_ptr.h"
 #include "partition_alloc/pointers/raw_ptr_exclusion.h"
 #include "src/dawn/common/Math.h"
-#include "src/dawn/common/Ref.h"
 #include "src/utils/assert.h"
 #include "src/utils/compiler.h"
 #include "src/utils/heap_array.h"
@@ -76,11 +76,8 @@ namespace dawn::native {
 //         }
 //     }
 
-// Note that you need to extract the commands from the CommandAllocator before destroying it
-// and must tell the CommandIterator when the allocated commands have been processed for
-// deletion.
-// TODO(crbug.com/491867541): Move Ref<T>s out of the commands and onto the CommandEncoder instead,
-// so that we don't need to walk all the commands to free the Refs.
+// All allocated commands and data must be trivially destructible, so CommandIterator frees its
+// memory blocks on Destroy() / destruction without walking the commands.
 
 // These are the lists of blocks, should not be used directly, only through CommandAllocator
 // and CommandIterator
@@ -120,34 +117,26 @@ class CommandIterator : public NonCopyable {
     }
 
     template <typename T>
-        requires(alignof(T) <= kMaxAllocatedCommandAlignment)
+        requires(alignof(T) <= kMaxAllocatedCommandAlignment && std::is_trivially_destructible_v<T>)
     T* NextCommand() {
         return reinterpret_cast<T*>(NextCommand(sizeof(T)).data());
     }
 
     template <typename T, typename Index>
         requires(alignof(T) <= kMaxAllocatedCommandAlignment &&
+                 std::is_trivially_destructible_v<T> &&
                  (std::is_same_v<Index, size_t> || !std::is_integral_v<Index>))
     ityp::span<Index, const T> NextData(Index count) {
         size_t size = sizeof(T) * checked_cast<size_t>(count);
-        // TODO(crbug.com/491867541): Move Ref<T>s out of the commands and onto the CommandEncoder
-        // instead, so that we don't need to walk all the commands to free the Refs.
-        if constexpr (IsRef<T>::value) {
-            // SAFETY: If T is is a Ref, caller must ensure that the Refs have been properly
-            // constructed in the command stream.
-            return DAWN_UNSAFE_BUFFERS(ReinterpretSpan<const T, Index>(NextData(size)));
-        } else {
-            return ReinterpretSpan<const T, Index>(NextData(size));
-        }
+        return ReinterpretSpan<const T, Index>(NextData(size));
     }
 
     // Sets iterator to the beginning of the commands without emptying the list. This method can
     // be used if iteration was stopped early and the iterator needs to be restarted.
     void Reset();
 
-    // This method must to be called after commands have been deleted. This indicates that the
-    // commands have been submitted and they are no longer valid.
-    void MakeEmptyAsDataWasDestroyed();
+    // Returns all allocated command blocks to the pool and clears the iterator.
+    void Destroy();
 
   private:
     bool IsEmpty() const;
@@ -211,7 +200,7 @@ class CommandAllocator : public NonCopyable {
 
     template <typename T, typename E>
         requires(std::is_same_v<UnderlyingType<E>, uint32_t> &&
-                 alignof(T) <= kMaxAllocatedCommandAlignment)
+                 alignof(T) <= kMaxAllocatedCommandAlignment && std::is_trivially_destructible_v<T>)
     T* Allocate(E commandId) {
         Span<std::byte> allocation = Allocate(static_cast<uint32_t>(commandId), sizeof(T));
         DAWN_CHECK(allocation.data() != nullptr);  // Crash on OOM
@@ -223,22 +212,13 @@ class CommandAllocator : public NonCopyable {
 
     template <typename T, typename Index>
         requires(alignof(T) <= kMaxAllocatedCommandAlignment &&
+                 std::is_trivially_destructible_v<T> &&
                  (std::is_same_v<Index, size_t> || !std::is_integral_v<Index>))
     ityp::span<Index, T> AllocateData(Index count) {
         size_t size = sizeof(T) * checked_cast<size_t>(count);
         Span<std::byte> allocation = AllocateData(size);
         DAWN_CHECK(allocation.data() != nullptr);  // Crash on OOM
-        ityp::span<Index, T> results;
-        // TODO(crbug.com/491867541): Move Ref<T>s out of the commands and onto the CommandEncoder
-        // instead, so that we don't need to walk all the commands to free the Refs.
-        if constexpr (IsRef<T>::value) {
-            // SAFETY: Reintepreting Ref<T> is OK because Ref<T> has the same layout as T* which is
-            // a trivially_copyable type. We also manually handle releasing the Ref<T> in
-            // FreeCommands.
-            results = DAWN_UNSAFE_BUFFERS(ReinterpretSpan<T, Index>(allocation));
-        } else {
-            results = ReinterpretSpan<T, Index>(allocation);
-        }
+        ityp::span<Index, T> results = ReinterpretSpan<T, Index>(allocation);
         for (auto& value : results) {
             new (&value) T;
         }

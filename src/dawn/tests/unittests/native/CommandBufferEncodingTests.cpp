@@ -535,5 +535,66 @@ TEST_F(CommandBufferEncodingTests, OversizedBytesPerRowSplitsCopyCommands) {
     EXPECT_FALSE(commands->NextCommandId(&commandId));
 }
 
+// Verify encoded CopyBufferToTexture and CopyTextureToBuffer commands clamp unused single-layer
+// rowsPerImage and single-row bytesPerRow while preserving used strides.
+TEST_F(CommandBufferEncodingTests, UnusedStridesClampedInCopyCommands) {
+    struct TestCase {
+        wgpu::Extent3D copySize;
+        uint32_t bytesPerRow;
+        uint32_t rowsPerImage;
+        BlockCount expectedBlocksPerRow;
+        BlockCount expectedRowsPerImage;
+    };
+
+    const TestCase kCases[] = {
+        {{2, 1, 1}, 0x80000000u, 0x80000000u, BlockCount{64u}, BlockCount{1u}},
+        {{2, 1, 1}, 0xFFFFFF00u, 0xFFFFFFFEu, BlockCount{64u}, BlockCount{1u}},
+        {{2, 2, 1}, 512u, 0x80000000u, BlockCount{128u}, BlockCount{2u}},
+        {{2, 1, 2}, 512u, 4u, BlockCount{128u}, BlockCount{4u}},
+        {{2, 2, 2}, 512u, 4u, BlockCount{128u}, BlockCount{4u}},
+    };
+
+    for (const TestCase& tc : kCases) {
+        wgpu::BufferDescriptor bufferDesc = {};
+        bufferDesc.size = utils::RequiredBytesInCopy(tc.bytesPerRow, tc.rowsPerImage, tc.copySize,
+                                                     wgpu::TextureFormat::RGBA8Unorm);
+        bufferDesc.usage = wgpu::BufferUsage::CopySrc | wgpu::BufferUsage::CopyDst;
+        wgpu::Buffer buffer = device.CreateBuffer(&bufferDesc);
+
+        wgpu::TextureDescriptor textureDesc = {};
+        textureDesc.size = tc.copySize;
+        textureDesc.format = wgpu::TextureFormat::RGBA8Unorm;
+        textureDesc.usage = wgpu::TextureUsage::CopyDst | wgpu::TextureUsage::CopySrc;
+        wgpu::Texture texture = device.CreateTexture(&textureDesc);
+
+        wgpu::TexelCopyBufferInfo bufferInfo =
+            utils::CreateTexelCopyBufferInfo(buffer, 0, tc.bytesPerRow, tc.rowsPerImage);
+        wgpu::TexelCopyTextureInfo textureInfo =
+            utils::CreateTexelCopyTextureInfo(texture, 0, {0, 0, 0});
+
+        wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+        encoder.CopyBufferToTexture(&bufferInfo, &textureInfo, &tc.copySize);
+        encoder.CopyTextureToBuffer(&textureInfo, &bufferInfo, &tc.copySize);
+        wgpu::CommandBuffer commandBuffer = encoder.Finish();
+
+        CommandIterator* commands = FromAPI(commandBuffer.Get())->GetCommandIteratorForTesting();
+        Command commandId;
+
+        ASSERT_TRUE(commands->NextCommandId(&commandId));
+        ASSERT_EQ(commandId, Command::CopyBufferToTexture);
+        auto* b2t = commands->NextCommand<CopyBufferToTextureCmd>();
+        EXPECT_EQ(b2t->source.blocksPerRow, tc.expectedBlocksPerRow);
+        EXPECT_EQ(b2t->source.rowsPerImage, tc.expectedRowsPerImage);
+
+        ASSERT_TRUE(commands->NextCommandId(&commandId));
+        ASSERT_EQ(commandId, Command::CopyTextureToBuffer);
+        auto* t2b = commands->NextCommand<CopyTextureToBufferCmd>();
+        EXPECT_EQ(t2b->destination.blocksPerRow, tc.expectedBlocksPerRow);
+        EXPECT_EQ(t2b->destination.rowsPerImage, tc.expectedRowsPerImage);
+
+        EXPECT_FALSE(commands->NextCommandId(&commandId));
+    }
+}
+
 }  // anonymous namespace
 }  // namespace dawn::native

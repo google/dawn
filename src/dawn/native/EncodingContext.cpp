@@ -28,7 +28,6 @@
 #include "src/dawn/native/EncodingContext.h"
 
 #include "src/dawn/native/CommandEncoder.h"
-#include "src/dawn/native/Commands.h"
 #include "src/dawn/native/Device.h"
 #include "src/dawn/native/ErrorData.h"
 #include "src/dawn/native/IndirectDrawValidationEncoder.h"
@@ -41,6 +40,7 @@ EncodingContext::EncodingContext(DeviceBase* device, const ApiObjectBase* initia
     : mDevice(device),
       mTopLevelEncoder(initialEncoder),
       mCurrentEncoder(initialEncoder),
+      mReferences(device->GetNextCmdRefsID()),
       mPendingCommands(device->GetMemoryBlockAllocator()),
       mStatus(Status::Open) {
     DAWN_CHECK(!initialEncoder->IsError());
@@ -68,19 +68,16 @@ void EncodingContext::Destroy() {
     if (!mWereIndirectDrawMetadataAcquired) {
         mIndirectDrawMetadata.clear();
     }
-    if (!mWereCommandsAcquired) {
-        CommandIterator commands = AcquireCommands();
-        FreeCommands(&commands);
-    }
     mPendingCommands.Destroy();
-    for (CommandAllocator& allocator : mAllocators) {
-        allocator.Destroy();
-    }
+    mAllocators.clear();
+    // Release references last, after usages, indirect draw metadata, and commands.
+    mReferences = {};
 
     CloseWithStatus(Status::Destroyed);
 }
 
 CommandIterator EncodingContext::AcquireCommands() {
+    DAWN_CHECK(mStatus != Status::Destroyed);
     DAWN_CHECK(!mWereCommandsAcquired);
     mWereCommandsAcquired = true;
 
@@ -89,6 +86,11 @@ CommandIterator EncodingContext::AcquireCommands() {
     CommandIterator commands;
     commands.AcquireCommandBlocks(std::move(mAllocators));
     return commands;
+}
+
+CmdRefs EncodingContext::AcquireReferences() {
+    DAWN_CHECK(mReferences.IsValid());
+    return std::move(mReferences);
 }
 
 void EncodingContext::HandleError(std::unique_ptr<UnknownError> error) {
@@ -175,7 +177,7 @@ MaybeUnknownError EncodingContext::ExitRenderPass(const ApiObjectBase* passEncod
             DAWN_ASSERT(mDevice->IsLockedByCurrentThreadIfNeeded());
 
             DAWN_TRY_WITH_CLEANUP(
-                EncodeIndirectDrawValidationCommands(mDevice, commandEncoder, &usageTracker,
+                EncodeIndirectDrawValidationCommands(mDevice, commandEncoder, this, &usageTracker,
                                                      &indirectDrawMetadata),
                 { mPendingCommands = std::move(renderCommands); });
         }

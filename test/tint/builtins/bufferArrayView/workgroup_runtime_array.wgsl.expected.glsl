@@ -18,9 +18,7 @@ void main_inner(uint tint_local_index) {
         break;
       }
       b[v_2] = 0u;
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   barrier();
@@ -36,9 +34,7 @@ void main_inner(uint tint_local_index) {
       uint v_5 = (uint(v.inner.length()) - 1u);
       uint v_6 = min(uint(v_4), v_5);
       b[(v_3 / 4u)] = v.inner[v_6];
-      {
-        i = int((uint(i) + 1u));
-      }
+      i = int((uint(i) + 1u));
     }
   }
   barrier();
@@ -54,9 +50,7 @@ void main_inner(uint tint_local_index) {
       uint v_9 = min(uint(v_7), v_8);
       uint v_10 = ((min(uint(i), (64u - 1u)) * 4u) / 4u);
       v_1.inner[v_9] = b[v_10];
-      {
-        i = int((uint(i) + 1u));
-      }
+      i = int((uint(i) + 1u));
     }
   }
 }

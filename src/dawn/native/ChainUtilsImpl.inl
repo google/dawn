@@ -54,6 +54,7 @@ struct RequestAdapterOptionsAngleVirtualizationGroup;
 namespace vulkan {
 struct AdapterPropertiesVulkanUUIDs;
 struct RequestAdapterOptionsVulkanUUIDs;
+struct VulkanInstanceDescriptor;
 struct YCbCrVulkanDescriptor;
 }
 
@@ -73,8 +74,13 @@ constexpr inline wgpu::SType STypeForImpl<DawnInstanceDescriptor> =
     wgpu::SType(WGPUSType_DawnInstanceDescriptor);
 
 template <>
+constexpr inline wgpu::SType STypeForImpl<vulkan::VulkanInstanceDescriptor> =
+    wgpu::SType(WGPUSType_VulkanInstanceDescriptor);
+
+template <>
 struct AdditionalExtensions<InstanceDescriptor> {
-    using List = AdditionalExtensionsList<const DawnInstanceDescriptor*>;
+    using List = AdditionalExtensionsList<const DawnInstanceDescriptor*,
+                                          const vulkan::VulkanInstanceDescriptor*>;
 };
 
 template <>

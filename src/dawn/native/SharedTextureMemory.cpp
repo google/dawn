@@ -34,6 +34,7 @@
 #include "src/dawn/native/Device.h"
 #include "src/dawn/native/Queue.h"
 #include "src/dawn/native/SharedFence.h"
+#include "src/dawn/native/Texture.h"
 #include "src/dawn/native/dawn_platform.h"
 #include "src/utils/compiler.h"
 #include "src/utils/heap_array.h"

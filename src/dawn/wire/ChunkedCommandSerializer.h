@@ -33,6 +33,7 @@
 #include <cstring>
 #include <functional>
 #include <memory>
+#include <type_traits>
 #include <utility>
 
 #include "dawn/wire/Wire.h"
@@ -55,6 +56,12 @@ struct CommandExtension {
     size_t size = 0;
     std::function<void(Span<volatile std::byte>)> serialize = {};
 };
+
+template <typename T>
+struct IsCommandExtension : std::false_type {};
+
+template <auto Member>
+struct IsCommandExtension<CommandExtension<Member>> : std::true_type {};
 
 namespace detail {
 

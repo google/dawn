@@ -22,9 +22,7 @@ ary_ret v(uint start_byte_offset) {
         break;
       }
       a[v_1] = asfloat(ub[((start_byte_offset + (v_1 * 16u)) / 16u)].xyz);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   float3 v_2[2] = a;

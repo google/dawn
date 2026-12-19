@@ -31,6 +31,7 @@
 #import <Metal/Metal.h>
 
 #include <set>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -82,14 +83,17 @@ class CommandBuffer final : public CommandBufferBase {
 
     MaybeError RecordBeginComputePass(CommandRecordingContext* commandContext,
                                       BeginComputePassCmd* cmd,
+                                      std::string_view passLabel,
                                       PassIndex* nextComputePassNumber);
 
     MaybeError RecordComputePass(CommandRecordingContext* commandContext,
                                  BeginComputePassCmd* computePassCmd,
+                                 std::string_view passLabel,
                                  const ComputePassResourceUsage& resourceUsage);
 
     MaybeError RecordBeginRenderPass(CommandRecordingContext* commandContext,
                                      BeginRenderPassCmd* cmd,
+                                     std::string_view passLabel,
                                      PassIndex* nextRenderPassNumber);
 
     // Empty occlusion queries aren't filled to zero on Apple GPUs. This set is used to
@@ -99,6 +103,7 @@ class CommandBuffer final : public CommandBufferBase {
     using EmptyOcclusionQueries = std::set<std::pair<QuerySet*, QueryIndex>>;
     MaybeError RecordRenderPass(id<MTLRenderCommandEncoder> encoder,
                                 BeginRenderPassCmd* renderPassCmd,
+                                std::string_view passLabel,
                                 EmptyOcclusionQueries* emptyOcclusionQueries,
                                 const std::vector<MultiDrawExecutionData>& multiDrawExecutions,
                                 PassIndex renderPassIndex);

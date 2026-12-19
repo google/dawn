@@ -8205,5 +8205,91 @@ TEST_F(HlslWriter_BuiltinPolyfillTest, MulSat_Vector) {
     EXPECT_EQ(expect, str());
 }
 
+TEST_F(HlslWriter_BuiltinPolyfillTest, Ldexp_F32) {
+    auto* e1 = b.FunctionParam<f32>("e1");
+    auto* e2 = b.FunctionParam<i32>("e2");
+    auto* func = b.Function("foo", ty.f32());
+    func->SetParams({e1, e2});
+    b.Append(func->Block(),
+             [&] { b.Return(func, b.Call(ty.f32(), core::BuiltinFn::kLdexp, e1, e2)); });
+
+    auto* src = R"(
+%foo = func(%e1:f32, %e2:i32):f32 {
+  $B1: {
+    %4:f32 = ldexp %e1, %e2
+    ret %4
+  }
+}
+)";
+    EXPECT_EQ(src, str());
+
+    Run(BuiltinPolyfill, BuiltinPolyfillConfig{});
+    EXPECT_EQ(src, str());
+}
+
+TEST_F(HlslWriter_BuiltinPolyfillTest, Ldexp_F16) {
+    auto* e1 = b.FunctionParam<f16>("e1");
+    auto* e2 = b.FunctionParam<i32>("e2");
+    auto* func = b.Function("foo", ty.f16());
+    func->SetParams({e1, e2});
+    b.Append(func->Block(),
+             [&] { b.Return(func, b.Call(ty.f16(), core::BuiltinFn::kLdexp, e1, e2)); });
+
+    auto* src = R"(
+%foo = func(%e1:f16, %e2:i32):f16 {
+  $B1: {
+    %4:f16 = ldexp %e1, %e2
+    ret %4
+  }
+}
+)";
+    EXPECT_EQ(src, str());
+
+    Run(BuiltinPolyfill, BuiltinPolyfillConfig{});
+
+    auto* expect = R"(
+%foo = func(%e1:f16, %e2:i32):f16 {
+  $B1: {
+    %4:i32 = clamp %e2, -65504i, 65504i
+    %5:f16 = ldexp %e1, %4
+    ret %5
+  }
+}
+)";
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(HlslWriter_BuiltinPolyfillTest, Ldexp_Vec3F16) {
+    auto* e1 = b.FunctionParam<vec3<f16>>("e1");
+    auto* e2 = b.FunctionParam<vec3<i32>>("e2");
+    auto* func = b.Function("foo", ty.vec3<f16>());
+    func->SetParams({e1, e2});
+    b.Append(func->Block(),
+             [&] { b.Return(func, b.Call(ty.vec3<f16>(), core::BuiltinFn::kLdexp, e1, e2)); });
+
+    auto* src = R"(
+%foo = func(%e1:vec3<f16>, %e2:vec3<i32>):vec3<f16> {
+  $B1: {
+    %4:vec3<f16> = ldexp %e1, %e2
+    ret %4
+  }
+}
+)";
+    EXPECT_EQ(src, str());
+
+    Run(BuiltinPolyfill, BuiltinPolyfillConfig{});
+
+    auto* expect = R"(
+%foo = func(%e1:vec3<f16>, %e2:vec3<i32>):vec3<f16> {
+  $B1: {
+    %4:vec3<i32> = clamp %e2, vec3<i32>(-65504i), vec3<i32>(65504i)
+    %5:vec3<f16> = ldexp %e1, %4
+    ret %5
+  }
+}
+)";
+    EXPECT_EQ(expect, str());
+}
+
 }  // namespace
 }  // namespace tint::hlsl::writer::raise

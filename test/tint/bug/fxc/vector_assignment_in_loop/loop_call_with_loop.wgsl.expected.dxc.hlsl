@@ -15,9 +15,7 @@ void foo() {
       v3i[i] = int(1);
       v4u[i] = 1u;
       v2b[i] = true;
-      {
-        i = asint((asuint(i) + 1u));
-      }
+      i = asint((asuint(i) + 1u));
     }
   }
 }
@@ -32,9 +30,7 @@ void main() {
         break;
       }
       foo();
-      {
-        i = asint((asuint(i) + 1u));
-      }
+      i = asint((asuint(i) + 1u));
     }
   }
 }

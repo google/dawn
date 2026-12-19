@@ -50,10 +50,9 @@ constexpr uint32_t kNumResources = 64;
 constexpr uint64_t kBufferSize = 1024;
 
 enum class Workload {
-    // Top-level (outside of any pass) buffer copies. Exercises
-    // CommandBufferResourceUsage::topLevelBuffers.
+    // Top-level (outside of any pass) buffer copies. Exercises CmdRefs' buffer tracking.
     BufferCopies,
-    // Top-level buffer<->texture copies. Exercises topLevelBuffers and topLevelTextures.
+    // Top-level buffer<->texture copies. Exercises CmdRefs' buffer and texture tracking.
     TextureCopies,
     // Compute passes binding many bind groups. Exercises
     // ComputePassResourceUsage::referencedBuffers.

@@ -33,9 +33,7 @@ f16mat2x3[4] v_7(uint start_byte_offset) {
         break;
       }
       a[v_8] = v_2((start_byte_offset + (v_8 * 16u)));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   return a;
@@ -49,9 +47,7 @@ void f_inner(uint tint_local_index) {
         break;
       }
       w[v_9] = f16mat2x3(f16vec3(0.0hf), f16vec3(0.0hf));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   barrier();

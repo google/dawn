@@ -29,11 +29,55 @@
 
 #include "src/utils/windows_with_undefs.h"
 
+#include <chrono>
+#include <cstdint>
 #include <memory>
+#include <thread>
 
+#include "src/utils/log.h"
 #include "src/utils/numeric.h"
 
 namespace dawn {
+
+namespace {
+
+template <typename ReleaseFn>
+bool ReleaseWindowsHostMemoryWithRetry(const char* operation, ReleaseFn&& releaseFn) {
+    if (releaseFn()) {
+        return true;
+    }
+
+    // Cap by wall-clock time rather than retry count so the budget is independent of the Windows
+    // timer resolution, and sleep between attempts instead of spinning to avoid kernel lock
+    // contention.
+    constexpr auto kTimeout = std::chrono::milliseconds(5000);
+    DWORD error = GetLastError();
+    const auto deadline = std::chrono::steady_clock::now() + kTimeout;
+    uint32_t retries = 0;
+
+    for (;;) {
+        if (error != ERROR_INVALID_PARAMETER) {
+            ErrorLog() << operation << " failed with Win32 error " << error << " after " << retries
+                       << " retries";
+            SetLastError(error);
+            return false;
+        }
+        if (std::chrono::steady_clock::now() >= deadline) {
+            ErrorLog() << operation << " timed out after " << kTimeout.count() << " ms (" << retries
+                       << " retries) with Win32 error " << error;
+            SetLastError(error);
+            return false;
+        }
+        ++retries;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        if (releaseFn()) {
+            return true;
+        }
+        error = GetLastError();
+    }
+}
+
+}  // namespace
 
 std::string WCharToUTF8(const wchar_t* input) {
     // The -1 argument asks WideCharToMultiByte to use the null terminator to know the size of
@@ -57,6 +101,16 @@ std::wstring UTF8ToWStr(const char* input) {
     MultiByteToWideChar(CP_UTF8, 0, input, -1, result.data(), requiredSize);
 
     return result;
+}
+
+bool VirtualFreeWithRetry(void* ptr) {
+    return ReleaseWindowsHostMemoryWithRetry("VirtualFree",
+                                             [ptr]() { return VirtualFree(ptr, 0, MEM_RELEASE); });
+}
+
+bool UnmapViewOfFileWithRetry(const void* ptr) {
+    return ReleaseWindowsHostMemoryWithRetry("UnmapViewOfFile",
+                                             [ptr]() { return UnmapViewOfFile(ptr); });
 }
 
 }  // namespace dawn

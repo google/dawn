@@ -25,6 +25,9 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+#include "src/utils/windows_with_undefs.h"
+// Comment to prevent reordering.
+
 #include <gtest/gtest.h>
 
 #include "src/dawn/common/WindowsUtils.h"
@@ -64,6 +67,35 @@ TEST(WindowsUtilsTests, UTF8ToWStr) {
 
     // Test three-byte utf8 codepoint
     ASSERT_EQ(L"\x1050", UTF8ToWStr("\xe1\x81\x90"));
+}
+
+TEST(WindowsUtilsTests, VirtualFreeWithRetrySucceedsOnValidAllocation) {
+    void* ptr = VirtualAlloc(nullptr, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    ASSERT_NE(ptr, nullptr);
+
+    EXPECT_TRUE(VirtualFreeWithRetry(ptr));
+}
+
+TEST(WindowsUtilsTests, UnmapViewOfFileWithRetrySucceedsOnValidMapping) {
+    HANDLE mapping =
+        CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, 4096, nullptr);
+    ASSERT_NE(mapping, nullptr);
+
+    void* ptr = MapViewOfFile(mapping, FILE_MAP_ALL_ACCESS, 0, 0, 4096);
+    ASSERT_NE(ptr, nullptr);
+
+    EXPECT_TRUE(UnmapViewOfFileWithRetry(ptr));
+    CloseHandle(mapping);
+}
+
+TEST(WindowsUtilsTests, VirtualFreeWithRetryFailsFastOnInvalidPointer) {
+    EXPECT_FALSE(VirtualFreeWithRetry(nullptr));
+    EXPECT_EQ(GetLastError(), static_cast<DWORD>(ERROR_INVALID_ADDRESS));
+}
+
+TEST(WindowsUtilsTests, UnmapViewOfFileWithRetryFailsFastOnInvalidPointer) {
+    EXPECT_FALSE(UnmapViewOfFileWithRetry(nullptr));
+    EXPECT_EQ(GetLastError(), static_cast<DWORD>(ERROR_INVALID_ADDRESS));
 }
 
 }  // anonymous namespace

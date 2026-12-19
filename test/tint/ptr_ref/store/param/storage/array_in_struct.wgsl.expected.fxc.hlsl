@@ -9,9 +9,7 @@ void v(uint offset, int obj[4]) {
         break;
       }
       S.Store((offset + (v_1 * 4u)), asuint(obj[v_1]));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }

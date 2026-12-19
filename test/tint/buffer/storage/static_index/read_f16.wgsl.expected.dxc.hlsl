@@ -32,9 +32,7 @@ ary_ret v_2(uint offset) {
       }
       Inner v_4 = v((offset + (v_3 * 12u)));
       a[v_3] = v_4;
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   Inner v_5[4] = a;
@@ -56,9 +54,7 @@ ary_ret_1 v_7(uint offset) {
         break;
       }
       a[v_8] = v_6((offset + (v_8 * 16u)));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   matrix<float16_t, 4, 2> v_9[2] = a;
@@ -76,9 +72,7 @@ ary_ret_2 v_10(uint offset) {
         break;
       }
       a[v_11] = asfloat(sb.Load3((offset + (v_11 * 16u))));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   float3 v_12[2] = a;

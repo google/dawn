@@ -34,6 +34,7 @@
 #include "src/dawn/common/DynamicLib.h"
 #include "src/dawn/common/Math.h"
 #include "src/dawn/native/ChainUtils.h"
+#include "src/dawn/native/CmdRefs.h"
 #include "src/dawn/native/DynamicUploader.h"
 #include "src/dawn/native/EnumMaskIterator.h"
 #include "src/dawn/native/Error.h"
@@ -1220,6 +1221,9 @@ MaybeError Texture::ClearTexture(CommandRecordingContext* recordingContext,
                 }
 
                 Extent3D mipSize = GetMipLevelSingleSubresourcePhysicalSize(level, aspects);
+                // TODO(crbug.com/42242045): Revisit needing a local CmdRefs here when factoring the
+                // lazy clearing code.
+                CmdRefs cmdRefs(device->GetNextCmdRefsID());
                 BeginRenderPassCmd beginCmd{};
                 beginCmd.width = mipSize.width;
                 beginCmd.height = mipSize.height;
@@ -1253,11 +1257,12 @@ MaybeError Texture::ClearTexture(CommandRecordingContext* recordingContext,
                 viewDesc.usage = wgpu::TextureUsage::None;
 
                 ColorAttachmentIndex ca0(uint8_t{0});
-                DAWN_TRY_ASSIGN(beginCmd.colorAttachments[ca0].view,
-                                device->CreateTextureView(this, &viewDesc));
+                Ref<TextureViewBase> view;
+                DAWN_TRY_ASSIGN(view, device->CreateTextureView(this, &viewDesc));
+                beginCmd.colorAttachments[ca0].view = cmdRefs.KeepAlive(view.Get());
 
                 RenderPassColorAttachment colorAttachment{};
-                colorAttachment.view = beginCmd.colorAttachments[ca0].view.Get();
+                colorAttachment.view = view.Get();
 
                 beginCmd.colorAttachments[ca0].clearColor = colorAttachment.clearValue = {
                     dClearColor, dClearColor, dClearColor, dClearColor};
@@ -1273,8 +1278,9 @@ MaybeError Texture::ClearTexture(CommandRecordingContext* recordingContext,
                     beginCmd.colorAttachments[ca0].depthSlice = colorAttachment.depthSlice =
                         depthSlice;
 
-                    beginCmd.attachmentState =
+                    Ref<AttachmentState> attachmentState =
                         device->GetOrCreateAttachmentState(Unpack(&passDesc));
+                    beginCmd.attachmentState = cmdRefs.KeepAlive(attachmentState.Get());
 
                     DAWN_TRY(
                         RecordBeginRenderPass(recordingContext, ToBackend(GetDevice()), &beginCmd));
@@ -1342,8 +1348,11 @@ MaybeError Texture::ClearTexture(CommandRecordingContext* recordingContext,
         uint64_t uploadSize = blockInfo.ToBytes(uploadBlocks);
 
         DAWN_TRY(device->GetDynamicUploader()->WithUploadReservation(
-            uploadSize, blockInfo.byteSize, [&](UploadReservation reservation) -> MaybeError {
-                reservation.mappedData.FillBytes(std::byte(uClearColor));
+            uploadSize, blockInfo.byteSize, [&](UploadReservation& reservation) -> MaybeError {
+                reservation.GetMappedData().FillBytes(std::byte(uClearColor));
+
+                StagingBuffer staging;
+                DAWN_TRY_ASSIGN(staging, reservation.FinishWrite());
 
                 std::vector<VkBufferImageCopy> regions;
                 for (uint32_t level = range.baseMipLevel;
@@ -1361,7 +1370,7 @@ MaybeError Texture::ClearTexture(CommandRecordingContext* recordingContext,
                         }
 
                         BufferCopy bufferCopy;
-                        bufferCopy.offset = reservation.offsetInBuffer;
+                        bufferCopy.offset = staging.offsetInBuffer;
                         bufferCopy.blocksPerRow = blocksPerRow;
                         bufferCopy.rowsPerImage = copySize.height;
 
@@ -1377,7 +1386,7 @@ MaybeError Texture::ClearTexture(CommandRecordingContext* recordingContext,
                 }
 
                 device->fn.CmdCopyBufferToImage(
-                    recordingContext->commandBuffer, ToBackend(reservation.buffer)->GetHandle(),
+                    recordingContext->commandBuffer, ToBackend(staging.buffer)->GetHandle(),
                     GetHandle(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                     checked_cast<uint32_t>(regions.size()), regions.data());
                 return {};
@@ -1435,7 +1444,7 @@ ResultOrError<Ref<InternalTexture>> InternalTexture::Create(
     Device* device,
     const UnpackedPtr<TextureDescriptor>& descriptor,
     VkImageUsageFlags extraUsages) {
-    DAWN_TRY(VerifyBaseLevelFootprint(device, *descriptor));
+    DAWN_TRY(VerifyTextureFootprint(device, *descriptor));
     Ref<InternalTexture> texture = AcquireRef(new InternalTexture(device, descriptor));
     DAWN_TRY(texture->Initialize(extraUsages));
     return std::move(texture);
@@ -2285,11 +2294,6 @@ VkImageView TextureView::GetHandle() const {
 
 VkImageView TextureView::GetHandleOrPlaceholder() const {
     return mHandle;
-}
-
-VkImageView TextureView::GetHandleForBGRA8UnormStorage() const {
-    DAWN_ASSERT(mOwnsHandle);
-    return mHandleForBGRA8UnormStorage;
 }
 
 VkImageView TextureView::GetHandleForBGRA8UnormStorageOrPlaceholder() const {

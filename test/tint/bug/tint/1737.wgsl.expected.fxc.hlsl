@@ -14,9 +14,7 @@ void f_inner(uint tint_local_index) {
         break;
       }
       a[v] = 0.0f;
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   {
@@ -27,9 +25,7 @@ void f_inner(uint tint_local_index) {
         break;
       }
       b[v_1] = 0.0f;
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   GroupMemoryBarrierWithGroupSync();

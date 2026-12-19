@@ -80,5 +80,20 @@ TEST_F(MslIROsLogTest, Clone) {
     EXPECT_EQ(inst->Args()[1], cloned->Args()[1]);
 }
 
+TEST_F(MslIROsLogTest, CloneRemapsExternalArgs) {
+    auto* fmt = b.Constant("test %u %i");
+    auto* param = b.FunctionParam("p", ty.u32());
+    auto* let = b.Let("l", 2_i);
+
+    Vector<core::ir::Value*, 3> args = {fmt, param, let->Result()};
+    auto* inst = b.ir.CreateInstruction<OsLog>(b.InstructionResult(ty.void_()), args);
+
+    auto* cloned = clone_ctx.Clone(inst);
+    ASSERT_EQ(3u, cloned->Args().size());
+    EXPECT_EQ(cloned->Args()[0], fmt);
+    EXPECT_EQ(cloned->Args()[1], param);
+    EXPECT_EQ(cloned->Args()[2], let->Result());
+}
+
 }  // namespace
 }  // namespace tint::msl::ir

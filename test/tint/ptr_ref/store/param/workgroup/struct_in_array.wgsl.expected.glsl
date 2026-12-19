@@ -18,9 +18,7 @@ void main_inner(uint tint_local_index) {
         break;
       }
       S[v] = str(0);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   barrier();

@@ -48,7 +48,7 @@ BuiltinCall::~BuiltinCall() = default;
 
 BuiltinCall* BuiltinCall::Clone(core::ir::CloneContext& ctx) {
     auto* new_result = ctx.Clone(Result());
-    auto new_args = ctx.Clone<BuiltinCall::kDefaultNumOperands>(Args());
+    auto new_args = ctx.Remap<BuiltinCall::kDefaultNumOperands>(Args());
     auto* cloned = ctx.ir.CreateInstruction<BuiltinCall>(new_result, func_, new_args);
     cloned->SetExplicitTemplateParams(ExplicitTemplateParams());
     return cloned;

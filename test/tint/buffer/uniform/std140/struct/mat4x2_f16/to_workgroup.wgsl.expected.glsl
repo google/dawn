@@ -43,9 +43,7 @@ S[4] v_14(uint start_byte_offset) {
         break;
       }
       a[v_15] = v_8((start_byte_offset + (v_15 * 128u)));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   return a;
@@ -59,9 +57,7 @@ void f_inner(uint tint_local_index) {
         break;
       }
       w[v_16] = S(0, f16mat4x2(f16vec2(0.0hf), f16vec2(0.0hf), f16vec2(0.0hf), f16vec2(0.0hf)), 0);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   barrier();

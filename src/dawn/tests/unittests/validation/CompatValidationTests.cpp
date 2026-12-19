@@ -1770,6 +1770,106 @@ class CompatTextureViewDimensionValidationTests : public CompatTextureViewValida
         texture.Destroy();
     }
 
+    wgpu::TextureView Create2DLayerView(const wgpu::Texture& texture, uint32_t baseArrayLayer) {
+        wgpu::TextureViewDescriptor viewDesc = {};
+        viewDesc.dimension = wgpu::TextureViewDimension::e2D;
+        viewDesc.baseArrayLayer = baseArrayLayer;
+        viewDesc.arrayLayerCount = 1;
+        return texture.CreateView(&viewDesc);
+    }
+
+    void TestExternalTextureBindingTextureViewDimensions(
+        const uint32_t depth,
+        const wgpu::TextureViewDimension textureBindingViewDimension,
+        const uint32_t baseArrayLayer,
+        bool success) {
+        wgpu::BindGroupLayout layout = utils::MakeBindGroupLayout(
+            device, {{0, wgpu::ShaderStage::Fragment, &utils::kExternalTextureBindingLayout}});
+
+        wgpu::Texture texture = CreateTextureWithViewDimension(
+            depth, wgpu::TextureDimension::e2D, textureBindingViewDimension,
+            wgpu::TextureFormat::RGBA8Unorm, wgpu::TextureUsage::TextureBinding);
+
+        if (success) {
+            utils::MakeBindGroup(device, layout, {{0, Create2DLayerView(texture, baseArrayLayer)}});
+        } else {
+            ASSERT_DEVICE_ERROR(
+                utils::MakeBindGroup(device, layout,
+                                     {{0, Create2DLayerView(texture, baseArrayLayer)}}),
+                HasSubstr("must match textureBindingViewDimension"));
+        }
+
+        texture.Destroy();
+    }
+
+    wgpu::ExternalTextureDescriptor CreateExternalTextureDescriptorWithViews(
+        const wgpu::TextureView& plane0,
+        const wgpu::TextureView& plane1 = nullptr) {
+        static constexpr std::array<float, 12> kPlaceholderMatrix = {};
+        wgpu::ExternalTextureDescriptor desc = {};
+        desc.plane0 = plane0;
+        desc.plane1 = plane1;
+        desc.yuvToRgbConversionMatrix = kPlaceholderMatrix.data();
+        desc.gamutConversionMatrix = kPlaceholderMatrix.data();
+        desc.srcTransferFunctionParameters = kPlaceholderMatrix.data();
+        desc.dstTransferFunctionParameters = kPlaceholderMatrix.data();
+        desc.cropSize = {1, 1};
+        desc.apparentSize = {1, 1};
+        return desc;
+    }
+
+    void TestCreateExternalTextureViewDimensions(
+        const uint32_t depth,
+        const wgpu::TextureViewDimension textureBindingViewDimension,
+        const uint32_t baseArrayLayer,
+        bool success) {
+        wgpu::Texture texture = CreateTextureWithViewDimension(
+            depth, wgpu::TextureDimension::e2D, textureBindingViewDimension,
+            wgpu::TextureFormat::RGBA8Unorm, wgpu::TextureUsage::TextureBinding);
+
+        wgpu::ExternalTextureDescriptor externalDesc =
+            CreateExternalTextureDescriptorWithViews(Create2DLayerView(texture, baseArrayLayer));
+
+        if (success) {
+            device.CreateExternalTexture(&externalDesc);
+        } else {
+            ASSERT_DEVICE_ERROR(device.CreateExternalTexture(&externalDesc),
+                                HasSubstr("must match textureBindingViewDimension"));
+        }
+
+        texture.Destroy();
+    }
+
+    void TestCreateMultiPlanarExternalTextureViewDimensions(
+        const uint32_t plane0Depth,
+        const wgpu::TextureViewDimension plane0BindingViewDimension,
+        const uint32_t plane0BaseArrayLayer,
+        const uint32_t plane1Depth,
+        const wgpu::TextureViewDimension plane1BindingViewDimension,
+        const uint32_t plane1BaseArrayLayer,
+        bool success) {
+        wgpu::Texture plane0Texture = CreateTextureWithViewDimension(
+            plane0Depth, wgpu::TextureDimension::e2D, plane0BindingViewDimension,
+            wgpu::TextureFormat::R8Unorm, wgpu::TextureUsage::TextureBinding);
+        wgpu::Texture plane1Texture = CreateTextureWithViewDimension(
+            plane1Depth, wgpu::TextureDimension::e2D, plane1BindingViewDimension,
+            wgpu::TextureFormat::RG8Unorm, wgpu::TextureUsage::TextureBinding);
+
+        wgpu::ExternalTextureDescriptor externalDesc = CreateExternalTextureDescriptorWithViews(
+            Create2DLayerView(plane0Texture, plane0BaseArrayLayer),
+            Create2DLayerView(plane1Texture, plane1BaseArrayLayer));
+
+        if (success) {
+            device.CreateExternalTexture(&externalDesc);
+        } else {
+            ASSERT_DEVICE_ERROR(device.CreateExternalTexture(&externalDesc),
+                                HasSubstr("must match textureBindingViewDimension"));
+        }
+
+        plane0Texture.Destroy();
+        plane1Texture.Destroy();
+    }
+
     void TestCreateTextureWithViewDimensionImpl(
         const uint32_t depth,
         const wgpu::TextureDimension dimension,
@@ -1939,6 +2039,77 @@ TEST_P(CompatTextureViewDimensionValidationTests, CubeTextureViewDimensionCanNot
     TestStorageBindingTextureViewDimensions(6, wgpu::TextureViewDimension::Cube,
                                             wgpu::TextureViewDimension::e2DArray,
                                             HasFlexibleTextureViews());
+}
+
+// Test binding a 2D texture view to an external texture binding validates
+// textureBindingViewDimension in compatibility mode unless FlexibleTextureViews is enabled.
+TEST_P(CompatTextureViewDimensionValidationTests, ExternalTextureBindingTextureViewDimensions) {
+    // 1-layer 2D textures with default or explicit 2D textureBindingViewDimension are valid.
+    TestExternalTextureBindingTextureViewDimensions(1, wgpu::TextureViewDimension::Undefined, 0,
+                                                    true);
+    TestExternalTextureBindingTextureViewDimensions(1, wgpu::TextureViewDimension::e2D, 0, true);
+
+    // Multi-layer 2D textures default to 2d-array, so a 2D view must fail in compatibility mode.
+    TestExternalTextureBindingTextureViewDimensions(2, wgpu::TextureViewDimension::Undefined, 0,
+                                                    HasFlexibleTextureViews());
+    TestExternalTextureBindingTextureViewDimensions(2, wgpu::TextureViewDimension::Undefined, 1,
+                                                    HasFlexibleTextureViews());
+
+    // 1-layer 2D texture with explicit 2d-array textureBindingViewDimension must fail in
+    // compatibility mode even though arrayLayerCount matches.
+    TestExternalTextureBindingTextureViewDimensions(1, wgpu::TextureViewDimension::e2DArray, 0,
+                                                    HasFlexibleTextureViews());
+
+    // 6-layer cube texture viewed as 2D must fail in compatibility mode.
+    TestExternalTextureBindingTextureViewDimensions(6, wgpu::TextureViewDimension::Cube, 0,
+                                                    HasFlexibleTextureViews());
+}
+
+// Test creating a single-plane ExternalTexture validates textureBindingViewDimension in
+// compatibility mode unless FlexibleTextureViews is enabled.
+TEST_P(CompatTextureViewDimensionValidationTests, CreateExternalTextureViewDimensions) {
+    TestCreateExternalTextureViewDimensions(1, wgpu::TextureViewDimension::Undefined, 0, true);
+    TestCreateExternalTextureViewDimensions(1, wgpu::TextureViewDimension::e2D, 0, true);
+
+    TestCreateExternalTextureViewDimensions(2, wgpu::TextureViewDimension::Undefined, 0,
+                                            HasFlexibleTextureViews());
+    TestCreateExternalTextureViewDimensions(2, wgpu::TextureViewDimension::Undefined, 1,
+                                            HasFlexibleTextureViews());
+    TestCreateExternalTextureViewDimensions(1, wgpu::TextureViewDimension::e2DArray, 0,
+                                            HasFlexibleTextureViews());
+    TestCreateExternalTextureViewDimensions(6, wgpu::TextureViewDimension::Cube, 0,
+                                            HasFlexibleTextureViews());
+}
+
+// Test creating a two-plane ExternalTexture validates textureBindingViewDimension on both planes in
+// compatibility mode unless FlexibleTextureViews is enabled.
+TEST_P(CompatTextureViewDimensionValidationTests, CreateMultiPlanarExternalTextureViewDimensions) {
+    // Both planes valid 2D textures.
+    TestCreateMultiPlanarExternalTextureViewDimensions(1, wgpu::TextureViewDimension::Undefined, 0,
+                                                       1, wgpu::TextureViewDimension::Undefined, 0,
+                                                       true);
+
+    // Invalid plane0, valid plane1.
+    TestCreateMultiPlanarExternalTextureViewDimensions(2, wgpu::TextureViewDimension::Undefined, 0,
+                                                       1, wgpu::TextureViewDimension::Undefined, 0,
+                                                       HasFlexibleTextureViews());
+    TestCreateMultiPlanarExternalTextureViewDimensions(1, wgpu::TextureViewDimension::e2DArray, 0,
+                                                       1, wgpu::TextureViewDimension::Undefined, 0,
+                                                       HasFlexibleTextureViews());
+    TestCreateMultiPlanarExternalTextureViewDimensions(6, wgpu::TextureViewDimension::Cube, 0, 1,
+                                                       wgpu::TextureViewDimension::Undefined, 0,
+                                                       HasFlexibleTextureViews());
+
+    // Valid plane0, invalid plane1.
+    TestCreateMultiPlanarExternalTextureViewDimensions(1, wgpu::TextureViewDimension::Undefined, 0,
+                                                       2, wgpu::TextureViewDimension::Undefined, 1,
+                                                       HasFlexibleTextureViews());
+    TestCreateMultiPlanarExternalTextureViewDimensions(1, wgpu::TextureViewDimension::Undefined, 0,
+                                                       1, wgpu::TextureViewDimension::e2DArray, 0,
+                                                       HasFlexibleTextureViews());
+    TestCreateMultiPlanarExternalTextureViewDimensions(1, wgpu::TextureViewDimension::Undefined, 0,
+                                                       6, wgpu::TextureViewDimension::Cube, 0,
+                                                       HasFlexibleTextureViews());
 }
 
 TEST_P(CompatTextureViewValidationTests, CanNotDrawDifferentAspectSameTextureSameBindGroup) {

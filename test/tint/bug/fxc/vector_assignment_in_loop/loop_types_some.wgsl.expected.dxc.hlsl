@@ -24,9 +24,7 @@ void main() {
       v2i[i] = int(1);
       v2u[i] = 1u;
       v2b[i] = true;
-      {
-        i = asint((asuint(i) + 1u));
-      }
+      i = asint((asuint(i) + 1u));
     }
   }
   int i = int(0);

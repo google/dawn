@@ -34,9 +34,7 @@ kernel void v() {
       v2b[i] = true;
       v3b[i] = true;
       v4b[i] = true;
-      {
-        i = as_type<int>((as_type<uint>(i) + 1u));
-      }
+      i = as_type<int>((as_type<uint>(i) + 1u));
     }
   }
 }

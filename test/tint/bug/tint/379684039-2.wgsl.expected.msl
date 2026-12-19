@@ -42,12 +42,10 @@ kernel void v(const device FSUniforms* _storage [[buffer(0)]], const constant ti
       if ((v_2.y >= (*tint_module_vars._storage).fsUniformData[min((*tint_module_vars.idx), (v_1.tint_array_length_0_0 - 1u))].size.y)) {
         break;
       }
-      {
-        uint const tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint const tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-      }
+      uint const tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint const tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
     }
   }
 }

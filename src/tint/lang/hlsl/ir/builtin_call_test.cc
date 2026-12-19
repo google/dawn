@@ -71,5 +71,19 @@ TEST_F(IR_HlslBuiltinCallTest, CloneWithExplicitParams) {
     EXPECT_THAT(new_b->ExplicitTemplateParams(), testing::ElementsAre(mod.Types().i32()));
 }
 
+TEST_F(IR_HlslBuiltinCallTest, CloneRemapsExternalArgs) {
+    auto* param = b.FunctionParam("p", ty.f32());
+    auto* builtin1 = b.Call<BuiltinCall>(ty.u32(), BuiltinFn::kF32Tof16, param);
+    auto* new_b1 = clone_ctx.Clone(builtin1);
+    ASSERT_EQ(1u, new_b1->Args().size());
+    EXPECT_EQ(new_b1->Args()[0], param);
+
+    auto* let = b.Let("l", 1_f);
+    auto* builtin2 = b.Call<BuiltinCall>(ty.u32(), BuiltinFn::kF32Tof16, let->Result());
+    auto* new_b2 = clone_ctx.Clone(builtin2);
+    ASSERT_EQ(1u, new_b2->Args().size());
+    EXPECT_EQ(new_b2->Args()[0], let->Result());
+}
+
 }  // namespace
 }  // namespace tint::hlsl::ir

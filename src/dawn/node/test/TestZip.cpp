@@ -27,7 +27,7 @@
 
 #include "src/dawn/node/test/TestZip.h"
 
-#include "third_party/zlib/contrib/minizip/zip.h"
+#include "third_party/minizip/src/zip.h"
 
 namespace dawn::node::test {
 

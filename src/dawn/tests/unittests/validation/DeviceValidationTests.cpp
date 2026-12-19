@@ -45,12 +45,15 @@ using ::testing::IsNull;
 using ::testing::MockCppCallback;
 using ::testing::NonEmptySizedString;
 using ::testing::NotNull;
+using ::testing::SizedStringMatches;
+using ::testing::StrictMock;
 using ::testing::WithArgs;
+
+using MockDeviceLostCallback = MockCppCallback<wgpu::DeviceLostCallback<void>*>;
+using MockUncapturedErrorCallback = MockCppCallback<wgpu::UncapturedErrorCallback<void>*>;
 
 class RequestDeviceValidationTest : public ValidationTest {
   protected:
-    using MockDeviceLostCallback = MockCppCallback<wgpu::DeviceLostCallback<void>*>;
-
     void SetUp() override {
         ValidationTest::SetUp();
         DAWN_SKIP_TEST_IF(UsesWire());
@@ -228,6 +231,107 @@ TEST_F(RequestDeviceValidationTest, LowerIsBetter) {
                           mRequestDeviceCallback.Callback());
 }
 
+// Omitted host alignments use the adapter's limit; explicit values must be supported powers of two.
+TEST_F(RequestDeviceValidationTest, HostMappedPointerAlignment) {
+    constexpr wgpu::FeatureName feature = wgpu::FeatureName::HostMappedPointer;
+    wgpu::DeviceDescriptor descriptor;
+    descriptor.requiredFeatureCount = 1;
+    descriptor.requiredFeatures = &feature;
+    auto CheckAlignment = [&](const wgpu::Limits* limits, uint32_t expected) {
+        descriptor.requiredLimits = limits;
+        wgpu::Device testDevice = RequestDeviceSync(descriptor);
+        wgpu::DawnHostMappedPointerLimits actualHost;
+        wgpu::Limits actual;
+        actual.nextInChain = &actualHost;
+        ASSERT_EQ(testDevice.GetLimits(&actual), wgpu::Status::Success);
+        EXPECT_EQ(actualHost.hostMappedPointerAlignment, expected);
+    };
+
+    // Missing limits or a missing extension uses Null's 4096-byte alignment.
+    CheckAlignment(nullptr, 4096u);
+    wgpu::Limits required;
+    CheckAlignment(&required, 4096u);
+
+    // An undefined value also preserves the default; explicit requests are not clamped.
+    wgpu::DawnHostMappedPointerLimits requiredHost;
+    required.nextInChain = &requiredHost;
+    for (uint32_t alignment : {wgpu::kLimitU32Undefined, 4096u, 8192u}) {
+        SCOPED_TRACE(alignment);
+        requiredHost.hostMappedPointerAlignment = alignment;
+        CheckAlignment(&required, alignment == wgpu::kLimitU32Undefined ? 4096u : alignment);
+    }
+
+    // Reject zero, better-than-supported alignments, and non-powers of two.
+    for (uint32_t alignment : {0u, 2048u, 6144u}) {
+        SCOPED_TRACE(alignment);
+        requiredHost.hostMappedPointerAlignment = alignment;
+        EXPECT_CALL(mRequestDeviceCallback,
+                    Call(wgpu::RequestDeviceStatus::Error, IsNull(),
+                         SizedStringMatches(HasSubstr("hostMappedPointerAlignment"))));
+        adapter.RequestDevice(&descriptor, wgpu::CallbackMode::AllowSpontaneous,
+                              mRequestDeviceCallback.Callback());
+    }
+}
+
+// Undefined host limits are accepted without the feature, but explicit requests require it.
+TEST_F(RequestDeviceValidationTest, HostMappedPointerAlignmentRequiresFeature) {
+    wgpu::DawnHostMappedPointerLimits requiredHost;
+    wgpu::Limits required;
+    required.nextInChain = &requiredHost;
+    wgpu::DeviceDescriptor descriptor;
+    descriptor.requiredLimits = &required;
+
+    // The undefined value is valid without the feature and remains undefined in queries.
+    wgpu::Device testDevice = RequestDeviceSync(descriptor);
+    wgpu::DawnHostMappedPointerLimits actualHost;
+    wgpu::Limits actual;
+    actual.nextInChain = &actualHost;
+    ASSERT_EQ(testDevice.GetLimits(&actual), wgpu::Status::Success);
+    EXPECT_EQ(actualHost.hostMappedPointerAlignment, wgpu::kLimitU32Undefined);
+
+    requiredHost.hostMappedPointerAlignment = 8192;
+    EXPECT_CALL(mRequestDeviceCallback,
+                Call(wgpu::RequestDeviceStatus::Error, IsNull(),
+                     SizedStringMatches(HasSubstr("hostMappedPointerAlignment requires"))));
+    adapter.RequestDevice(&descriptor, wgpu::CallbackMode::AllowSpontaneous,
+                          mRequestDeviceCallback.Callback());
+}
+
+// A larger requested alignment applies to both the pointer and buffer size.
+TEST_F(RequestDeviceValidationTest, HostMappedPointerRequestedAlignmentEnforced) {
+    constexpr uint32_t kAlignment = 8192;
+    wgpu::DawnHostMappedPointerLimits requiredHost;
+    requiredHost.hostMappedPointerAlignment = kAlignment;
+    wgpu::Limits required;
+    required.nextInChain = &requiredHost;
+    constexpr wgpu::FeatureName feature = wgpu::FeatureName::HostMappedPointer;
+    wgpu::DeviceDescriptor descriptor;
+    descriptor.requiredLimits = &required;
+    descriptor.requiredFeatureCount = 1;
+    descriptor.requiredFeatures = &feature;
+    wgpu::Device testDevice = RequestDeviceSync(descriptor);
+
+    alignas(kAlignment) std::array<uint8_t, size_t{kAlignment} * 2> allocation = {};
+    wgpu::BufferHostMappedPointer hostPointer;
+    wgpu::BufferDescriptor bufferDesc;
+    bufferDesc.nextInChain = &hostPointer;
+    bufferDesc.usage = wgpu::BufferUsage::CopySrc;
+    MockCppCallback<wgpu::PopErrorScopeCallback<void>*> popCallback;
+    auto CheckBuffer = [&](void* pointer, uint64_t size, wgpu::ErrorType errorType) {
+        hostPointer.pointer = pointer;
+        bufferDesc.size = size;
+        testDevice.PushErrorScope(wgpu::ErrorFilter::Validation);
+        wgpu::Buffer buffer = testDevice.CreateBuffer(&bufferDesc);
+        EXPECT_CALL(popCallback, Call(wgpu::PopErrorScopeStatus::Success, errorType, _));
+        testDevice.PopErrorScope(wgpu::CallbackMode::AllowSpontaneous, popCallback.Callback());
+        buffer.Destroy();
+    };
+    CheckBuffer(allocation.data(), kAlignment, wgpu::ErrorType::NoError);
+    // These satisfy the adapter's 4096-byte alignment, but not the requested 8192-byte alignment.
+    CheckBuffer(allocation.data(), kAlignment / 2, wgpu::ErrorType::Validation);
+    CheckBuffer(&allocation.at(kAlignment / 2), kAlignment, wgpu::ErrorType::Validation);
+}
+
 // Test that if an error occurs when requesting a device, the device lost callback is called
 // appropriately.
 TEST_F(RequestDeviceValidationTest, ErrorTriggersDeviceLost) {
@@ -279,6 +383,82 @@ TEST_F(RequestDeviceValidationTest, ErrorTriggersDeviceLost) {
             // API is called.
             EXPECT_CALL(lostCb, Call(_, wgpu::DeviceLostReason::FailedCreation, _)).Times(1);
             instance.ProcessEvents();
+        }
+    }
+}
+
+// Tests that errors generated after device loss (in Disconnecting, Disconnected, or Destroyed
+// state) do not invoke the uncaptured error callback even before a non-spontaneous device lost
+// callback has completed and cleared callback infos.
+TEST_F(RequestDeviceValidationTest, NoUncapturedErrorAfterLossBeforeDeviceLostCompletes) {
+    enum class LostCase {
+        Disconnecting,
+        Disconnected,
+        Destroyed,
+    };
+    struct LostCaseInfo {
+        LostCase lostCase;
+        const char* name;
+    };
+    static constexpr std::array<LostCaseInfo, 3> kLostCases = {{
+        {LostCase::Disconnecting, "Disconnecting"},
+        {LostCase::Disconnected, "Disconnected"},
+        {LostCase::Destroyed, "Destroyed"},
+    }};
+
+    for (wgpu::CallbackMode mode :
+         {wgpu::CallbackMode::AllowProcessEvents, wgpu::CallbackMode::WaitAnyOnly}) {
+        for (const auto& [lostCase, lostCaseName] : kLostCases) {
+            SCOPED_TRACE(absl::StrFormat("CallbackMode: %s, LostCase: %s", mode, lostCaseName));
+
+            wgpu::DeviceDescriptor descriptor;
+            StrictMock<MockDeviceLostCallback> lostCb;
+            StrictMock<MockUncapturedErrorCallback> errorCb;
+            descriptor.SetDeviceLostCallback(mode, lostCb.Callback());
+            descriptor.SetUncapturedErrorCallback(errorCb.TemplatedCallback(),
+                                                  errorCb.TemplatedCallbackUserdata());
+
+            wgpu::Device testDevice = RequestDeviceSync(descriptor);
+
+            wgpu::DeviceLostReason expectedReason = wgpu::DeviceLostReason::Unknown;
+            switch (lostCase) {
+                case LostCase::Disconnecting:
+                    testDevice.ForceLoss(wgpu::DeviceLostReason::Unknown, "forced loss");
+                    ASSERT_EQ(native::FromAPI(testDevice.Get())->GetState(),
+                              native::DeviceBase::State::Disconnecting);
+                    break;
+                case LostCase::Disconnected:
+                    testDevice.ForceLoss(wgpu::DeviceLostReason::Unknown, "forced loss");
+                    testDevice.Tick();
+                    ASSERT_EQ(native::FromAPI(testDevice.Get())->GetState(),
+                              native::DeviceBase::State::Disconnected);
+                    break;
+                case LostCase::Destroyed:
+                    expectedReason = wgpu::DeviceLostReason::Destroyed;
+                    testDevice.Destroy();
+                    ASSERT_EQ(native::FromAPI(testDevice.Get())->GetState(),
+                              native::DeviceBase::State::Destroyed);
+                    break;
+            }
+
+            // CreateBuffer is a valid call that fails ValidateIsAlive() once lost, routing a
+            // "device is lost" error through HandleError(). Neither it nor InjectError() may call
+            // errorCb (a StrictMock) before the device lost callback runs.
+            wgpu::BufferDescriptor bufferDesc = {};
+            bufferDesc.size = 16;
+            bufferDesc.usage = wgpu::BufferUsage::Uniform;
+            testDevice.CreateBuffer(&bufferDesc);
+            testDevice.InjectError(wgpu::ErrorType::Validation, "validation error");
+            testDevice.InjectError(wgpu::ErrorType::OutOfMemory, "oom error");
+
+            EXPECT_CALL(lostCb, Call(NotNull(), expectedReason, _)).Times(1);
+            if (mode == wgpu::CallbackMode::AllowProcessEvents) {
+                instance.ProcessEvents();
+            } else {
+                wgpu::FutureWaitInfo waitInfo = {testDevice.GetLostFuture()};
+                EXPECT_EQ(instance.WaitAny(1, &waitInfo, 0), wgpu::WaitStatus::Success);
+                EXPECT_TRUE(waitInfo.completed);
+            }
         }
     }
 }

@@ -51,7 +51,6 @@ WireResult Server::DoQueueOnSubmittedWorkDone(Known<WGPUQueue> queue,
                                               Known<WGPUInstance> instance,
                                               Future future) {
     auto userdata = MakeUserdata<QueueWorkDoneUserdata>();
-    userdata->queue = queue.AsHandle();
     userdata->instanceId = instance.id;
     userdata->future = future;
 

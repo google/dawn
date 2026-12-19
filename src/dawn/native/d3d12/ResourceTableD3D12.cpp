@@ -358,8 +358,22 @@ MaybeError ResourceTable::UpdateMetadataBuffer(CommandRecordingContext* recordin
     // Allocate enough space for all the data to modify and schedule the copies.
     return device->GetDynamicUploader()->WithUploadReservation(
         sizeof(uint32_t) * updates.size(), kCopyBufferToBufferOffsetAlignment,
-        [&](UploadReservation reservation) -> MaybeError {
-            Span<uint32_t> stagedData = ReinterpretSpan<uint32_t>(reservation.mappedData);
+        [&](UploadReservation& reservation) -> MaybeError {
+            Span<uint32_t> stagedData = ReinterpretSpan<uint32_t>(reservation.GetMappedData());
+            for (auto [i, update] : Enumerate(updates)) {
+                DAWN_ASSERT((update.data & 0xFFFF0000) == 0);  // Only low 16 bits used for type id
+                if (SamplerIndex samplerIndex = mSlotToSamplerIndex[update.slot];
+                    samplerIndex != kInvalidSamplerIndex) {
+                    // Store sampler index in high 16 bits, type id in low 16 bits
+                    stagedData[i] = update.data | (uint32_t{samplerIndex} << 16);
+                } else {
+                    stagedData[i] = update.data;  // Copy to staged
+                }
+            }
+
+            StagingBuffer staging;
+            DAWN_TRY_ASSIGN(staging, reservation.FinishWrite());
+            ID3D12Resource* uploadResource = ToBackend(staging.buffer)->GetD3D12Resource();
 
             // The metadata buffer will be copied to.
             Buffer* metadataBuffer = ToBackend(GetMetadataBuffer());
@@ -371,20 +385,9 @@ MaybeError ResourceTable::UpdateMetadataBuffer(CommandRecordingContext* recordin
             // Record a CopyBufferRegion for each update
             // TODO(crbug.com/473354062): reduce number of calls by copying contiguous regions
             for (auto [i, update] : Enumerate(updates)) {
-                DAWN_ASSERT((update.data & 0xFFFF0000) == 0);  // Only low 16 bits used for type id
-                if (SamplerIndex samplerIndex = mSlotToSamplerIndex[update.slot];
-                    samplerIndex != kInvalidSamplerIndex) {
-                    // Store sampler index in high 16 bits, type id in low 16 bits
-                    stagedData[i] = update.data | (uint32_t{samplerIndex} << 16);
-                } else {
-                    stagedData[i] = update.data;  // Copy to staged
-                }
-
-                // Copy staged to metadata buffer
                 recordingContext->GetCommandList1()->CopyBufferRegion(
-                    metadataBuffer->GetD3D12Resource(), update.offset,
-                    ToBackend(reservation.buffer)->GetD3D12Resource(),
-                    reservation.offsetInBuffer + i * sizeof(uint32_t), sizeof(uint32_t));
+                    metadataBuffer->GetD3D12Resource(), update.offset, uploadResource,
+                    staging.offsetInBuffer + i * sizeof(uint32_t), sizeof(uint32_t));
             }
 
             // Transition the buffer back to be used as storage as that's how it will be used for

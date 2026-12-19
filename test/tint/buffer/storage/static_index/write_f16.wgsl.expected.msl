@@ -89,9 +89,7 @@ void tint_store_and_preserve_padding_8(device array<Inner, 4>* const target, arr
         break;
       }
       (tint_store_and_preserve_padding_7((&(*target)[v]), value_param[v]));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -105,9 +103,7 @@ void tint_store_and_preserve_padding_6(device array<tint_packed_vec3_f32_array_e
         break;
       }
       (*target)[v_1].packed = packed_float3(value_param[v_1]);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }

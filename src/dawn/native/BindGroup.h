@@ -40,6 +40,7 @@
 #include "src/dawn/common/Math.h"
 #include "src/dawn/native/BindGroupLayout.h"
 #include "src/dawn/native/ChainUtils.h"
+#include "src/dawn/native/CmdRefed.h"
 #include "src/dawn/native/Error.h"
 #include "src/dawn/native/Forward.h"
 #include "src/dawn/native/ObjectBase.h"
@@ -66,7 +67,7 @@ struct BufferBinding {
     uint64_t size = 0;
 };
 
-class BindGroupBase : public ApiObjectBase {
+class BindGroupBase : public ApiObjectBase, public CmdRefed {
   public:
     static Ref<BindGroupBase> MakeError(DeviceBase* device, StringView label);
 

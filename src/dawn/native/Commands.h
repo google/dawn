@@ -30,14 +30,21 @@
 
 #include <array>
 #include <bitset>
-#include <string>
+#include <string_view>
 #include <vector>
 
 #include "src/dawn/common/Constants.h"
-#include "src/dawn/common/Ref.h"
 #include "src/dawn/native/AttachmentState.h"
+#include "src/dawn/native/BindGroup.h"
 #include "src/dawn/native/BindingInfo.h"
 #include "src/dawn/native/BlockInfo.h"
+#include "src/dawn/native/Buffer.h"
+#include "src/dawn/native/BufferTextureCopy.h"
+#include "src/dawn/native/ComputePipeline.h"
+#include "src/dawn/native/QuerySet.h"
+#include "src/dawn/native/RefedByCmd.h"
+#include "src/dawn/native/RenderPipeline.h"
+#include "src/dawn/native/ResourceTable.h"
 #include "src/dawn/native/Texture.h"
 #include "src/dawn/native/dawn_platform.h"
 
@@ -45,12 +52,10 @@ namespace dawn::native {
 
 class CommandAllocator;
 class CommandIterator;
-struct TexelBlockInfo;
-struct TexelCopyTextureInfo;
 
 // Definition of the commands that are present in the CommandIterator given by the
-// CommandBufferBuilder. There are not defined in CommandBuffer.h to break some header
-// dependencies: Ref<Object> needs Object to be defined.
+// CommandBufferBuilder. They are not defined in CommandBuffer.h to break some header
+// dependencies: RefedByCmd<Object> needs Object to be defined.
 
 enum class Command : uint32_t {
     BeginComputePass,
@@ -95,57 +100,39 @@ enum class Command : uint32_t {
 };
 
 struct TimestampWrites {
-    TimestampWrites();
-    ~TimestampWrites();
-
-    Ref<QuerySetBase> querySet;
+    RefedByCmd<QuerySetBase> querySet;
     QueryIndex beginningOfPassWriteIndex = kQuerySetIndexUndefinedTyped;
     QueryIndex endOfPassWriteIndex = kQuerySetIndexUndefinedTyped;
 };
 
 struct BeginComputePassCmd {
-    BeginComputePassCmd();
-    ~BeginComputePassCmd();
-
     TimestampWrites timestampWrites;
-    std::string label;
+    size_t labelLength = 0;
 };
 
 struct BeginOcclusionQueryCmd {
-    BeginOcclusionQueryCmd();
-    ~BeginOcclusionQueryCmd();
-
-    Ref<QuerySetBase> querySet;
+    RefedByCmd<QuerySetBase> querySet;
     QueryIndex queryIndex = kQuerySetIndexUndefinedTyped;
 };
 
 struct RenderPassColorAttachmentInfo {
-    RenderPassColorAttachmentInfo();
-    ~RenderPassColorAttachmentInfo();
-
-    Ref<TextureViewBase> view;
+    RefedByCmd<TextureViewBase> view;
     uint32_t depthSlice = 0;
-    Ref<TextureViewBase> resolveTarget;
+    RefedByCmd<TextureViewBase> resolveTarget;
     wgpu::LoadOp loadOp = wgpu::LoadOp::Undefined;
     wgpu::StoreOp storeOp = wgpu::StoreOp::Undefined;
     dawn::native::Color clearColor = {};
 };
 
 struct RenderPassStorageAttachmentInfo {
-    RenderPassStorageAttachmentInfo();
-    ~RenderPassStorageAttachmentInfo();
-
-    Ref<TextureViewBase> storage;
+    RefedByCmd<TextureViewBase> storage;
     wgpu::LoadOp loadOp = wgpu::LoadOp::Undefined;
     wgpu::StoreOp storeOp = wgpu::StoreOp::Undefined;
     dawn::native::Color clearColor = {};
 };
 
 struct RenderPassDepthStencilAttachmentInfo {
-    RenderPassDepthStencilAttachmentInfo();
-    ~RenderPassDepthStencilAttachmentInfo();
-
-    Ref<TextureViewBase> view;
+    RefedByCmd<TextureViewBase> view;
     wgpu::LoadOp depthLoadOp = wgpu::LoadOp::Undefined;
     wgpu::StoreOp depthStoreOp = wgpu::StoreOp::Undefined;
     wgpu::LoadOp stencilLoadOp = wgpu::LoadOp::Undefined;
@@ -178,10 +165,7 @@ struct RenderAreaRect {
 };
 
 struct BeginRenderPassCmd {
-    BeginRenderPassCmd();
-    ~BeginRenderPassCmd();
-
-    Ref<AttachmentState> attachmentState;
+    RefedByCmd<AttachmentState> attachmentState;
     PerColorAttachment<RenderPassColorAttachmentInfo> colorAttachments;
     RenderPassDepthStencilAttachmentInfo depthStencilAttachment;
 
@@ -201,68 +185,54 @@ struct BeginRenderPassCmd {
     ResolveRect resolveRect;
     bool msaaRenderToSingleSampled = false;
 
-    Ref<QuerySetBase> occlusionQuerySet;
+    RefedByCmd<QuerySetBase> occlusionQuerySet;
     TimestampWrites timestampWrites;
-    std::string label;
+    size_t labelLength = 0;
 };
 
-struct BufferCopy {
-    BufferCopy();
-    BufferCopy(BufferCopy&&);
-    BufferCopy& operator=(BufferCopy&&);
-    ~BufferCopy();
+struct BufferCopyCmd {
+    BufferCopy ToSpec() const;
 
-    Ref<BufferBase> buffer;
+    RefedByCmd<BufferBase> buffer;
     uint64_t offset = 0;
     BlockCount blocksPerRow = BlockCount(0u);
     BlockCount rowsPerImage = BlockCount(0u);
 };
 
-struct TextureCopy {
-    TextureCopy();
-    TextureCopy(const TextureCopy&);
-    TextureCopy& operator=(const TextureCopy&);
-    TextureCopy(TextureCopy&&);
-    TextureCopy& operator=(TextureCopy&&);
-    ~TextureCopy();
+struct TextureCopyCmd {
+    TextureCopy ToSpec() const;
 
-    Ref<TextureBase> texture;
+    RefedByCmd<TextureBase> texture;
     uint32_t mipLevel = 0;
     TexelOrigin3D origin;  // Texels / array layer
     Aspect aspect = Aspect::None;
 };
 
-// Returns the TexelBlockInfo for t's texture and aspect
-const TexelBlockInfo& GetBlockInfo(const TextureCopy& t);
-
 struct CopyBufferToBufferCmd {
-    CopyBufferToBufferCmd();
-    ~CopyBufferToBufferCmd();
-
-    Ref<BufferBase> source;
+    RefedByCmd<BufferBase> source;
     uint64_t sourceOffset = 0;
-    Ref<BufferBase> destination;
+    RefedByCmd<BufferBase> destination;
     uint64_t destinationOffset = 0;
     uint64_t size = 0;
 };
 
 struct CopyBufferToTextureCmd {
-    BufferCopy source;
-    TextureCopy destination;
+    BufferCopyCmd source;
+    TextureCopyCmd destination;
     // TODO(https://issues.chromium.org/424536624): Use BlockCount instead of TexelCount.
     TexelExtent3D copySize;
 };
 
 struct CopyTextureToBufferCmd {
-    TextureCopy source;
-    BufferCopy destination;
+    TextureCopyCmd source;
+    BufferCopyCmd destination;
     // TODO(https://issues.chromium.org/424536624): Use BlockCount instead of TexelCount.
     TexelExtent3D copySize;
 };
 
 struct CopyTextureToTextureCmd {
-    TextureCopy source;
-    TextureCopy destination;
+    TextureCopyCmd source;
+    TextureCopyCmd destination;
     // TODO(https://issues.chromium.org/424536624): Use BlockCount instead of TexelCount.
     TexelExtent3D copySize;
 };
@@ -274,10 +244,7 @@ struct DispatchCmd {
 };
 
 struct DispatchIndirectCmd {
-    DispatchIndirectCmd();
-    ~DispatchIndirectCmd();
-
-    Ref<BufferBase> indirectBuffer;
+    RefedByCmd<BufferBase> indirectBuffer;
     uint64_t indirectOffset = 0;
 };
 
@@ -297,55 +264,37 @@ struct DrawIndexedCmd {
 };
 
 struct DrawIndirectCmd {
-    DrawIndirectCmd();
-    ~DrawIndirectCmd();
-
-    Ref<BufferBase> indirectBuffer;
+    RefedByCmd<BufferBase> indirectBuffer;
     uint64_t indirectOffset = 0;
 };
 
 struct DrawIndexedIndirectCmd : DrawIndirectCmd {};
 
 struct MultiDrawIndirectCmd {
-    MultiDrawIndirectCmd();
-    ~MultiDrawIndirectCmd();
-
-    Ref<BufferBase> indirectBuffer;
+    RefedByCmd<BufferBase> indirectBuffer;
     uint64_t indirectOffset = 0;
     uint32_t maxDrawCount = 0;
-    Ref<BufferBase> drawCountBuffer;
+    RefedByCmd<BufferBase> drawCountBuffer;
     uint64_t drawCountOffset = 0;
 };
 
 struct MultiDrawIndexedIndirectCmd : MultiDrawIndirectCmd {};
 
-struct EndComputePassCmd {
-    EndComputePassCmd();
-    ~EndComputePassCmd();
-};
+struct EndComputePassCmd {};
 
 struct EndOcclusionQueryCmd {
-    EndOcclusionQueryCmd();
-    ~EndOcclusionQueryCmd();
-
-    Ref<QuerySetBase> querySet;
+    RefedByCmd<QuerySetBase> querySet;
     QueryIndex queryIndex = kQuerySetIndexUndefinedTyped;
 };
 
-struct EndRenderPassCmd {
-    EndRenderPassCmd();
-    ~EndRenderPassCmd();
-};
+struct EndRenderPassCmd {};
 
 struct ExecuteBundlesCmd {
     size_t count = 0;
 };
 
 struct ClearBufferCmd {
-    ClearBufferCmd();
-    ~ClearBufferCmd();
-
-    Ref<BufferBase> buffer;
+    RefedByCmd<BufferBase> buffer;
     uint64_t offset = 0;
     uint64_t size = 0;
 };
@@ -363,28 +312,19 @@ struct PushDebugGroupCmd {
 };
 
 struct ResolveQuerySetCmd {
-    ResolveQuerySetCmd();
-    ~ResolveQuerySetCmd();
-
-    Ref<QuerySetBase> querySet;
+    RefedByCmd<QuerySetBase> querySet;
     QueryIndex firstQuery = kQuerySetIndexUndefinedTyped;
     QueryIndex queryCount = QueryIndex(0u);
-    Ref<BufferBase> destination;
+    RefedByCmd<BufferBase> destination;
     uint64_t destinationOffset = 0;
 };
 
 struct SetComputePipelineCmd {
-    SetComputePipelineCmd();
-    ~SetComputePipelineCmd();
-
-    Ref<ComputePipelineBase> pipeline;
+    RefedByCmd<ComputePipelineBase> pipeline;
 };
 
 struct SetRenderPipelineCmd {
-    SetRenderPipelineCmd();
-    ~SetRenderPipelineCmd();
-
-    Ref<RenderPipelineBase> pipeline;
+    RefedByCmd<RenderPipelineBase> pipeline;
 };
 
 struct SetStencilReferenceCmd {
@@ -412,90 +352,64 @@ struct SetBlendConstantCmd {
 };
 
 struct SetBindGroupCmd {
-    SetBindGroupCmd();
-    ~SetBindGroupCmd();
-
     BindGroupIndex index = BindGroupIndex(0u);
-    Ref<BindGroupBase> group;
-    DynamicOffsetsIndex dynamicOffsetCount{};
+    RefedByCmd<BindGroupBase> group;
+    DynamicOffsetsIndex dynamicOffsetCount;
 };
 
 struct SetImmediatesCmd {
-    SetImmediatesCmd();
-    ~SetImmediatesCmd();
-
     uint32_t offset = 0;
     size_t size = 0;
 };
 
 struct SetIndexBufferCmd {
-    SetIndexBufferCmd();
-    ~SetIndexBufferCmd();
-
-    Ref<BufferBase> buffer;
+    RefedByCmd<BufferBase> buffer;
     wgpu::IndexFormat format = wgpu::IndexFormat::Undefined;
     uint64_t offset = 0;
     uint64_t size = 0;
 };
 
 struct SetVertexBufferCmd {
-    SetVertexBufferCmd();
-    ~SetVertexBufferCmd();
-
     VertexBufferSlot slot;
-    Ref<BufferBase> buffer;
+    RefedByCmd<BufferBase> buffer;
     uint64_t offset = 0;
     uint64_t size = 0;
 };
 
 struct SetResourceTableCmd {
-    SetResourceTableCmd();
-    ~SetResourceTableCmd();
-
-    Ref<ResourceTableBase> table;
+    RefedByCmd<ResourceTableBase> table;
 };
 
 struct SetResourceUsageCmd {
-    SetResourceUsageCmd();
-    ~SetResourceUsageCmd();
-
-    Ref<ResourceTableBase> table;
-    Ref<BufferBase> buffer;
-    Ref<TextureBase> texture;
+    RefedByCmd<ResourceTableBase> table;
+    RefedByCmd<BufferBase> buffer;
+    RefedByCmd<TextureBase> texture;
     wgpu::ResourceTableUsage usage;
 };
 
 struct WriteBufferCmd {
-    WriteBufferCmd();
-    ~WriteBufferCmd();
-
-    Ref<BufferBase> buffer;
+    RefedByCmd<BufferBase> buffer;
     uint64_t offset = 0;
     size_t size = 0;
 };
 
 struct WriteTimestampCmd {
-    WriteTimestampCmd();
-    ~WriteTimestampCmd();
-
-    Ref<QuerySetBase> querySet;
+    RefedByCmd<QuerySetBase> querySet;
     QueryIndex queryIndex = kQuerySetIndexUndefinedTyped;
 };
-
-// This needs to be called before the CommandIterator is freed so that the Ref<> present in
-// the commands have a chance to run their destructor and remove internal references.
-class CommandIterator;
-void FreeCommands(CommandIterator* commands);
 
 // Helper function to allow skipping over a command when it is unimplemented, while still
 // consuming the correct amount of data from the command iterator.
 void SkipCommand(CommandIterator* commands, Command type);
 
-// Helper function to copy a wgpu::StringView into the command stream, writing out its size.
+// Helper function to copy a std::string_view into the command stream as a null-terminated string,
+// writing out its stored byte length (0 if empty). Returns a view of the copied string excluding
+// the trailing null terminator (which is guaranteed to sit at data()[size()]).
 std::string_view AddNullTerminatedString(CommandAllocator* allocator,
                                          std::string_view s,
                                          size_t* length);
-// Mirror function that gets the same string back as a null-terminated string_view.
+// Mirror function that gets the same string back (null-terminated at data()[size()], with size()
+// excluding the null terminator). Returns "" when length is 0.
 std::string_view NextNullTerminatedString(CommandIterator* iterator, size_t length);
 
 }  // namespace dawn::native

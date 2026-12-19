@@ -141,12 +141,6 @@ void PlatformFunctions::EnsureAgilitySDKDeviceFactory() {
     // This helper is invoked exactly once by Initialize().
     DAWN_CHECK(!mDeviceFactory);
 
-    if (!IsWindowsDeveloperModeEnabled()) {
-        dawn::InfoLog() << "[AgilitySDK] Developer Mode is not enabled; skipping Agility SDK "
-                           "device factory creation.";
-        return;
-    }
-
     // d3d12GetInterface must be available when building with Agility SDK.
     // TODO(crbug.com/517940507): Gracefully handle when D3D12GetInterface is not available.
     DAWN_CHECK(d3d12GetInterface != nullptr);
@@ -160,7 +154,7 @@ void PlatformFunctions::EnsureAgilitySDKDeviceFactory() {
         baseDir = std::move(*moduleDirectory);
     }
     std::string sdkPath = std::move(baseDir) + "D3D12" + GetPathSeparator();
-    DAWN_CHECK(SUCCEEDED(sdkConfig1->CreateDeviceFactory(D3D12_PREVIEW_SDK_VERSION, sdkPath.c_str(),
+    DAWN_CHECK(SUCCEEDED(sdkConfig1->CreateDeviceFactory(D3D12_SDK_VERSION, sdkPath.c_str(),
                                                          IID_PPV_ARGS(&mDeviceFactory))));
 
     // Allow the factory to return an existing compatible device rather than
@@ -172,21 +166,7 @@ void PlatformFunctions::EnsureAgilitySDKDeviceFactory() {
     // Obtain the device configuration interface for root signature operations.
     DAWN_CHECK(SUCCEEDED(mDeviceFactory.As(&mDeviceConfiguration)));
 
-    // Must enable experimental shader models for SM 6.10 to use D3D12 LinAlg while it's still in
-    // Preview. This must be done before the device is created via the factory.
-    {
-        UUID features[] = {D3D12ExperimentalShaderModels};
-        HRESULT hr = mDeviceFactory->EnableExperimentalFeatures(_countof(features), features,
-                                                                nullptr, nullptr);
-        if (FAILED(hr)) {
-            dawn::InfoLog() << "[AgilitySDK] D3D12ExperimentalShaderModels, needed for LinAlg, is "
-                               "not supported, either because it's unrecognized, or Developer Mode "
-                               "is not enabled, or some other reason.";
-            return;
-        }
-    }
-
-    dawn::InfoLog() << "[AgilitySDK] active: SDK version = " << D3D12_PREVIEW_SDK_VERSION;
+    dawn::InfoLog() << "[AgilitySDK] active: SDK version = " << D3D12_SDK_VERSION;
 }
 #endif  // DAWN_USE_AGILITY_SDK
 

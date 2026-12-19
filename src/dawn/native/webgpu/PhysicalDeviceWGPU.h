@@ -64,6 +64,7 @@ class PhysicalDevice : public PhysicalDeviceBase {
     void SetupBackendAdapterToggles(dawn::platform::Platform* platform,
                                     TogglesState* adapterToggles) const override;
     void SetupBackendDeviceToggles(dawn::platform::Platform* platform,
+                                   const FeaturesSet& requiredFeatures,
                                    TogglesState* deviceToggles) const override;
     ResultOrError<Ref<DeviceBase>> CreateDeviceImpl(
         AdapterBase* adapter,

@@ -10,14 +10,14 @@ void foo() {
         break;
       }
       int x = asint(output.Load((0u + (min(uint(i), 9u) * 4u))));
-      {
-        uint tint_low_inc = (tint_loop_idx.x - 1u);
-        tint_loop_idx.x = tint_low_inc;
-        uint tint_carry = uint((tint_low_inc == 4294967295u));
-        tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
-        int x_1 = asint(output.Load((0u + (min(uint(x), 9u) * 4u))));
-        i = asint((asuint(i) + asuint(x_1)));
-        if ((i > int(10))) { break; }
+      uint tint_low_inc = (tint_loop_idx.x - 1u);
+      tint_loop_idx.x = tint_low_inc;
+      uint tint_carry = uint((tint_low_inc == 4294967295u));
+      tint_loop_idx.y = (tint_loop_idx.y - tint_carry);
+      int x_1 = asint(output.Load((0u + (min(uint(x), 9u) * 4u))));
+      i = asint((asuint(i) + asuint(x_1)));
+      if ((i > int(10))) {
+        break;
       }
     }
   }

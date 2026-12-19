@@ -30,6 +30,7 @@
 #include <utility>
 
 #include "src/dawn/common/MutexProtected.h"
+#include "src/dawn/common/WindowsUtils.h"
 #include "src/dawn/tests/MockCallback.h"
 #include "src/dawn/tests/end2end/BufferHostMappedPointerTests.h"
 #include "src/utils/log.h"
@@ -58,7 +59,7 @@ class VMBackend : public BufferHostMappedPointerTestBackend {
 
         Populate(ptr);
 
-        auto DeallocMemory = [=]() { VirtualFree(ptr, 0, MEM_RELEASE); };
+        auto DeallocMemory = [=]() { EXPECT_TRUE(VirtualFreeWithRetry(ptr)); };
 
         wgpu::BufferHostMappedPointer hostMappedDesc;
         hostMappedDesc.pointer = ptr;
@@ -138,7 +139,7 @@ class MMapBackend : public BufferHostMappedPointerTestBackend {
 
         auto DeallocMemory = [=]() {
             // Cleanup mapping, handles, and file.
-            EXPECT_TRUE(UnmapViewOfFile(ptr));
+            EXPECT_TRUE(UnmapViewOfFileWithRetry(ptr));
             CloseHandle(fileMappingHandle);
             CloseHandle(tmpFileHandle);
             EXPECT_TRUE(DeleteFile(tmpFileName));
@@ -201,7 +202,7 @@ class NamedSharedMemoryBackend : public BufferHostMappedPointerTestBackend {
 
         auto DeallocMemory = [=]() {
             // Cleanup mapping and handle.
-            EXPECT_TRUE(UnmapViewOfFile(ptr));
+            EXPECT_TRUE(UnmapViewOfFileWithRetry(ptr));
             CloseHandle(sharedMemoryHandle);
         };
 

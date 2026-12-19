@@ -333,6 +333,7 @@ dawn_test("dawn_unittests") {
     "unittests/native/BufferBaseTests.cpp",
     "unittests/native/BufferTextureCopyOversizedRowTests.cpp",
     "unittests/native/CacheRequestTests.cpp",
+    "unittests/native/CmdRefsTests.cpp",
     "unittests/native/CommandBufferEncodingTests.cpp",
     "unittests/native/CreatePipelineAsyncEventTests.cpp",
     "unittests/native/DestroyObjectTests.cpp",
@@ -349,6 +350,7 @@ dawn_test("dawn_unittests") {
     "unittests/native/StreamTests.cpp",
     "unittests/validation/BindGroupValidationTests.cpp",
     "unittests/validation/BufferValidationTests.cpp",
+    "unittests/validation/CommandBufferLifetimeTests.cpp",
     "unittests/validation/CommandBufferValidationTests.cpp",
     "unittests/validation/CompatValidationTests.cpp",
     "unittests/validation/ComputeIndirectValidationTests.cpp",
@@ -459,6 +461,7 @@ dawn_test("dawn_unittests") {
     sources += [
       "unittests/validation/YCbCrValidationTests.cpp",
       "unittests/vulkan/MemoryTypeSelectorTests.cpp",
+      "unittests/vulkan/VulkanInfoTests.cpp",
     ]
 
     if (is_chromeos || is_linux) {
@@ -487,9 +490,9 @@ dawn_test("dawn_unittests") {
       "${dawn_root}/src/dawn/node/standalone:event_loop",
       "${dawn_root}/src/dawn/node/standalone:file_bundle",
       "${dawn_root}/src/dawn/node/standalone:polyfills",
+      "//third_party/minizip",
       "//third_party/v8/src:v8",
       "//third_party/v8/src:v8_libplatform",
-      "//third_party/zlib:minizip",
     ]
   }
 
@@ -714,6 +717,7 @@ source_set("end2end_tests_sources") {
     "end2end/ShaderBuiltinPartialConstArgsErrorTests.cpp",
     "end2end/ShaderF16Tests.cpp",
     "end2end/ShaderIOPolyfillTests.cpp",
+    "end2end/ShaderMatrixLowering.cpp",
     "end2end/ShaderModuleCachingTests.cpp",
     "end2end/ShaderPoisonTests.cpp",
     "end2end/ShaderPrintTests.cpp",
@@ -954,6 +958,7 @@ source_set("white_box_tests_sources") {
       "white_box/GLDeferredWorkTests.cpp",
       "white_box/GLFramebufferCompletenessTests.cpp",
       "white_box/GLGraphicsResetTests.cpp",
+      "white_box/GLMakeCurrentTests.cpp",
       "white_box/GLTextureWrappingTests.cpp",
       "white_box/GLUncheckedErrorTests.cpp",
     ]

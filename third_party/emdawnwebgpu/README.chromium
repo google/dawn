@@ -1,0 +1,21 @@
+Name: Emscripten WebGPU bindings (emdawnwebgpu)
+Short Name: emdawnwebgpu
+URL: https://github.com/emscripten-core/emscripten
+Version: N/A
+Date: 2024-07-02
+Revision: 0c504193efb3d0b51d30c07895544b29cbad1950
+Update Mechanism: Static.HardFork (https://crbug.com/595422462)
+License: MIT, NCSA
+License File: LICENSE
+Security Critical: no
+Shipped: no
+CPEPrefix: unknown
+
+Description:
+Dawn's Emscripten WebGPU bindings implementing `<webgpu/webgpu.h>` on top of
+the browser WebGPU JS API for standalone Dawn Wasm builds.
+
+Local Modifications:
+Permanent hard fork of Emscripten's WebGPU bindings, adapted to use generated
+`dawn.json` bindings, C++ atomic refcounting, Closure Compiler externs, and
+standardized `webgpu.h` APIs.

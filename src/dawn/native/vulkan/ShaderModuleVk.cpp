@@ -273,17 +273,6 @@ ResultOrUnknownError<ShaderModule::ModuleAndSpirv> ShaderModule::GetHandleAndSpi
     req.tintOptions.disable_workgroup_init =
         GetDevice()->IsToggleEnabled(Toggle::DisableWorkgroupInit);
 
-    req.tintOptions.workarounds.polyfill_float_negation =
-        GetDevice()->IsToggleEnabled(Toggle::VulkanPolyfillFloatNegation);
-
-    // These polyfills all relate to incorrect backend optimization of fabs.
-    // See: crbug.com/93692702
-    if (GetDevice()->IsToggleEnabled(Toggle::VulkanPolyfillFloatAbs)) {
-        req.tintOptions.workarounds.polyfill_float_abs = true;
-        req.tintOptions.workarounds.polyfill_length_scalar_float = true;
-        req.tintOptions.workarounds.polyfill_distance_scalar_float = true;
-    }
-
     req.tintOptions.disable_polyfill_integer_div_mod =
         GetDevice()->IsToggleEnabled(Toggle::DisablePolyfillsOnIntegerDivisonAndModulo);
 
@@ -356,6 +345,8 @@ ResultOrUnknownError<ShaderModule::ModuleAndSpirv> ShaderModule::GetHandleAndSpi
         GetDevice()->IsToggleEnabled(Toggle::VulkanScalarizeClipDistances);
     req.tintOptions.workarounds.guard_sample_rate_fragment_shaders =
         GetDevice()->IsToggleEnabled(Toggle::VulkanGuardSampleRateFragmentShaders);
+    req.tintOptions.workarounds.guard_subgroup_fragment_shaders =
+        GetDevice()->IsToggleEnabled(Toggle::VulkanGuardSubgroupFragmentShaders);
 
     req.tintOptions.workarounds.polyfill_saturate_as_min_max_f16 =
         GetDevice()->IsToggleEnabled(Toggle::SaturateAsMinMaxF16);
@@ -379,6 +370,10 @@ ResultOrUnknownError<ShaderModule::ModuleAndSpirv> ShaderModule::GetHandleAndSpi
     req.tintOptions.workarounds.polyfill_nested_aggregate_construct =
         GetDevice()->IsToggleEnabled(Toggle::VulkanPolyfillNestedAggregateConstruct);
     req.tintOptions.workarounds.polyfill_pow = GetDevice()->IsToggleEnabled(Toggle::PolyfillPow);
+    req.tintOptions.workarounds.disguise_transpose_matrix_multiply =
+        GetDevice()->IsToggleEnabled(Toggle::VulkanDisguiseTransposeMatrixMultiply);
+    req.tintOptions.workarounds.polyfill_bool_vec_construct =
+        GetDevice()->IsToggleEnabled(Toggle::VulkanPolyfillBoolVecConstruct);
 
     req.tintOptions.workarounds.pass_matrix_by_pointer =
         GetDevice()->IsToggleEnabled(Toggle::VulkanPassMatrixByPointer);
@@ -397,15 +392,28 @@ ResultOrUnknownError<ShaderModule::ModuleAndSpirv> ShaderModule::GetHandleAndSpi
         req.tintOptions.depth_range_offsets = {offsetStartBytes,
                                                offsetStartBytes + kImmediateElementByteSize};
     }
-    if (GetDevice()->IsToggleEnabled(Toggle::VulkanGuardControlFlowConditions)) {
-        req.tintOptions.workarounds.guard_control_flow_conditions = true;
-        if (req.stage == SingleShaderStage::Compute) {
-            req.tintOptions.non_constant_zero_offset = GetImmediateByteOffsetInPipeline(
-                &ComputeImmediates::nonConstantZero, in.immediateMask);
-        } else {
-            req.tintOptions.non_constant_zero_offset = GetImmediateByteOffsetInPipeline(
-                &RenderImmediates::nonConstantZero, in.immediateMask);
-        }
+
+    req.tintOptions.workarounds.guard_control_flow_conditions =
+        GetDevice()->IsToggleEnabled(Toggle::GuardControlFlowConditions);
+    req.tintOptions.workarounds.split_large_blocks =
+        GetDevice()->IsToggleEnabled(Toggle::VulkanSplitLargeBlocks);
+    req.tintOptions.workarounds.split_entry_block_for_large_arrays =
+        GetDevice()->IsToggleEnabled(Toggle::SplitEntryBlockForLargeArrays);
+    req.tintOptions.workarounds.guard_conversions_and_bitcasts =
+        GetDevice()->IsToggleEnabled(Toggle::GuardConversionsAndBitcasts);
+    req.tintOptions.workarounds.guard_u32_div_mod =
+        GetDevice()->IsToggleEnabled(Toggle::GuardU32DivMod);
+    req.tintOptions.workarounds.guard_subgroup_matrix_operands =
+        req.stage == SingleShaderStage::Compute &&
+        GetDevice()->IsToggleEnabled(Toggle::GuardSubgroupMatrixOperands);
+    req.tintOptions.workarounds.wrap_large_array_variables =
+        GetDevice()->IsToggleEnabled(Toggle::WrapLargeArrayVariables);
+    if (req.stage == SingleShaderStage::Compute) {
+        req.tintOptions.non_constant_zero_offset = GetImmediateByteOffsetInPipelineIfAny(
+            &ComputeImmediates::nonConstantZero, in.immediateMask);
+    } else {
+        req.tintOptions.non_constant_zero_offset = GetImmediateByteOffsetInPipelineIfAny(
+            &RenderImmediates::nonConstantZero, in.immediateMask);
     }
 
     req.limits = LimitsForCompilationRequest::Create(GetDevice()->GetLimits().v1);

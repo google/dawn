@@ -46,9 +46,7 @@ void comp_main_inner(uvec3 v_3) {
         break;
       }
       if ((i == index)) {
-        {
-          i = (i + 1u);
-        }
+        i = (i + 1u);
         continue;
       }
       uint v_6 = i;
@@ -69,9 +67,7 @@ void comp_main_inner(uvec3 v_3) {
         cVel = (cVel + vel);
         cVelCount = int((uint(cVelCount) + 1u));
       }
-      {
-        i = (i + 1u);
-      }
+      i = (i + 1u);
     }
   }
   if ((cMassCount > 0)) {

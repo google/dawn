@@ -14,9 +14,7 @@ void compute_main_inner(uint tint_local_index) {
       }
       uint v_1 = 0u;
       InterlockedExchange(wg[v], 0u, v_1);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
   GroupMemoryBarrierWithGroupSync();

@@ -20,9 +20,7 @@ void v_1(uint offset, Inner obj[4]) {
       }
       Inner v_3 = obj[v_2];
       v((offset + (v_2 * 8u)), v_3);
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }
@@ -36,9 +34,7 @@ void v_4(uint offset, float3 obj[2]) {
         break;
       }
       sb.Store3((offset + (v_5 * 16u)), asuint(obj[v_5]));
-      {
-        idx = (idx + 1u);
-      }
+      idx = (idx + 1u);
     }
   }
 }

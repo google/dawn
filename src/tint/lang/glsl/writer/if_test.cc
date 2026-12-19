@@ -303,5 +303,37 @@ void main() {
 )");
 }
 
+TEST_F(GlslWriterTest, IfMutatesVarLoadedBeforeIf) {
+    auto* func = b.ComputeFunction("main");
+    b.Append(func->Block(), [&] {
+        auto* x = b.Var("x", 1_i);
+        auto* cond = b.Var("cond", true);
+        auto* val = b.Load(x);
+        auto* if_ = b.If(b.Load(cond));
+        b.Append(if_->True(), [&] {
+            b.Store(x, 42_i);
+            b.ExitIf(if_);
+        });
+        b.Let("res", val);
+        b.Return(func);
+    });
+
+    auto result = Generate();
+    ASSERT_EQ(result, Success) << result.Failure().reason << output_.glsl;
+
+    EXPECT_EQ(output_.glsl, GlslHeader() + R"(
+layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
+void main() {
+  int x = 1;
+  bool cond = true;
+  int v = x;
+  if (cond) {
+    x = 42;
+  }
+  int res = v;
+}
+)");
+}
+
 }  // namespace
 }  // namespace tint::glsl::writer

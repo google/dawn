@@ -12,9 +12,7 @@ void main() {
         break;
       }
       some_loop_body();
-      {
-        i = int((uint(i) + 1u));
-      }
+      i = int((uint(i) + 1u));
     }
   }
 }

@@ -60,6 +60,7 @@ bool IsFeatureSupported(WGPUFeatureName feature) {
         case WGPUFeatureName_SharedTextureMemoryDXGISharedHandle:
         case WGPUFeatureName_SharedTextureMemoryD3D11Texture2D:
         case WGPUFeatureName_SharedTextureMemoryDXGIY410:
+        case WGPUFeatureName_SharedTextureMemoryDXGIY210:
         case WGPUFeatureName_SharedTextureMemoryD3D12Resource:
         case WGPUFeatureName_SharedTextureMemoryIOSurface:
         case WGPUFeatureName_SharedTextureMemoryEGLImage:
@@ -85,6 +86,7 @@ bool IsFeatureSupported(WGPUFeatureName feature) {
         case WGPUFeatureName_DepthClipControl:
         case WGPUFeatureName_DawnInternalUsages:
         case WGPUFeatureName_DawnMultiPlanarFormats:
+        case WGPUFeatureName_DawnMultiPlanarPlaneCopy:
         case WGPUFeatureName_MultiDrawIndirect:
         case WGPUFeatureName_MultiPlanarFormatExtendedUsages:
         case WGPUFeatureName_MultiPlanarFormatP010:

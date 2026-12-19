@@ -121,11 +121,12 @@ void Queue::APISubmit(Span<CommandBuffer* const> commands) {
         .mode = WGPUCallbackMode_AllowSpontaneous,
         .callback =
             [](WGPUQueueWorkDoneStatus status, WGPUStringView, void* userdata1, void* userdata2) {
+                // Always take ownership of userdata1 so it is freed even on non-success statuses.
+                std::unique_ptr<CallbackData> data(reinterpret_cast<CallbackData*>(userdata1));
                 if (status != WGPUQueueWorkDoneStatus_Success) {
                     return;
                 }
 
-                std::unique_ptr<CallbackData> data(reinterpret_cast<CallbackData*>(userdata1));
                 FetchMax(data->self->mCompletedSubmitIndex, data->submitIndex);
             },
         .userdata1 = new CallbackData{this, mLastSubmitIndex},
