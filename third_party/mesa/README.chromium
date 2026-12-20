@@ -2,7 +2,7 @@ Name: Mesa
 Short Name: mesa
 URL: https://gitlab.freedesktop.org/mesa/mesa
 Version: N/A
-Revision: 8deb2050a6269f166f66db934d8d6bb0ff1f6c37
+Revision: 3330365c239819d7be054920f5d0485bed909b89
 Update Mechanism: Autoroll
 License: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, BSL-1.0
 License File: src/licenses/MIT, src/licenses/Apache-2.0, src/licenses/BSL-1.0, src/src/util/softfloat.h, src/src/util/xxhash.h
