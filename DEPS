@@ -78,7 +78,7 @@ vars = {
 
   # Version of Chromium the DEPS entries synced by scripts/roll_chromium_deps.py
   # were last synced to.
-  'chromium_revision': '96186eb4fa4e43467c3005f0cc594ff05061790f',
+  'chromium_revision': 'b65b52ea14d8ba4ebe6ee8d02e1b76236c459f5d',
   # We never want to actually checkout Chromium, but we need a fake DEPS entry
   # in order for the Chromium -> Dawn DEPS autoroller to work.
   'checkout_placeholder_chromium': False,
@@ -109,11 +109,11 @@ vars = {
 
 deps = {
   'buildtools': {
-    'url': '{chromium_git}/chromium/src/buildtools@a86b2cf0f78f849bb134d87a3a5215332a5b2bca',
+    'url': '{chromium_git}/chromium/src/buildtools@65db8915122ab22f6c717738e6cdc96f6e2e921b',
     'condition': 'dawn_standalone',
   },
   'third_party/clang-format/script': {
-    'url': '{chromium_git}/external/github.com/llvm/llvm-project/clang/tools/clang-format.git@65b9a76faeba5f10c1f331ad729b3bae89defbbb',
+    'url': '{chromium_git}/external/github.com/llvm/llvm-project/clang/tools/clang-format.git@d1b4bad9388fe37f0cddca3eb7f69c0ec7529640',
     'condition': 'dawn_standalone',
   },
   'buildtools/linux64': {
@@ -142,12 +142,12 @@ deps = {
   },
 
   'third_party/depot_tools': {
-    'url': '{chromium_git}/chromium/tools/depot_tools.git@723a97797a68172b0649cc242017c446876f9741',
+    'url': '{chromium_git}/chromium/tools/depot_tools.git@45a373a86b62e9e1f2ddb851e93307b582945a7d',
     'condition': 'dawn_standalone',
   },
 
   'third_party/libc++/src': {
-    'url': '{chromium_git}/external/github.com/llvm/llvm-project/libcxx.git@2be29ad5ade36a71ad604e71ffd277ca3ea85c6a',
+    'url': '{chromium_git}/external/github.com/llvm/llvm-project/libcxx.git@31388c916a1f6c19de8deae2dcd19acf35b772c1',
     'condition': 'dawn_standalone',
   },
 
@@ -158,7 +158,7 @@ deps = {
 
   # Required by libc++
   'third_party/llvm-libc/src': {
-    'url': '{chromium_git}/external/github.com/llvm/llvm-project/libc.git@a98b53c7297322b5575d2486097dac6ea1773afa',
+    'url': '{chromium_git}/external/github.com/llvm/llvm-project/libc.git@5c4af656b9b18251a2a06575863faf64a254e280',
     'condition': 'dawn_standalone',
   },
 
@@ -173,11 +173,11 @@ deps = {
   # The //build and //tools/* deps should all be updated in unison, as
   #  there are dependencies between them.
   'build': {
-  'url': '{chromium_git}/chromium/src/build@b217c07d16e42d57ff1a78b3ad7f4d4ca7fb6c3c',
+  'url': '{chromium_git}/chromium/src/build@3ba2ca78a3b64f446a0676defe63748494a78b96',
     'condition': 'dawn_standalone',
   },
   'tools/clang': {
-  'url': '{chromium_git}/chromium/src/tools/clang@967e99bd06ba9923adbb82d508883026fec90310',
+  'url': '{chromium_git}/chromium/src/tools/clang@186879d6340c58a6a2d4377a01ab4044b7b7b3ba',
     'condition': 'dawn_standalone',
   },
   'tools/memory': {
@@ -199,7 +199,7 @@ deps = {
 
   # For run-tricium-clang-tidy.py
   'third_party/chromium-tools-build/src': {
-    'url': '{chromium_git}/chromium/tools/build@fb9072e41186018023ecd6cb8f8f652562a45aae',
+    'url': '{chromium_git}/chromium/tools/build@e70c099a339243a42250b9f62f815778e3c7f2ec',
     'condition': 'dawn_standalone and checkout_clang_tidy',
   },
 
@@ -293,7 +293,7 @@ deps = {
 
   # Testing, GTest and GMock
   'testing': {
-    'url': '{chromium_git}/chromium/src/testing@f197272c35ba25e193f882f06f9bd0d045315b9a',
+    'url': '{chromium_git}/chromium/src/testing@3498ef5038acf3c1158a4f3b8cbef7edcb7b0966',
     'condition': 'dawn_standalone',
   },
   'third_party/libFuzzer/src': {
@@ -306,7 +306,7 @@ deps = {
   },
   # This is a dependency of //testing
   'third_party/catapult': {
-    'url': '{chromium_git}/catapult.git@3f3353a828d3c511489f4491368024302125ac05',
+    'url': '{chromium_git}/catapult.git@c834a31600bf9d869c443433d8b0fa88010e68a0',
     'condition': 'dawn_standalone',
   },
   'third_party/google_benchmark/src': {
@@ -314,7 +314,7 @@ deps = {
     'condition': 'dawn_standalone',
   },
   'third_party/perfetto': {
-    'url': '{chromium_git}/external/github.com/google/perfetto.git@471fda1b2d195c8577a04de7cb68c93e0a960b56',
+    'url': '{chromium_git}/external/github.com/google/perfetto.git@fb141bf05852dee13075b07ae48f9d107de0da73',
     'condition': 'dawn_standalone',
   },
 
@@ -426,7 +426,7 @@ deps = {
   },
 
   'third_party/abseil-cpp': {
-    'url': '{chromium_git}/chromium/src/third_party/abseil-cpp@f633142267b2f4562824ea6946027a6585d02939',
+    'url': '{chromium_git}/chromium/src/third_party/abseil-cpp@668779a390ada1db7ef82fe598766db13a38810b',
     'condition': 'dawn_standalone',
   },
 
@@ -683,7 +683,7 @@ deps = {
 
   # Misc dependencies inherited from Tint
   'third_party/protobuf': {
-    'url': '{chromium_git}/chromium/src/third_party/protobuf@c43cefbe4d2d5a6c6ff106fb6b0f6ed43f750565',
+    'url': '{chromium_git}/chromium/src/third_party/protobuf@0f496e5832184a6a4b4a9ab48cba8c8d6544491f',
     'condition': 'dawn_standalone',
   },
 
@@ -698,7 +698,7 @@ deps = {
   },
 
   'third_party/fuzztest/src': {
-    'url': '{chromium_git}/external/github.com/google/fuzztest.git@84fd8ec951db143664414fd1ef777db84cc74b0c',
+    'url': '{chromium_git}/external/github.com/google/fuzztest.git@80749c8f1132230b3512499f08ad9da4885a4603',
     'condition': 'dawn_standalone',
   },
 
@@ -710,7 +710,7 @@ deps = {
   # Dependencies for PartitionAlloc.
   # Doc: https://docs.google.com/document/d/1wz45t0alQthsIU9P7_rQcfQyqnrBMXzrOjSzdQo-V-A
   'third_party/partition_alloc': {
-    'url': '{chromium_git}/chromium/src/base/allocator/partition_allocator.git@5331894c5a917faf3d8a499636a1703144299f16',
+    'url': '{chromium_git}/chromium/src/base/allocator/partition_allocator.git@5ef60e8dfcace7e80a29e1eb8191a439dbe782e9',
     'condition': 'dawn_standalone',
   },
 
@@ -895,31 +895,31 @@ deps = {
     'condition': 'dawn_standalone and checkout_v8',
     'objects': [
       {
-        'object_name': 'Linux_x64/rust-libclang-b8794ab3b96cbe1cd0698ecec35b7ffcedc9e995-1-llvmorg-24-init-22876-g87a9299d.tar.xz',
-        'sha256sum': '4bf9ff412ffb202aa07fca87aae1307792c53cff2afe107ed950c1b655f1d38d',
-        'size_bytes': 23194916,
-        'generation': 1795795790701706,
+        'object_name': 'Linux_x64/rust-libclang-b8794ab3b96cbe1cd0698ecec35b7ffcedc9e995-2-llvmorg-24-init-22876-g87a9299d.tar.xz',
+        'sha256sum': 'c808731656a58584b62f5101f6668435feb6c40ce949baa2a2e84cb9a123e9f5',
+        'size_bytes': 23194544,
+        'generation': 1797581692094747,
         'condition': 'host_os == "linux" and non_git_source',
       },
       {
-        'object_name': 'Mac/rust-libclang-b8794ab3b96cbe1cd0698ecec35b7ffcedc9e995-1-llvmorg-24-init-22876-g87a9299d.tar.xz',
-        'sha256sum': '01ee990308cfe97489131b3655aec869032d34b9fea38184a7e55f7b9b73c588',
-        'size_bytes': 23327384,
-        'generation': 1795795794665318,
+        'object_name': 'Mac/rust-libclang-b8794ab3b96cbe1cd0698ecec35b7ffcedc9e995-2-llvmorg-24-init-22876-g87a9299d.tar.xz',
+        'sha256sum': '78dadf999f487fd5e823f17a1c799cb7ab3668ab953a16fb4243ea765d68d271',
+        'size_bytes': 23325552,
+        'generation': 1797581696289244,
         'condition': 'host_os == "mac" and host_cpu == "x64"',
       },
       {
-        'object_name': 'Mac_arm64/rust-libclang-b8794ab3b96cbe1cd0698ecec35b7ffcedc9e995-1-llvmorg-24-init-22876-g87a9299d.tar.xz',
-        'sha256sum': '0e7fea322c67ca65053368973600ebd7fae547bcb18c3c9a016894ae05291882',
-        'size_bytes': 20961064,
-        'generation': 1795795798850685,
+        'object_name': 'Mac_arm64/rust-libclang-b8794ab3b96cbe1cd0698ecec35b7ffcedc9e995-2-llvmorg-24-init-22876-g87a9299d.tar.xz',
+        'sha256sum': '175cf872f8f6f0a472606998d724512fe5ad88b1ff184cb70482b669ae3d0b39',
+        'size_bytes': 20958936,
+        'generation': 1797581700171487,
         'condition': 'host_os == "mac" and host_cpu == "arm64"',
       },
       {
-        'object_name': 'Win/rust-libclang-b8794ab3b96cbe1cd0698ecec35b7ffcedc9e995-1-llvmorg-24-init-22876-g87a9299d.tar.xz',
-        'sha256sum': '9d15ffa27df6f62a2ab1603934e8a8e97a016290ae588a37bf756182994e9d70',
-        'size_bytes': 21889040,
-        'generation': 1795795802638663,
+        'object_name': 'Win/rust-libclang-b8794ab3b96cbe1cd0698ecec35b7ffcedc9e995-2-llvmorg-24-init-22876-g87a9299d.tar.xz',
+        'sha256sum': '62723ebdaa0f2a0b6c879d5fa38131e3448ff94a33d72f70a3f37afae6ec7fd6',
+        'size_bytes': 21888448,
+        'generation': 1797581704012808,
         'condition': 'host_os == "win"',
       },
     ],
