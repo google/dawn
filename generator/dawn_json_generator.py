@@ -83,6 +83,15 @@ def compute_wire_params(api_params, wire_json):
     wire_json['special items']['client_handwritten_commands'] += wire_json[
         'special items']['client_side_commands']
 
+    # Reference counting functions are synthesized outside dawn.json, so mark
+    # them call_without_holding_ref here so ApiProcs does not take an extra Ref
+    # on self.
+    for typ, methods in wire_params['c_methods_sorted_by_parent']:
+        if typ.category == 'object':
+            for method in methods:
+                if method.name.get() in ['add ref', 'release']:
+                    method.call_without_holding_ref = True
+
     # Generate commands from object methods
     for api_object in wire_params['by_category']['object']:
         # Reference counting functions are generated separately, so label them as "handwritten".
@@ -94,6 +103,14 @@ def compute_wire_params(api_params, wire_json):
         for method in api_object.methods:
             command_name = concat_names(api_object.name, method.name)
             command_suffix = Name(command_name).CamelCase()
+
+            # Any method that returns a future can synchronously trigger callbacks
+            # (e.g., on disconnect or immediate completion), so it must hold a Ref
+            # on self in ApiProcs.
+            if method.returns and method.returns.type.name.canonical_case(
+            ) == 'future':
+                assert not getattr(method, 'call_without_holding_ref',
+                                   False), command_suffix
 
             # Only object return values, status or void are supported:
             #

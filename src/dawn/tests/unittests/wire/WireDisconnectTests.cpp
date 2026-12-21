@@ -156,5 +156,19 @@ TEST_F(WireDisconnectTests, DeleteClientDestroysObjects) {
     FlushClient();
 }
 
+// Verify that dropping the last reference to the device inside the spontaneous device lost
+// callback triggered by device.Destroy() does not UAF the device.
+TEST_F(WireDisconnectTests, DestroyDeviceDropsLastRefInLostCallback) {
+    EXPECT_CALL(deviceLostCallback, Call(_, wgpu::DeviceLostReason::Destroyed, _))
+        .Times(Exactly(1))
+        .WillOnce([&] { device = nullptr; });
+
+    device.Destroy();
+
+    EXPECT_CALL(api, DeviceDestroy(apiDevice)).Times(testing::AtLeast(1));
+    EXPECT_CALL(api, DeviceRelease(apiDevice)).Times(1);
+    FlushClient();
+}
+
 }  // anonymous namespace
 }  // namespace dawn::wire

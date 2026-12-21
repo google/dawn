@@ -31,7 +31,59 @@
     "_doc": "See docs/dawn/codegen.md",
 
     "metadata": {
-        "addins": {}
+        "addins": {
+            "adapter::has feature": {
+                "call_without_holding_ref": true
+            },
+            "buffer::get size": {
+                "call_without_holding_ref": true
+            },
+            "buffer::get usage": {
+                "call_without_holding_ref": true
+            },
+            "device::has feature": {
+                "call_without_holding_ref": true
+            },
+            "instance::has WGSL language feature": {
+                "call_without_holding_ref": true
+            },
+            "query set::get count": {
+                "call_without_holding_ref": true
+            },
+            "query set::get type": {
+                "call_without_holding_ref": true
+            },
+            "resource table::get size": {
+                "call_without_holding_ref": true
+            },
+            "texture::get depth or array layers": {
+                "call_without_holding_ref": true
+            },
+            "texture::get dimension": {
+                "call_without_holding_ref": true
+            },
+            "texture::get format": {
+                "call_without_holding_ref": true
+            },
+            "texture::get height": {
+                "call_without_holding_ref": true
+            },
+            "texture::get mip level count": {
+                "call_without_holding_ref": true
+            },
+            "texture::get sample count": {
+                "call_without_holding_ref": true
+            },
+            "texture::get texture binding view dimension": {
+                "call_without_holding_ref": true
+            },
+            "texture::get usage": {
+                "call_without_holding_ref": true
+            },
+            "texture::get width": {
+                "call_without_holding_ref": true
+            }
+        }
     },
 
     "commands": {

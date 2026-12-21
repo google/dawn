@@ -40,6 +40,7 @@
 #include "dawn/wire/client/{{prefix}}_platform.h"
 #include "dawn/wire/client/webgpu.h"
 #include "dawn/dawn_version.h"
+#include "src/dawn/common/Ref.h"
 #include "src/dawn/wire/client/Client.h"
 #include "src/utils/numeric.h"
 #include "src/utils/span.h"
@@ -143,7 +144,14 @@ using namespace dawn::wire::client;
                     return ToAPI(returnObject);
                 {% endif %}
             {% elif type.category == "object" %}
-                auto self = FromAPI(cSelf);
+                {% if method.call_without_holding_ref | default(False) %}
+                    auto self = FromAPI(cSelf);
+                {% else %}
+                    //* Hold a Ref on self across handwritten client commands so that if a
+                    //* synchronous callback drops the last external reference, self stays alive
+                    //* until the method returns.
+                    dawn::Ref<{{Type}}> self = FromAPI(cSelf);
+                {% endif %}
                 {{convert_arguments_and_call(method, "self->API" + method.name.CamelCase())}}
             {% elif type.category == "structure" %}
                 return API{{Suffix}}(cSelf);

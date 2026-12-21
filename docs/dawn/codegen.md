@@ -203,6 +203,12 @@ The schema of `dawn_wire.json` is a dictionary with the following keys:
    - `server_reverse_object_lookup_objects`: a list of objects for which the server will maintain an
      object -> ID mapping.
 
+Object methods can also specify a `"call_without_holding_ref"` boolean field (via `addins` in
+`dawn_wire.json`) to opt out of keeping the object referenced for the duration of handwritten
+client calls. By default, handwritten client methods keep the object alive in case a synchronous
+callback drops the last external reference; `"call_without_holding_ref": true` should only be
+used for methods (such as trivial getters) that are guaranteed never to invoke callbacks.
+
 ## Dawn "native" generators
 
 The generator for the pieces of dawn_native need additional data which is found

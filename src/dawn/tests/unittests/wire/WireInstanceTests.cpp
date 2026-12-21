@@ -492,5 +492,47 @@ TEST_P(WireInstanceTests, RequestAdapterWireDisconnectBeforeCallback) {
     });
 }
 
+// Verify that dropping the last reference to an Instance inside a callback triggered by WaitAny or
+// ProcessEvents does not UAF the EventManager.
+TEST_P(WireInstanceTests, DropLastInstanceRefInCallback) {
+    if (IsSpontaneous()) {
+        GTEST_SKIP() << "Non-spontaneous callbacks required for this test.";
+    }
+
+    // Release the fixture's child objects so |instance| holds the only remaining reference.
+    queue = nullptr;
+    device = nullptr;
+    adapter = nullptr;
+    FlushClient();
+
+    wgpu::RequestAdapterOptions options = {};
+    RequestAdapter(&options);
+
+    WGPUAdapter newApiAdapter = api.GetNewAdapter();
+    EXPECT_CALL(api, OnInstanceRequestAdapter(apiInstance, NotNull(), _, _))
+        .WillOnce(WithArg<3>([&](WGPUFuture future) {
+            api.CallInstanceRequestAdapterCallback(apiInstance, WGPURequestAdapterStatus_Success,
+                                                   newApiAdapter, kEmptyOutputStringView, future);
+        }));
+
+    FlushClient();
+    FlushFutures();
+
+    ExpectWireCallbacksWhen([&](auto& mockCb) {
+        EXPECT_CALL(mockCb,
+                    Call(wgpu::RequestAdapterStatus::Success, NotNull(), EmptySizedString()))
+            .WillOnce(WithArg<1>([&](wgpu::Adapter receivedAdapter) {
+                receivedAdapter = nullptr;
+                instance = nullptr;
+            }));
+
+        FlushCallbacks();
+    });
+
+    EXPECT_CALL(api, AdapterRelease(newApiAdapter)).Times(1);
+    EXPECT_CALL(api, InstanceRelease(apiInstance)).Times(1);
+    FlushClient();
+}
+
 }  // anonymous namespace
 }  // namespace dawn::wire

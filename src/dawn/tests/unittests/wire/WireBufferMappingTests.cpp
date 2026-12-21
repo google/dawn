@@ -1166,5 +1166,67 @@ TEST_P(WireBufferMappingTests,
     FlushClient();
 }
 
+// Verify that dropping the last reference to the buffer inside a spontaneous MapAsync abort
+// callback triggered by buffer.Destroy() does not UAF the buffer before BufferDestroyCmd is
+// serialized.
+TEST_P(WireBufferMappingTests, DestroyDropsLastRefInSpontaneousAbortCallback) {
+    if (!IsSpontaneous()) {
+        GTEST_SKIP() << "Spontaneous callbacks required for this test.";
+    }
+
+    wgpu::MapMode mapMode = GetMapMode();
+    MapAsync(mapMode, 0, kBufferSize);
+    EXPECT_CALL(
+        api, OnBufferMapAsync(apiBuffer, static_cast<WGPUMapMode>(mapMode), 0, kBufferSize, _, _))
+        .Times(1);
+    FlushClient();
+
+    ExpectWireCallbacksWhen([&](auto& mockCb) {
+        EXPECT_CALL(mockCb, Call(wgpu::MapAsyncStatus::Aborted,
+                                 SizedString("Buffer was destroyed before mapping was resolved.")))
+            .WillOnce([&] { buffer = nullptr; });
+
+        buffer.Destroy();
+    });
+
+    {
+        InSequence sequence;
+        EXPECT_CALL(api, BufferDestroy(apiBuffer)).Times(1);
+        EXPECT_CALL(api, BufferRelease(apiBuffer)).Times(1);
+    }
+    FlushClient();
+}
+
+// Verify that dropping the last reference to the buffer inside a spontaneous MapAsync abort
+// callback triggered by buffer.Unmap() does not UAF the buffer before BufferUnmapCmd is
+// serialized.
+TEST_P(WireBufferMappingTests, UnmapDropsLastRefInSpontaneousAbortCallback) {
+    if (!IsSpontaneous()) {
+        GTEST_SKIP() << "Spontaneous callbacks required for this test.";
+    }
+
+    wgpu::MapMode mapMode = GetMapMode();
+    MapAsync(mapMode, 0, kBufferSize);
+    EXPECT_CALL(
+        api, OnBufferMapAsync(apiBuffer, static_cast<WGPUMapMode>(mapMode), 0, kBufferSize, _, _))
+        .Times(1);
+    FlushClient();
+
+    ExpectWireCallbacksWhen([&](auto& mockCb) {
+        EXPECT_CALL(mockCb, Call(wgpu::MapAsyncStatus::Aborted,
+                                 SizedString("Buffer was unmapped before mapping was resolved.")))
+            .WillOnce([&] { buffer = nullptr; });
+
+        buffer.Unmap();
+    });
+
+    {
+        InSequence sequence;
+        EXPECT_CALL(api, BufferUnmap(apiBuffer)).Times(1);
+        EXPECT_CALL(api, BufferRelease(apiBuffer)).Times(1);
+    }
+    FlushClient();
+}
+
 }  // anonymous namespace
 }  // namespace dawn::wire
