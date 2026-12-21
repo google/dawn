@@ -53,10 +53,6 @@ MaybeError PhysicalDeviceBase::Initialize() {
     DAWN_TRY_CONTEXT(InitializeImpl(), "initializing adapter (backend=%s)", mBackend);
     InitializeVendorArchitectureImpl();
 
-    if (SupportsFeatureLevel(wgpu::FeatureLevel::Core)) {
-        EnableFeature(Feature::CoreFeaturesAndLimits);
-    }
-
     EnableFeature(Feature::DawnNative);
     EnableFeature(Feature::DawnInternalUsages);
     EnableFeature(Feature::ImplicitDeviceSynchronization);
@@ -71,6 +67,12 @@ MaybeError PhysicalDeviceBase::Initialize() {
         mName, mDriverDescription, mVendorId, mDeviceId, mBackend, mAdapterType);
 
     NormalizeLimits(&mLimits);
+
+    // This must be done after gathering the limits because backends can find out while doing so
+    // that they don't support the core feature level.
+    if (SupportsFeatureLevel(wgpu::FeatureLevel::Core)) {
+        EnableFeature(Feature::CoreFeaturesAndLimits);
+    }
 
     return {};
 }
