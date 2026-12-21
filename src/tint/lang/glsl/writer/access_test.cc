@@ -2730,5 +2730,87 @@ void main() {
 )");
 }
 
+TEST_F(GlslWriterTest, AccessVector_HoistIndexedBinaryAndUnary) {
+    auto* a = b.FunctionParam("a", ty.vec4<u32>());
+    auto* c = b.FunctionParam("c", ty.vec4<u32>());
+    auto* word = b.FunctionParam("word", ty.u32());
+    auto* idx = b.FunctionParam("idx", ty.u32());
+    auto* func = b.Function("foo", ty.u32());
+    func->SetParams({a, c, word, idx});
+    b.Append(func->Block(), [&] {
+        auto* dyn_bin = b.Access(ty.u32(), b.Add(a, c), idx);
+        auto* dyn_unary = b.Access(ty.u32(), b.Complement(a), idx);
+        auto* unpacked = b.Call(ty.vec4<u32>(), core::BuiltinFn::kUnpack4XU8, word);
+        auto* mod_idx = b.Modulo(idx, 4_u);
+        auto* dyn_unpack = b.Access(ty.u32(), unpacked, mod_idx);
+        auto* const_bin = b.Access(ty.u32(), b.Add(a, c), 2_u);
+        auto* sum0 = b.Add(dyn_bin, dyn_unary);
+        auto* sum1 = b.Add(dyn_unpack, const_bin);
+        b.Return(func, b.Add(sum0, sum1));
+    });
+
+    auto* eb = b.ComputeFunction("main");
+    b.Append(eb->Block(), [&] {
+        b.Call(func, b.Zero<vec4<u32>>(), b.Zero<vec4<u32>>(), 0_u, 0_u);
+        b.Return(eb);
+    });
+
+    Options options;
+    options.workarounds.hoist_indexed_binary_and_unary = true;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure().reason << output_.glsl;
+    EXPECT_EQ(output_.glsl, GlslHeader() + R"(
+uint tint_mod_u32(uint lhs, uint rhs) {
+  uint v = mix(rhs, 1u, (rhs == 0u));
+  return (lhs - ((lhs / v) * v));
+}
+uint foo(uvec4 a, uvec4 c, uint word, uint idx) {
+  uvec4 v_1 = (a + c);
+  uvec4 v_2 = ~(a);
+  uvec4 v_3 = ((uvec4(word) >> uvec4(0u, 8u, 16u, 24u)) & uvec4(255u));
+  return ((v_1[min(idx, 3u)] + v_2[min(idx, 3u)]) + (v_3[tint_mod_u32(idx, 4u)] + (a + c).z));
+}
+layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
+void main() {
+  foo(uvec4(0u), uvec4(0u), 0u, 0u);
+}
+)");
+}
+
+TEST_F(GlslWriterTest, AccessMatrix_HoistIndexedBinaryAndUnary) {
+    auto* m1 = b.FunctionParam("m1", ty.mat2x2<f32>());
+    auto* m2 = b.FunctionParam("m2", ty.mat2x2<f32>());
+    auto* idx = b.FunctionParam("idx", ty.u32());
+    auto* func = b.Function("foo", ty.f32());
+    func->SetParams({m1, m2, idx});
+    b.Append(func->Block(), [&] {
+        auto* c_add = b.Access(ty.f32(), b.Add(m1, m2), 0_u, 1_u);
+        auto* d_mul = b.Access(ty.f32(), b.Multiply(m1, m2), idx, 0_u);
+        b.Return(func, b.Add(c_add, d_mul));
+    });
+
+    auto* eb = b.ComputeFunction("main");
+    b.Append(eb->Block(), [&] {
+        b.Call(func, b.Zero<mat2x2<f32>>(), b.Zero<mat2x2<f32>>(), 0_u);
+        b.Return(eb);
+    });
+
+    Options options;
+    options.workarounds.hoist_indexed_binary_and_unary = true;
+    auto result = Generate(options);
+    ASSERT_EQ(result, Success) << result.Failure().reason << output_.glsl;
+    EXPECT_EQ(output_.glsl, GlslHeader() + R"(
+float foo(mat2 m1, mat2 m2, uint idx) {
+  mat2 v = (m1 + m2);
+  mat2 v_1 = (m1 * m2);
+  return (v[0u].y + v_1[min(idx, 1u)].x);
+}
+layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
+void main() {
+  foo(mat2(vec2(0.0f), vec2(0.0f)), mat2(vec2(0.0f), vec2(0.0f)), 0u);
+}
+)");
+}
+
 }  // namespace
 }  // namespace tint::glsl::writer

@@ -62,6 +62,7 @@ struct FuzzedOptions {
     bool guard_conversions_and_bitcasts;
     bool guard_u32_div_mod;
     bool wrap_large_array_variables;
+    bool hoist_indexed_binary_and_unary;
 
     /// Reflect the fields of this class so that it can be used by tint::ForeachField()
     TINT_REFLECT(FuzzedOptions,
@@ -83,7 +84,8 @@ struct FuzzedOptions {
                  split_entry_block_for_large_arrays,
                  guard_conversions_and_bitcasts,
                  guard_u32_div_mod,
-                 wrap_large_array_variables);
+                 wrap_large_array_variables,
+                 hoist_indexed_binary_and_unary);
     TINT_REFLECT_HASH_CODE(FuzzedOptions);
 };
 
@@ -143,6 +145,8 @@ Result<SuccessType> IRFuzzer(core::ir::Module& module,
         fuzzed_options.guard_conversions_and_bitcasts;
     options.workarounds.guard_u32_div_mod = fuzzed_options.guard_u32_div_mod;
     options.workarounds.wrap_large_array_variables = fuzzed_options.wrap_large_array_variables;
+    options.workarounds.hoist_indexed_binary_and_unary =
+        fuzzed_options.hoist_indexed_binary_and_unary;
 
     options.version = Version(Version::Standard::kES, 3, 1);
 

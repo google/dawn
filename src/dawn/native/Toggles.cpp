@@ -1172,6 +1172,11 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
       "descriptor set before draws and dispatches. Works around a descriptor binding state bug "
       "in Mesa's Intel Vulkan driver (ANV) >= 26.3.0.",
       "https://crbug.com/591909672", ToggleStage::Device}},
+    {Toggle::GLHoistIndexedBinaryAndUnary,
+     {"gl_hoist_indexed_binary_and_unary",
+      "Hoist binary and unary object operands of subscripted access instructions into local "
+      "variables. Works around a PowerVR GLSL compiler miscompile.",
+      "https://crbug.com/598593819", ToggleStage::Device}},
 
     // Comment to separate the }} so it is clearer what to copy-paste to add a toggle.
 }};

@@ -453,6 +453,8 @@ ResultOrUnknownError<std::string> ShaderModule::CompileShader(
     req.tintOptions.workarounds.guard_u32_div_mod = guardU32DivMod;
     req.tintOptions.workarounds.wrap_large_array_variables =
         GetDevice()->IsToggleEnabled(Toggle::WrapLargeArrayVariables);
+    req.tintOptions.workarounds.hoist_indexed_binary_and_unary =
+        GetDevice()->IsToggleEnabled(Toggle::GLHoistIndexedBinaryAndUnary);
 
     // If the size or alignment of the vertex and fragment stage immediate variables differ (e.g.,
     // the vertex shader immediates contain a vec4 and the fragment shader do not), the generated

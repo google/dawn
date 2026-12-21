@@ -71,6 +71,7 @@
 #include "src/tint/lang/glsl/writer/raise/bitcast_polyfill.h"
 #include "src/tint/lang/glsl/writer/raise/builtin_polyfill.h"
 #include "src/tint/lang/glsl/writer/raise/hoist_constant_array_initializers.h"
+#include "src/tint/lang/glsl/writer/raise/hoist_indexed_binary_and_unary.h"
 #include "src/tint/lang/glsl/writer/raise/offset_first_index.h"
 #include "src/tint/lang/glsl/writer/raise/shader_io.h"
 #include "src/tint/lang/glsl/writer/raise/texture_builtins_from_uniform.h"
@@ -353,6 +354,9 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
     // that may need to be explicitly not inlined.
     if (options.workarounds.hoist_constant_array_initializers) {
         TINT_CHECK_RESULT(raise::HoistConstantArrayInitializers(module));
+    }
+    if (options.workarounds.hoist_indexed_binary_and_unary) {
+        TINT_CHECK_RESULT(raise::HoistIndexedBinaryAndUnary(module));
     }
 
     return Success;

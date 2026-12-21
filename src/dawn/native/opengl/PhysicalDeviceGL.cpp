@@ -566,6 +566,13 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
     deviceToggles->Default(Toggle::GLHoistConstantArrayInitializers,
                            mVendorId == gpu_info::kVendorID_ImgTec);
 
+    // crbug.com/574545177: PowerVR's GLSL compiler miscompiles subscripting non-constant
+    // parenthesized binary and unary vector/matrix expressions.
+    // TODO(crbug.com/574545177): Update bug link once the vendor bug is filed and gate on driver
+    // version once a fixed driver is available.
+    deviceToggles->Default(Toggle::GLHoistIndexedBinaryAndUnary,
+                           mVendorId == gpu_info::kVendorID_ImgTec);
+
     // (crbug.com/588864303): PowerVR GLSL compiler truncates/overflows fixed-size stack buffers
     // when deserializing storage buffer or workgroup variable types with long internal member keys.
     deviceToggles->Default(Toggle::GLLimitMemberKeyLength, mVendorId == gpu_info::kVendorID_ImgTec);

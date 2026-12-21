@@ -6041,6 +6041,101 @@ fn main(@builtin(local_invocation_index) li : u32) {
     EXPECT_BUFFER_U32_RANGE_EQ(expected.data(), buffer, 0, kWorkgroupSize);
 }
 
+// Regression test for crbug.com/598593819: PowerVR GLES miscompile
+// when indexing binary and unary vector/matrix expressions.
+TEST_P(ShaderTests, IndexedBinaryAndUnaryExpressions) {
+    // TODO(crbug.com/598657840): Adreno miscompiles or crashes when dynamically indexing a uniform
+    // uvec4/ivec4 with a divergent invocation index.
+    DAWN_SUPPRESS_TEST_IF(IsAndroid() && IsQualcomm());
+
+    std::string shader = R"(
+struct Input {
+    a : vec4u,
+    b : vec4u,
+    s : vec4i,
+    word : u32,
+    pad0 : u32,
+    pad1 : u32,
+    pad2 : u32,
+    m1 : mat2x2f,
+    m2 : mat2x2f,
+}
+
+@group(0) @binding(0) var<storage, read> input : Input;
+@group(0) @binding(1) var<storage, read_write> out : array<u32>;
+
+@compute @workgroup_size(4)
+fn main(@builtin(local_invocation_index) li : u32) {
+    let a = input.a;
+    let b = input.b;
+    let s = input.s;
+    let word = input.word;
+    let m1 = input.m1;
+    let m2 = input.m2;
+    let base = li * 7u;
+    out[base + 0u] = (a + b)[li];
+    out[base + 1u] = (~a)[li];
+    out[base + 2u] = bitcast<u32>((-s)[li]);
+    out[base + 3u] = unpack4xU8(word)[li % 4u];
+    out[base + 4u] = u32((m1 + m2)[0].y);
+    out[base + 5u] = u32((m1 * m2)[li & 1u].x);
+    out[base + 6u] = (a + b)[2];
+}
+)";
+
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(shader, "main");
+
+    struct Input {
+        std::array<uint32_t, 4> a;
+        std::array<uint32_t, 4> b;
+        std::array<int32_t, 4> s;
+        uint32_t word;
+        std::array<uint32_t, 3> pad;
+        std::array<float, 4> m1;
+        std::array<float, 4> m2;
+    };
+    Input input = {
+        {{10u, 20u, 30u, 40u}},
+        {{1u, 2u, 3u, 4u}},
+        {{5, -7, 9, -11}},
+        0x44332211u,
+        {{0u, 0u, 0u}},
+        {{1.0f, 2.0f, 3.0f, 4.0f}},
+        {{10.0f, 20.0f, 30.0f, 40.0f}},
+    };
+    wgpu::Buffer inputBuffer =
+        utils::CreateBufferFromData(device, &input, sizeof(input), wgpu::BufferUsage::Storage);
+
+    // Initialize output with a non-zero sentinel to catch dropped stores.
+    std::vector<uint32_t> sentinel(4 * 7, 0xDEADBEEFu);
+    wgpu::Buffer outputBuffer = CreateBuffer(sentinel);
+    wgpu::BindGroup bindGroup = utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0),
+                                                     {{0, inputBuffer}, {1, outputBuffer}});
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+    pass.SetPipeline(pipeline);
+    pass.SetBindGroup(0, bindGroup);
+    pass.DispatchWorkgroups(1);
+    pass.End();
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    std::vector<uint32_t> expected;
+    const std::array<uint32_t, 4> expectedBytes = {0x11u, 0x22u, 0x33u, 0x44u};
+    const std::array<uint32_t, 2> expectedMulX = {70u, 150u};
+    for (uint32_t i = 0; i < 4; ++i) {
+        expected.push_back(input.a[i] + input.b[i]);
+        expected.push_back(~input.a[i]);
+        expected.push_back(static_cast<uint32_t>(-input.s[i]));
+        expected.push_back(expectedBytes[i]);
+        expected.push_back(22u);
+        expected.push_back(expectedMulX[i & 1u]);
+        expected.push_back(33u);
+    }
+    EXPECT_BUFFER_U32_RANGE_EQ(expected.data(), outputBuffer, 0, expected.size());
+}
+
 DAWN_INSTANTIATE_TEST(ShaderTests,
                       D3D11Backend(),
                       D3D12Backend(),

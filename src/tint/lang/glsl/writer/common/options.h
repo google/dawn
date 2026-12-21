@@ -190,6 +190,12 @@ struct Options {
         /// Works around a shader compiler bug in Qualcomm's proprietary Adreno driver.
         bool wrap_large_array_variables = false;
 
+        /// Set to `true` to hoist binary and unary object operands of `access` instructions into
+        /// `let` bindings when emitted as `[...]` subscripts (non-constant vector indices and all
+        /// matrix/array indices). Works around a shader compiler bug in Imagination/PowerVR
+        /// drivers (crbug.com/574545177).
+        bool hoist_indexed_binary_and_unary = false;
+
         /// Reflect the fields of this class so that it can be used by tint::ForeachField()
         TINT_REFLECT(Workarounds,
                      hoist_constant_array_initializers,
@@ -201,7 +207,8 @@ struct Options {
                      split_entry_block_for_large_arrays,
                      guard_conversions_and_bitcasts,
                      guard_u32_div_mod,
-                     wrap_large_array_variables);
+                     wrap_large_array_variables,
+                     hoist_indexed_binary_and_unary);
         TINT_REFLECT_HASH_CODE(Workarounds);
 
         bool operator==(const Workarounds&) const = default;

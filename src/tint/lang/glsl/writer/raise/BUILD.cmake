@@ -49,6 +49,8 @@ tint_add_target(tint_lang_glsl_writer_raise lib
   lang/glsl/writer/raise/builtin_polyfill.h
   lang/glsl/writer/raise/hoist_constant_array_initializers.cc
   lang/glsl/writer/raise/hoist_constant_array_initializers.h
+  lang/glsl/writer/raise/hoist_indexed_binary_and_unary.cc
+  lang/glsl/writer/raise/hoist_indexed_binary_and_unary.h
   lang/glsl/writer/raise/offset_first_index.cc
   lang/glsl/writer/raise/offset_first_index.h
   lang/glsl/writer/raise/raise.cc
@@ -103,6 +105,7 @@ tint_add_target(tint_lang_glsl_writer_raise_test test
   lang/glsl/writer/raise/bitcast_polyfill_test.cc
   lang/glsl/writer/raise/builtin_polyfill_test.cc
   lang/glsl/writer/raise/hoist_constant_array_initializers_test.cc
+  lang/glsl/writer/raise/hoist_indexed_binary_and_unary_test.cc
   lang/glsl/writer/raise/offset_first_index_test.cc
   lang/glsl/writer/raise/shader_io_test.cc
   lang/glsl/writer/raise/texture_builtins_from_uniform_test.cc
