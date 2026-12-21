@@ -67,6 +67,9 @@ config("internal_config") {
   }
   if (dawn_enable_vulkan) {
     defines += [ "DAWN_ENABLE_BACKEND_VULKAN" ]
+    if (dawn_standalone) {
+      defines += [ "DAWN_VULKAN_BACKEND_FULLY_COVER_VULKAN_DRIVERS" ]
+    }
   }
 
   if (dawn_use_wayland) {

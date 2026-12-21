@@ -132,6 +132,13 @@ bool VulkanDeviceInfo::IsMesaDriver() const {
             case VK_DRIVER_ID_MOMOTEN:
             case VK_DRIVER_ID_AURORA_BOREALIS:
                 return false;
+#ifndef DAWN_VULKAN_BACKEND_FULLY_COVER_VULKAN_DRIVERS
+            // A vulkan-headers update that adds new driver ids will fail
+            // compilation only in the Dawn standalone build. For other builds,
+            // provide the default.
+            default:
+                break;
+#endif
         }
     }
     // gpu_info::IsMesa returns true for Mesa software
