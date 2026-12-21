@@ -170,6 +170,7 @@ class RenderPassValidationState final : public NonMovable {
         }
 
         Extent3D renderSize = attachment->GetSingleSubresourceVirtualSize();
+
         Extent3D attachmentValidationSize = renderSize;
         if (attachment->GetTexture()->GetFormat().IsMultiPlanar()) {
             // For multi-planar texture, D3D requires depth stencil buffer size must be equal to the
@@ -281,6 +282,25 @@ class RenderPassValidationState final : public NonMovable {
             DAWN_CHECK(mSampleCount != 0);
         }
 
+        if (attachmentType == AttachmentType::ColorAttachment) {
+            // The backing memory width only differs from the texture width when the texture is
+            // width-aliased (e.g. Y210 imported as RGBA16Unorm). Otherwise use the width of the
+            // view's mip level.
+            const uint32_t backingWidth = attachment->GetTexture()->BackingMemoryWidth() !=
+                                                  attachment->GetTexture()->GetBaseSize().width
+                                              ? attachment->GetTexture()->BackingMemoryWidth()
+                                              : renderSize.width;
+            if (mColorAttachmentBackingWidth != 0) {
+                DAWN_INVALID_IF(backingWidth != mColorAttachmentBackingWidth,
+                                "The color attachment %s backing memory width (%u) does not match "
+                                "the backing memory width of the other color attachments (%u).",
+                                attachment, backingWidth, mColorAttachmentBackingWidth);
+            } else {
+                mColorAttachmentBackingWidth = backingWidth;
+            }
+            mHasAliasedColorAttachmentWidth |= backingWidth != renderSize.width;
+        }
+
         RecordedAttachment record;
         record.texture = attachment->GetTexture();
         record.mipLevel = attachment->GetBaseMipLevel();
@@ -343,6 +363,9 @@ class RenderPassValidationState final : public NonMovable {
 
     uint32_t GetSampleCount() const { return mSampleCount; }
 
+    // Whether a color attachment's backing memory is wider than the attachment.
+    bool HasAliasedColorAttachmentWidth() const { return mHasAliasedColorAttachmentWidth; }
+
     uint32_t IsMsrtssAllowed() const { return mMsrtssAllowed; }
 
     void SetExplicitSampleCount(uint32_t sampleCount) {
@@ -366,6 +389,11 @@ class RenderPassValidationState final : public NonMovable {
 
     uint32_t mAttachmentValidationWidth = 0;
     uint32_t mAttachmentValidationHeight = 0;
+
+    // The backing memory width shared by the color attachments, and whether it is wider than the
+    // attachments.
+    uint32_t mColorAttachmentBackingWidth = 0;
+    bool mHasAliasedColorAttachmentWidth = false;
 
     // The records of the attachments that were validated in render pass.
     absl::InlinedVector<RecordedAttachment, kMaxColorAttachments> mRecords;
@@ -656,14 +684,17 @@ wgpu::LoadOp ActualLoadOpIfUndefined(const DeviceBase* device,
     return device->IsTileBasedRenderer() ? wgpu::LoadOp::Clear : wgpu::LoadOp::Load;
 }
 
-// Same as ActualLoadOpIfUndefined, but for StoreOp.
+// Same as ActualLoadOpIfUndefined, but for StoreOp. An undefined store op of an attachment that a
+// backend replaces, so `contentsNotKept` is true for it, resolves to Discard on any device, as
+// nothing is written to the attachment, and its contents must not be tracked as initialized.
 wgpu::StoreOp ActualStoreOpIfUndefined(const DeviceBase* device,
                                        wgpu::TextureUsage usage,
-                                       wgpu::StoreOp storeOp) {
+                                       wgpu::StoreOp storeOp,
+                                       bool contentsNotKept = false) {
     if (storeOp != wgpu::StoreOp::Undefined) {
         return storeOp;
     }
-    if (usage & wgpu::TextureUsage::TransientAttachment) {
+    if ((usage & wgpu::TextureUsage::TransientAttachment) || contentsNotKept) {
         return wgpu::StoreOp::Discard;
     }
     return device->IsTileBasedRenderer() ? wgpu::StoreOp::Discard : wgpu::StoreOp::Store;
@@ -689,14 +720,15 @@ ResultOrValError<wgpu::LoadOp> ValidateAndGetActualLoadOp(const DeviceBase* devi
 ResultOrValError<wgpu::StoreOp> ValidateAndGetActualStoreOp(const DeviceBase* device,
                                                             wgpu::TextureUsage usage,
                                                             wgpu::StoreOp storeOp,
-                                                            const char* name) {
+                                                            const char* name,
+                                                            bool contentsNotKept = false) {
     DAWN_TRY(ValidateStoreOp(storeOp));
 
     DAWN_INVALID_IF(storeOp == wgpu::StoreOp::Undefined &&
                         !device->HasFeature(Feature::DawnAllowUndefinedLoadStoreOp),
                     "%s must be set unless the %s feature is enabled.", name,
                     ToCppAPI(Feature::DawnAllowUndefinedLoadStoreOp));
-    return ActualStoreOpIfUndefined(device, usage, storeOp);
+    return ActualStoreOpIfUndefined(device, usage, storeOp, contentsNotKept);
 }
 
 MaybeValError ValidateRenderPassColorAttachment(DeviceBase* device,
@@ -806,6 +838,12 @@ MaybeValError ValidateRenderPassDepthStencilAttachment(
                     "The depth stencil attachment %s format (%s) is not renderable.", attachment,
                     format.format);
 
+    // A backend may replace the attachment when a color attachment's backing memory is wider than
+    // the attachment, so nothing is drawn into it, and what it holds at the start of the pass is
+    // not read. An undefined store op then resolves to discard. An undefined load op isn't
+    // resolved to clear, as that can cost on some GPUs, and it isn't needed.
+    const bool contentsNotKept = validationState->HasAliasedColorAttachmentWidth();
+
     // Read only, or depth doesn't exist.
     bool hasDepthAspect = IsSubset(Aspect::Depth, attachment->GetAspects());
     wgpu::LoadOp actualDepthLoadOp = unpacked->depthLoadOp;
@@ -820,9 +858,10 @@ MaybeValError ValidateRenderPassDepthStencilAttachment(
         DAWN_TRY_ASSIGN(actualDepthLoadOp,
                         ValidateAndGetActualLoadOp(device, attachment->GetInternalUsage(),
                                                    actualDepthLoadOp, "depthLoadOp"));
-        DAWN_TRY_ASSIGN(actualDepthStoreOp,
-                        ValidateAndGetActualStoreOp(device, attachment->GetInternalUsage(),
-                                                    actualDepthStoreOp, "depthStoreOp"));
+        DAWN_TRY_ASSIGN(
+            actualDepthStoreOp,
+            ValidateAndGetActualStoreOp(device, attachment->GetInternalUsage(), actualDepthStoreOp,
+                                        "depthStoreOp", contentsNotKept));
     }
 
     DAWN_INVALID_IF(actualDepthLoadOp == wgpu::LoadOp::ExpandResolveTexture ||
@@ -845,9 +884,10 @@ MaybeValError ValidateRenderPassDepthStencilAttachment(
         DAWN_TRY_ASSIGN(actualStencilLoadOp,
                         ValidateAndGetActualLoadOp(device, attachment->GetInternalUsage(),
                                                    actualStencilLoadOp, "stencilLoadOp"));
-        DAWN_TRY_ASSIGN(actualStencilStoreOp,
-                        ValidateAndGetActualStoreOp(device, attachment->GetInternalUsage(),
-                                                    actualStencilStoreOp, "stencilStoreOp"));
+        DAWN_TRY_ASSIGN(
+            actualStencilStoreOp,
+            ValidateAndGetActualStoreOp(device, attachment->GetInternalUsage(),
+                                        actualStencilStoreOp, "stencilStoreOp", contentsNotKept));
     }
     if (attachment->GetUsage() & wgpu::TextureUsage::TransientAttachment) {
         DAWN_INVALID_IF(hasDepthAspect && actualDepthLoadOp != wgpu::LoadOp::Clear,
@@ -883,6 +923,28 @@ MaybeValError ValidateRenderPassDepthStencilAttachment(
                         "depthClearValue (%f) must be between 0.0 and 1.0 if the attachment (%s) "
                         "has a depth aspect and depthLoadOp is clear.",
                         unpacked->depthClearValue, attachment);
+    }
+
+    if (contentsNotKept) {
+        // Load ops are checked as they are passed, as an undefined one is fine.
+        DAWN_INVALID_IF(
+            hasDepthAspect && (unpacked->depthReadOnly ||
+                               (unpacked->depthLoadOp != wgpu::LoadOp::Clear &&
+                                unpacked->depthLoadOp != wgpu::LoadOp::Undefined) ||
+                               actualDepthStoreOp != wgpu::StoreOp::Discard),
+            "The depth stencil attachment %s must be cleared and discarded (depthLoadOp "
+            "is %s and depthStoreOp is %s, depthReadOnly is %u) when a color "
+            "attachment's backing memory is wider than the attachment.",
+            attachment, unpacked->depthLoadOp, actualDepthStoreOp, unpacked->depthReadOnly);
+        DAWN_INVALID_IF(hasStencilAspect && (unpacked->stencilReadOnly ||
+                                             (unpacked->stencilLoadOp != wgpu::LoadOp::Clear &&
+                                              unpacked->stencilLoadOp != wgpu::LoadOp::Undefined) ||
+                                             actualStencilStoreOp != wgpu::StoreOp::Discard),
+                        "The depth stencil attachment %s must be cleared and discarded "
+                        "(stencilLoadOp is %s and stencilStoreOp is %s, stencilReadOnly is %u) "
+                        "when a color attachment's backing memory is wider than the attachment.",
+                        attachment, unpacked->stencilLoadOp, actualStencilStoreOp,
+                        unpacked->stencilReadOnly);
     }
 
     DAWN_TRY(ValidateAttachmentArrayLayersAndLevelCount(attachment));
@@ -1503,6 +1565,9 @@ Ref<RenderPassEncoder> CommandEncoder::BeginRenderPass(const RenderPassDescripto
             attachmentState = device->GetOrCreateAttachmentState(descriptor);
             cmd->attachmentState = mEncodingContext.KeepAlive(attachmentState.Get());
 
+            // Whether a backend may replace the depth stencil attachment, as a color attachment's
+            // backing memory is wider than the attachment.
+            bool depthStencilContentsNotKept = false;
             for (auto i : cmd->attachmentState->GetColorAttachmentsMask()) {
                 auto& descColorAttachment = descriptor->colorAttachments[i];
                 auto& cmdColorAttachment = cmd->colorAttachments[i];
@@ -1512,6 +1577,8 @@ Ref<RenderPassEncoder> CommandEncoder::BeginRenderPass(const RenderPassDescripto
 
                 colorTarget = descColorAttachment.view;
                 resolveTarget = descColorAttachment.resolveTarget;
+                depthStencilContentsNotKept |= colorTarget->GetTexture()->BackingMemoryWidth() !=
+                                               colorTarget->GetTexture()->GetBaseSize().width;
 
                 cmdColorAttachment.view = mEncodingContext.KeepAlive(colorTarget);
                 // Explicitly set depthSlice to 0 if it's undefined. The
@@ -1591,7 +1658,8 @@ Ref<RenderPassEncoder> CommandEncoder::BeginRenderPass(const RenderPassDescripto
                             descriptor->depthStencilAttachment->depthLoadOp);
                         cmd->depthStencilAttachment.depthStoreOp = ActualStoreOpIfUndefined(
                             device, attachment->GetInternalUsage(),
-                            descriptor->depthStencilAttachment->depthStoreOp);
+                            descriptor->depthStencilAttachment->depthStoreOp,
+                            depthStencilContentsNotKept);
                     }
 
                     usageRange.aspects = Aspect::Depth;
@@ -1620,7 +1688,8 @@ Ref<RenderPassEncoder> CommandEncoder::BeginRenderPass(const RenderPassDescripto
                             descriptor->depthStencilAttachment->stencilLoadOp);
                         cmd->depthStencilAttachment.stencilStoreOp = ActualStoreOpIfUndefined(
                             device, attachment->GetInternalUsage(),
-                            descriptor->depthStencilAttachment->stencilStoreOp);
+                            descriptor->depthStencilAttachment->stencilStoreOp,
+                            depthStencilContentsNotKept);
                     }
 
                     usageRange.aspects = Aspect::Stencil;

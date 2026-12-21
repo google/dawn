@@ -67,9 +67,19 @@ class Texture final : public TextureBase {
     static ResultOrError<Ref<Texture>> CreateFromSharedTextureMemory(
         SharedTextureMemory* memory,
         const UnpackedPtr<TextureDescriptor>& descriptor);
+    // Creates an internal texture that doesn't take the pending command context, so that it can be
+    // created while commands are being recorded.
+    static ResultOrError<Ref<Texture>> CreateInterim(
+        Device* device,
+        const UnpackedPtr<TextureDescriptor>& descriptor);
     ID3D11Resource* GetD3D11Resource() const;
 
     bool BackingMemorySupportsResolveTarget() const override;
+
+    // The width of the D3D11 resource. D3D11 gives a render target view of a view alias that holds
+    // more than one pixel per texel, such as Y210 imported as RGBA16Unorm, the width of the
+    // resource.
+    uint32_t BackingMemoryWidth() const override;
 
     ResultOrError<ComPtr<ID3D11RenderTargetView1>> CreateD3D11RenderTargetView(
         wgpu::TextureFormat viewFormat,
@@ -217,6 +227,7 @@ class Texture final : public TextureBase {
     ComPtr<ID3D11Resource> mD3d11Resource;
     Ref<d3d::KeyedMutex> mKeyedMutex;
     bool mBackingMemorySupportsResolveTarget = true;
+    uint32_t mBackingMemoryWidth = 0;
 
     // The internal 'R8Uint' texture for sampling stencil from depth-stencil textures.
     Ref<Texture> mTextureForStencilSampling;

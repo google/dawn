@@ -670,6 +670,10 @@ MaybeError CommandBuffer::RecordRenderPass(
         attachmentCount = i.PlusOne();
     }
 
+    // Keeps the depth stencil texture that replaces the attachment alive during the pass.
+    Ref<Texture> aliasedDepthStencilTexture;
+    Ref<TextureViewBase> aliasedDepthStencilView;
+
     ID3D11DepthStencilView* d3d11DepthStencilView = nullptr;
     if (renderPass->attachmentState->HasDepthStencilAttachment()) {
         auto* attachmentInfo = &renderPass->depthStencilAttachment;
@@ -677,6 +681,39 @@ MaybeError CommandBuffer::RecordRenderPass(
 
         TextureView* depthStencilTextureView =
             ToBackend(renderPass->depthStencilAttachment.view.Get());
+
+        // D3D11 only binds a depth stencil view together with render target views of the same
+        // effective size, and silently drops the draws otherwise. A render target view of a
+        // memory imported through a view alias that holds more than one pixel per texel, such as
+        // Y210 imported as RGBA16Unorm, has the width of the D3D11 resource, which is larger than
+        // the width of the texture. Bind a depth stencil texture of that width instead.
+        uint32_t aliasedWidth = 0;
+        for (auto i : renderPass->attachmentState->GetColorAttachmentsMask()) {
+            Texture* colorTexture = ToBackend(renderPass->colorAttachments[i].view->GetTexture());
+            if (colorTexture->BackingMemoryWidth() != colorTexture->GetBaseSize().width) {
+                aliasedWidth = colorTexture->BackingMemoryWidth();
+                break;
+            }
+        }
+        if (aliasedWidth != 0) {
+            // The replacement doesn't hold the contents of the attachment, and they can't be
+            // copied as D3D11 only copies a whole depth stencil subresource. Render pass
+            // validation requires that the attachment is cleared and discarded, which is also
+            // what Graphite does.
+            TextureDescriptor descriptor = {};
+            descriptor.label = "Dawn_AliasedColorAttachmentDepthStencil";
+            descriptor.dimension = wgpu::TextureDimension::e2D;
+            // The replacement only needs the size of the render pass.
+            descriptor.size = {aliasedWidth, renderPass->height, 1};
+            descriptor.format = attachmentFormat.format;
+            descriptor.usage = wgpu::TextureUsage::RenderAttachment;
+            // This runs while the pending commands are being recorded, so don't create the
+            // texture through the device, as that may take the pending command context again.
+            DAWN_TRY_ASSIGN(aliasedDepthStencilTexture,
+                            Texture::CreateInterim(ToBackend(GetDevice()), Unpack(&descriptor)));
+            DAWN_TRY_ASSIGN(aliasedDepthStencilView, aliasedDepthStencilTexture->CreateView());
+            depthStencilTextureView = ToBackend(aliasedDepthStencilView.Get());
+        }
         DAWN_TRY_ASSIGN(d3d11DepthStencilView,
                         depthStencilTextureView->GetOrCreateD3D11DepthStencilView(
                             attachmentInfo->depthReadOnly, attachmentInfo->stencilReadOnly));

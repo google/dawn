@@ -112,6 +112,8 @@ from it can't be used as resolve targets.
 
 Y210 stores two horizontally adjacent pixels in each texel, as Y0, U, Y1 and V in 16 bits each, and can only be accessed through its `DXGI_FORMAT_R16G16B16A16_UNORM` view alias. The memory's format is therefore `wgpu::TextureFormat::RGBA16Unorm`, its width is half the width of the `DXGI_FORMAT_Y210` texture (which must be even), and Y0, U, Y1 and V are read and written as R, G, B and A. D3D11 can't copy or resolve between Y210 and `DXGI_FORMAT_R16G16B16A16_UNORM` resources, so the memory doesn't support the `CopySrc` and `CopyDst` usages, and textures created from it can't be used as resolve targets.
 
+D3D11 only binds a depth stencil view together with render target views of the same effective size, and gives the render target view of the alias the width of the Y210 resource, which is twice the width of the texture. So in a render pass with a color attachment from this memory and a depth stencil attachment, the backend binds a depth stencil texture of that width instead of the attachment. The depth stencil attachment must therefore be cleared at the start of the pass and discarded at its end, and can't be read only, and all color attachments of the pass must be backed by memory of the same width.
+
 TODO(crbug.com/dawn/1745): additional documentation
 
 Work-in-progress: https://docs.google.com/document/d/1uRGL6vE1mSbpWd2v_KU5--RT5EjTXtruwiC7Ri3ZKz4/edit

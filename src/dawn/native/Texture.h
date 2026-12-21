@@ -213,6 +213,12 @@ class TextureBase : public RefCountedWithExternalCount<SharedResource>, public C
     // format.
     virtual bool BackingMemorySupportsResolveTarget() const;
 
+    // The width of the memory backing this texture. It differs from the width of the texture when
+    // the memory is imported through a view alias that holds more than one pixel per texel, such
+    // as Y210 imported as RGBA16Unorm. A backend may bind the whole memory when it renders to such
+    // a texture, so a render pass has restrictions on its attachments then.
+    virtual uint32_t BackingMemoryWidth() const;
+
     // Returns true if the size covers the whole subresource.
     bool CoversFullSubresource(uint32_t mipLevel, Aspect aspect, const TexelExtent3D& size) const;
 

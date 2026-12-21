@@ -251,6 +251,13 @@ ResultOrError<Ref<Texture>> Texture::Create(Device* device,
     return std::move(dawnTexture);
 }
 
+// static
+ResultOrError<Ref<Texture>> Texture::CreateInterim(
+    Device* device,
+    const UnpackedPtr<TextureDescriptor>& descriptor) {
+    return CreateInternal(device, descriptor, Kind::Interim);
+}
+
 ResultOrError<Ref<Texture>> Texture::CreateInternal(
     Device* device,
     const UnpackedPtr<TextureDescriptor>& descriptor,
@@ -395,6 +402,7 @@ MaybeError Texture::InitializeAsExternalTexture(ComPtr<IUnknown> d3dTexture,
     d3d11Texture2D->GetDesc(&desc);
     mBackingMemorySupportsResolveTarget =
         desc.Format == d3d::DXGITextureFormat(GetDevice(), GetFormat().format);
+    mBackingMemoryWidth = desc.Width;
 
     mD3d11Resource = std::move(d3d11Texture);
     mKeyedMutex = std::move(keyedMutex);
@@ -435,6 +443,10 @@ ID3D11Resource* Texture::GetD3D11Resource() const {
 
 bool Texture::BackingMemorySupportsResolveTarget() const {
     return mBackingMemorySupportsResolveTarget;
+}
+
+uint32_t Texture::BackingMemoryWidth() const {
+    return mBackingMemoryWidth != 0 ? mBackingMemoryWidth : GetBaseSize().width;
 }
 
 ResultOrError<ComPtr<ID3D11RenderTargetView1>> Texture::CreateD3D11RenderTargetView(

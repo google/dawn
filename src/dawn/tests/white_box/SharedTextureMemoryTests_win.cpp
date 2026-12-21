@@ -34,6 +34,7 @@
 
 #include <algorithm>
 #include <array>
+#include <functional>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -46,6 +47,7 @@
 #include "dawn/native/DawnNative.h"
 #include "src/dawn/common/SystemHandle.h"
 #include "src/dawn/tests/white_box/SharedTextureMemoryTests.h"
+#include "src/dawn/utils/ComboRenderPipelineDescriptor.h"
 #include "src/dawn/utils/WGPUHelpers.h"
 #include "src/utils/compiler.h"
 #include "src/utils/span.h"
@@ -912,7 +914,8 @@ class SharedTextureMemoryY210Tests : public SharedTextureMemoryTests {
     std::vector<wgpu::FeatureName> GetRequiredFeatures() override {
         std::vector<wgpu::FeatureName> features = SharedTextureMemoryTests::GetRequiredFeatures();
         for (wgpu::FeatureName feature : {wgpu::FeatureName::SharedTextureMemoryDXGIY210,
-                                          wgpu::FeatureName::Unorm16TextureFormats}) {
+                                          wgpu::FeatureName::Unorm16TextureFormats,
+                                          wgpu::FeatureName::DawnAllowUndefinedLoadStoreOp}) {
             if (SupportsFeatures({feature})) {
                 features.push_back(feature);
             }
@@ -929,6 +932,31 @@ class SharedTextureMemoryY210Tests : public SharedTextureMemoryTests {
             !device.HasFeature(wgpu::FeatureName::SharedTextureMemoryDXGIY210) ||
             !device.HasFeature(wgpu::FeatureName::Unorm16TextureFormats));
     }
+
+    // Draws a red quad over the left half of a Y210 texture and then a green quad over all of it in
+    // a render pass with a depth stencil attachment, and checks the result. The second quad is
+    // rejected where the first one is by the depth test, or is only drawn there by the stencil
+    // test if `testStencil` is true. The depth stencil attachment is cleared and its store op is
+    // undefined instead of discard if `undefinedStoreOps` is true, which is what Graphite sends.
+    // That needs DawnAllowUndefinedLoadStoreOp.
+    void DrawWithDepthStencilAttachment(wgpu::TextureFormat format,
+                                        bool testStencil,
+                                        bool undefinedStoreOps = false);
+
+    // Draws a green quad over all of a Y210 texture in a render pass with a depth stencil
+    // attachment of which the load and store ops are undefined, followed by a pass that draws a
+    // blue quad into a plain texture with the same depth stencil texture and loads it. The
+    // backend replaces the attachment of the first pass, so the second pass must find the depth
+    // stencil texture as it was, which is zero, and not as if it had been written.
+    void DrawWithUndefinedOps(wgpu::TextureFormat format);
+
+    // Begins a render pass with a Y210 texture and a depth stencil attachment that `mutate`
+    // changes, and expects that finishing the encoder fails with an error that has `message`.
+    void ExpectDepthStencilAttachmentError(
+        const wgpu::Texture& texture,
+        wgpu::TextureFormat format,
+        const std::function<void(wgpu::RenderPassDepthStencilAttachment*)>& mutate,
+        const char* message);
 
     // Imports a Y210 texture that can only be sampled, is `d3d11Width` pixels wide and is filled
     // with non-zero data, and checks that lazily clearing it zeroes all of it.
@@ -1066,6 +1094,445 @@ TEST_P(SharedTextureMemoryY210Tests, ResolveTargetIsInvalid) {
     wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&passDesc);
     pass.End();
     ASSERT_DEVICE_ERROR_MSG(encoder.Finish(), HasSubstr("is backed by memory"));
+}
+
+// Test that drawing to a Y210 texture works together with a depth stencil attachment. D3D11 only
+// binds a depth stencil view with a render target view of the same size, and drops the draws
+// otherwise. The render target view of the RGBA16 alias of Y210 has the width of the Y210
+// resource, which is twice the width of the texture, so the backend binds a depth stencil texture
+// of that width. The depth and stencil tests inside the pass check that it is used, and that it
+// covers the width of the texture one to one.
+void SharedTextureMemoryY210Tests::DrawWithDepthStencilAttachment(wgpu::TextureFormat format,
+                                                                  bool testStencil,
+                                                                  bool undefinedStoreOps) {
+    DAWN_TEST_UNSUPPORTED_IF(undefinedStoreOps &&
+                             !device.HasFeature(wgpu::FeatureName::DawnAllowUndefinedLoadStoreOp));
+    constexpr uint32_t kStencilReference = 1;
+    const bool hasStencil = format == wgpu::TextureFormat::Depth24PlusStencil8;
+
+    auto backend = static_cast<Backend*>(GetParam().mBackend);
+    ComPtr<ID3D11Texture2D> d3d11Texture = backend->CreateY210Texture(device, kY210BindFlags);
+    DAWN_TEST_UNSUPPORTED_IF(!d3d11Texture);
+    wgpu::SharedTextureMemory memory = backend->ImportD3D11Texture(device, d3d11Texture);
+    wgpu::Texture texture = memory.CreateTexture();
+    const uint32_t width = texture.GetWidth();
+    const uint32_t height = texture.GetHeight();
+
+    wgpu::SharedTextureMemoryBeginAccessDescriptor beginDesc = {};
+    beginDesc.initialized = false;
+    auto backendBeginState = backend->ChainInitialBeginState(&beginDesc);
+    memory.BeginAccess(texture, &beginDesc);
+
+    // The first quad is in front of the second one.
+    wgpu::ShaderModule module = utils::CreateShaderModule(device, R"(
+      fn quad(index : u32, left : f32, right : f32, depth : f32) -> vec4f {
+          let pos = array(vec2(left, -1.0), vec2(right, -1.0), vec2(left, 1.0),
+                          vec2(left, 1.0), vec2(right, -1.0), vec2(right, 1.0));
+          return vec4f(pos[index], depth, 1.0);
+      }
+
+      @vertex fn vert_left(@builtin(vertex_index) index : u32) -> @builtin(position) vec4f {
+          return quad(index, -1.0, 0.0, 0.25);
+      }
+
+      @vertex fn vert_all(@builtin(vertex_index) index : u32) -> @builtin(position) vec4f {
+          return quad(index, -1.0, 1.0, 0.75);
+      }
+
+      @fragment fn frag_red() -> @location(0) vec4f {
+        return vec4f(1.0, 0.0, 0.0, 1.0);
+      }
+
+      @fragment fn frag_green() -> @location(0) vec4f {
+        return vec4f(0.0, 1.0, 0.0, 1.0);
+      }
+    )");
+
+    auto makePipeline = [&](const char* vertexEntryPoint, const char* fragmentEntryPoint,
+                            bool first) {
+        utils::ComboRenderPipelineDescriptor pipelineDesc;
+        pipelineDesc.vertex.module = module;
+        pipelineDesc.vertex.entryPoint = vertexEntryPoint;
+        pipelineDesc.cFragment.module = module;
+        pipelineDesc.cFragment.entryPoint = fragmentEntryPoint;
+        pipelineDesc.cTargets[0].format = wgpu::TextureFormat::RGBA16Unorm;
+        wgpu::DepthStencilState* depthStencil = pipelineDesc.EnableDepthStencil(format);
+        if (!testStencil) {
+            depthStencil->depthWriteEnabled = wgpu::OptionalBool::True;
+            depthStencil->depthCompare = wgpu::CompareFunction::Less;
+        } else if (first) {
+            // The first quad sets the stencil where it is drawn.
+            for (wgpu::StencilFaceState* face :
+                 {&depthStencil->stencilFront, &depthStencil->stencilBack}) {
+                face->compare = wgpu::CompareFunction::Always;
+                face->passOp = wgpu::StencilOperation::Replace;
+            }
+        } else {
+            // The second quad is only drawn where the stencil was set.
+            for (wgpu::StencilFaceState* face :
+                 {&depthStencil->stencilFront, &depthStencil->stencilBack}) {
+                face->compare = wgpu::CompareFunction::Equal;
+            }
+        }
+        return device.CreateRenderPipeline(&pipelineDesc);
+    };
+    wgpu::RenderPipeline firstPipeline = makePipeline("vert_left", "frag_red", true);
+    wgpu::RenderPipeline secondPipeline = makePipeline("vert_all", "frag_green", false);
+
+    wgpu::TextureDescriptor depthDesc;
+    depthDesc.format = format;
+    depthDesc.size = {width, height};
+    depthDesc.usage = wgpu::TextureUsage::RenderAttachment;
+    wgpu::Texture depthTexture = device.CreateTexture(&depthDesc);
+
+    utils::ComboRenderPassDescriptor passDesc({texture.CreateView()}, depthTexture.CreateView());
+    passDesc.cDepthStencilAttachmentInfo.depthLoadOp = wgpu::LoadOp::Clear;
+    passDesc.cDepthStencilAttachmentInfo.depthStoreOp = wgpu::StoreOp::Discard;
+    passDesc.cDepthStencilAttachmentInfo.depthClearValue = 1.0f;
+    if (hasStencil) {
+        passDesc.cDepthStencilAttachmentInfo.stencilLoadOp = wgpu::LoadOp::Clear;
+        passDesc.cDepthStencilAttachmentInfo.stencilStoreOp = wgpu::StoreOp::Discard;
+        passDesc.cDepthStencilAttachmentInfo.stencilClearValue = 0;
+    }
+    if (undefinedStoreOps) {
+        // The contents are not kept even if the store op resolves to an op that keeps them, as the
+        // backend replaces the attachment.
+        passDesc.cDepthStencilAttachmentInfo.depthStoreOp = wgpu::StoreOp::Undefined;
+        if (hasStencil) {
+            passDesc.cDepthStencilAttachmentInfo.stencilStoreOp = wgpu::StoreOp::Undefined;
+        }
+    }
+    passDesc.UnsetDepthStencilLoadStoreOpsForFormat(format);
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&passDesc);
+    pass.SetStencilReference(kStencilReference);
+    pass.SetPipeline(firstPipeline);
+    pass.Draw(6);
+    pass.SetPipeline(secondPipeline);
+    pass.Draw(6);
+    pass.End();
+    wgpu::CommandBuffer drawCommandBuffer = encoder.Finish();
+
+    auto [checkCommandBuffer, colorTarget] = MakeCheckBySamplingCommandBuffer(device, texture);
+    wgpu::CommandBuffer commandBuffers[] = {drawCommandBuffer, checkCommandBuffer};
+    device.GetQueue().Submit(2, commandBuffers);
+
+    wgpu::SharedTextureMemoryEndAccessState endState = {};
+    auto backendEndState = backend->ChainEndState(&endState);
+    memory.EndAccess(texture, &endState);
+
+    // With the depth test, the second quad is behind the first one, so the left half is red and
+    // the right half green. With the stencil test, the second quad is only drawn where the first
+    // one was, so the left half is green and the right half is the clear color.
+    const utils::RGBA8 left =
+        testStencil ? utils::RGBA8(0, 255, 0, 255) : utils::RGBA8(255, 0, 0, 255);
+    const utils::RGBA8 right = testStencil ? utils::RGBA8::kZero : utils::RGBA8(0, 255, 0, 255);
+    for (uint32_t y : {uint32_t{0}, height / 2, height - 1}) {
+        for (uint32_t x : {uint32_t{0}, width / 2 - 1}) {
+            EXPECT_PIXEL_RGBA8_EQ(left, colorTarget, x, y);
+        }
+        for (uint32_t x : {width / 2, width - 1}) {
+            EXPECT_PIXEL_RGBA8_EQ(right, colorTarget, x, y);
+        }
+    }
+}
+
+TEST_P(SharedTextureMemoryY210Tests, DrawWithDepthTest) {
+    DrawWithDepthStencilAttachment(wgpu::TextureFormat::Depth32Float, /*testStencil=*/false);
+}
+
+TEST_P(SharedTextureMemoryY210Tests, DrawWithDepthTestAndStencilAspect) {
+    DrawWithDepthStencilAttachment(wgpu::TextureFormat::Depth24PlusStencil8,
+                                   /*testStencil=*/false);
+}
+
+TEST_P(SharedTextureMemoryY210Tests, DrawWithStencilTest) {
+    DrawWithDepthStencilAttachment(wgpu::TextureFormat::Depth24PlusStencil8,
+                                   /*testStencil=*/true);
+}
+
+// Same as above, with an undefined store op, as sent by Graphite on a device with
+// DawnAllowUndefinedLoadStoreOp.
+TEST_P(SharedTextureMemoryY210Tests, DrawWithDepthTestAndUndefinedStoreOp) {
+    DrawWithDepthStencilAttachment(wgpu::TextureFormat::Depth32Float, /*testStencil=*/false,
+                                   /*undefinedStoreOps=*/true);
+}
+
+TEST_P(SharedTextureMemoryY210Tests, DrawWithStencilTestAndUndefinedStoreOp) {
+    DrawWithDepthStencilAttachment(wgpu::TextureFormat::Depth24PlusStencil8,
+                                   /*testStencil=*/true, /*undefinedStoreOps=*/true);
+}
+
+void SharedTextureMemoryY210Tests::DrawWithUndefinedOps(wgpu::TextureFormat format) {
+    DAWN_TEST_UNSUPPORTED_IF(!device.HasFeature(wgpu::FeatureName::DawnAllowUndefinedLoadStoreOp));
+    const bool hasStencil = format == wgpu::TextureFormat::Depth24PlusStencil8;
+
+    auto backend = static_cast<Backend*>(GetParam().mBackend);
+    ComPtr<ID3D11Texture2D> d3d11Texture = backend->CreateY210Texture(device, kY210BindFlags);
+    DAWN_TEST_UNSUPPORTED_IF(!d3d11Texture);
+    wgpu::SharedTextureMemory memory = backend->ImportD3D11Texture(device, d3d11Texture);
+    wgpu::Texture texture = memory.CreateTexture();
+    const uint32_t width = texture.GetWidth();
+    const uint32_t height = texture.GetHeight();
+
+    wgpu::SharedTextureMemoryBeginAccessDescriptor beginDesc = {};
+    beginDesc.initialized = false;
+    auto backendBeginState = backend->ChainInitialBeginState(&beginDesc);
+    memory.BeginAccess(texture, &beginDesc);
+
+    wgpu::ShaderModule module = utils::CreateShaderModule(device, R"(
+      @vertex fn vert(@builtin(vertex_index) index : u32) -> @builtin(position) vec4f {
+          let pos = array(vec2(-1.0, -1.0), vec2(1.0, -1.0), vec2(-1.0, 1.0),
+                          vec2(-1.0, 1.0), vec2(1.0, -1.0), vec2(1.0, 1.0));
+          return vec4f(pos[index], 0.0, 1.0);
+      }
+
+      @fragment fn frag_green() -> @location(0) vec4f {
+        return vec4f(0.0, 1.0, 0.0, 1.0);
+      }
+
+      @fragment fn frag_blue() -> @location(0) vec4f {
+        return vec4f(0.0, 0.0, 1.0, 1.0);
+      }
+    )");
+    auto makePipeline = [&](const char* fragmentEntryPoint, wgpu::TextureFormat colorFormat,
+                            wgpu::CompareFunction depthCompare) {
+        utils::ComboRenderPipelineDescriptor pipelineDesc;
+        pipelineDesc.vertex.module = module;
+        pipelineDesc.cFragment.module = module;
+        pipelineDesc.cFragment.entryPoint = fragmentEntryPoint;
+        pipelineDesc.cTargets[0].format = colorFormat;
+        wgpu::DepthStencilState* depthStencil = pipelineDesc.EnableDepthStencil(format);
+        depthStencil->depthWriteEnabled = wgpu::OptionalBool::False;
+        depthStencil->depthCompare = depthCompare;
+        return device.CreateRenderPipeline(&pipelineDesc);
+    };
+    // The depth stencil attachment is not read in the first pass, so the quad is always drawn.
+    wgpu::RenderPipeline aliasedPipeline =
+        makePipeline("frag_green", wgpu::TextureFormat::RGBA16Unorm, wgpu::CompareFunction::Always);
+    // The second pass draws where the depth is 0, which is the case if the depth stencil texture
+    // is cleared before it is loaded.
+    wgpu::RenderPipeline plainPipeline =
+        makePipeline("frag_blue", wgpu::TextureFormat::RGBA8Unorm, wgpu::CompareFunction::Equal);
+
+    wgpu::TextureDescriptor depthDesc;
+    depthDesc.format = format;
+    depthDesc.size = {width, height};
+    depthDesc.usage = wgpu::TextureUsage::RenderAttachment;
+    wgpu::Texture depthTexture = device.CreateTexture(&depthDesc);
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+
+    // The first pass has a Y210 color attachment, so that the backend replaces the depth stencil
+    // attachment, and undefined ops on it. Nothing is written to the depth stencil texture.
+    {
+        utils::ComboRenderPassDescriptor passDesc({texture.CreateView()},
+                                                  depthTexture.CreateView());
+        passDesc.cDepthStencilAttachmentInfo.depthLoadOp = wgpu::LoadOp::Undefined;
+        passDesc.cDepthStencilAttachmentInfo.depthStoreOp = wgpu::StoreOp::Undefined;
+        if (hasStencil) {
+            passDesc.cDepthStencilAttachmentInfo.stencilLoadOp = wgpu::LoadOp::Undefined;
+            passDesc.cDepthStencilAttachmentInfo.stencilStoreOp = wgpu::StoreOp::Undefined;
+        }
+        passDesc.UnsetDepthStencilLoadStoreOpsForFormat(format);
+        wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&passDesc);
+        pass.SetPipeline(aliasedPipeline);
+        pass.Draw(6);
+        pass.End();
+    }
+
+    // The second pass loads the depth stencil texture. It must not hold what is in the memory of
+    // the texture if that is not zero, as the first pass didn't write to it, so it must not be
+    // tracked as initialized.
+    wgpu::TextureDescriptor plainDesc;
+    plainDesc.format = wgpu::TextureFormat::RGBA8Unorm;
+    plainDesc.size = {width, height};
+    plainDesc.usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::CopySrc;
+    wgpu::Texture plainTexture = device.CreateTexture(&plainDesc);
+    {
+        utils::ComboRenderPassDescriptor passDesc({plainTexture.CreateView()},
+                                                  depthTexture.CreateView());
+        passDesc.cDepthStencilAttachmentInfo.depthLoadOp = wgpu::LoadOp::Load;
+        passDesc.cDepthStencilAttachmentInfo.depthStoreOp = wgpu::StoreOp::Store;
+        if (hasStencil) {
+            passDesc.cDepthStencilAttachmentInfo.stencilLoadOp = wgpu::LoadOp::Load;
+            passDesc.cDepthStencilAttachmentInfo.stencilStoreOp = wgpu::StoreOp::Store;
+        }
+        passDesc.UnsetDepthStencilLoadStoreOpsForFormat(format);
+        wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&passDesc);
+        pass.SetPipeline(plainPipeline);
+        pass.Draw(6);
+        pass.End();
+    }
+    wgpu::CommandBuffer drawCommandBuffer = encoder.Finish();
+
+    auto [checkCommandBuffer, colorTarget] = MakeCheckBySamplingCommandBuffer(device, texture);
+    wgpu::CommandBuffer commandBuffers[] = {drawCommandBuffer, checkCommandBuffer};
+    device.GetQueue().Submit(2, commandBuffers);
+
+    wgpu::SharedTextureMemoryEndAccessState endState = {};
+    auto backendEndState = backend->ChainEndState(&endState);
+    memory.EndAccess(texture, &endState);
+
+    for (uint32_t y : {uint32_t{0}, height / 2, height - 1}) {
+        for (uint32_t x : {uint32_t{0}, width / 2, width - 1}) {
+            EXPECT_PIXEL_RGBA8_EQ(utils::RGBA8(0, 255, 0, 255), colorTarget, x, y);
+            EXPECT_PIXEL_RGBA8_EQ(utils::RGBA8(0, 0, 255, 255), plainTexture, x, y);
+        }
+    }
+}
+
+TEST_P(SharedTextureMemoryY210Tests, DrawWithDepthAndUndefinedOps) {
+    DrawWithUndefinedOps(wgpu::TextureFormat::Depth32Float);
+}
+
+TEST_P(SharedTextureMemoryY210Tests, DrawWithDepthStencilAndUndefinedOps) {
+    DrawWithUndefinedOps(wgpu::TextureFormat::Depth24PlusStencil8);
+}
+
+void SharedTextureMemoryY210Tests::ExpectDepthStencilAttachmentError(
+    const wgpu::Texture& texture,
+    wgpu::TextureFormat format,
+    const std::function<void(wgpu::RenderPassDepthStencilAttachment*)>& mutate,
+    const char* message) {
+    wgpu::TextureDescriptor depthDesc;
+    depthDesc.format = format;
+    depthDesc.size = {texture.GetWidth(), texture.GetHeight()};
+    depthDesc.usage = wgpu::TextureUsage::RenderAttachment;
+    wgpu::Texture depthTexture = device.CreateTexture(&depthDesc);
+
+    utils::ComboRenderPassDescriptor passDesc({texture.CreateView()}, depthTexture.CreateView());
+    passDesc.cDepthStencilAttachmentInfo.depthLoadOp = wgpu::LoadOp::Clear;
+    passDesc.cDepthStencilAttachmentInfo.depthStoreOp = wgpu::StoreOp::Discard;
+    passDesc.cDepthStencilAttachmentInfo.depthClearValue = 1.0f;
+    passDesc.cDepthStencilAttachmentInfo.stencilLoadOp = wgpu::LoadOp::Clear;
+    passDesc.cDepthStencilAttachmentInfo.stencilStoreOp = wgpu::StoreOp::Discard;
+    passDesc.UnsetDepthStencilLoadStoreOpsForFormat(format);
+    mutate(&passDesc.cDepthStencilAttachmentInfo);
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&passDesc);
+    pass.End();
+    ASSERT_DEVICE_ERROR_MSG(encoder.Finish(), HasSubstr(message));
+}
+
+// Test that the depth stencil attachment of a pass with a Y210 color attachment must be cleared
+// and discarded, as the backend replaces it with an attachment as wide as the Y210 resource.
+TEST_P(SharedTextureMemoryY210Tests, DepthStencilAttachmentMustBeClearedAndDiscarded) {
+    DAWN_TEST_UNSUPPORTED_IF(HasToggleEnabled("skip_validation"));
+
+    auto backend = static_cast<Backend*>(GetParam().mBackend);
+    ComPtr<ID3D11Texture2D> d3d11Texture = backend->CreateY210Texture(device, kY210BindFlags);
+    DAWN_TEST_UNSUPPORTED_IF(!d3d11Texture);
+    wgpu::SharedTextureMemory memory = backend->ImportD3D11Texture(device, d3d11Texture);
+    wgpu::Texture texture = memory.CreateTexture();
+
+    constexpr const char* kMessage = "must be cleared and discarded";
+    for (wgpu::TextureFormat format :
+         {wgpu::TextureFormat::Depth32Float, wgpu::TextureFormat::Depth24PlusStencil8}) {
+        ExpectDepthStencilAttachmentError(
+            texture, format, [](auto* attachment) { attachment->depthLoadOp = wgpu::LoadOp::Load; },
+            kMessage);
+        ExpectDepthStencilAttachmentError(
+            texture, format,
+            [](auto* attachment) { attachment->depthStoreOp = wgpu::StoreOp::Store; }, kMessage);
+        ExpectDepthStencilAttachmentError(
+            texture, format,
+            [](auto* attachment) {
+                attachment->depthReadOnly = true;
+                attachment->depthLoadOp = wgpu::LoadOp::Undefined;
+                attachment->depthStoreOp = wgpu::StoreOp::Undefined;
+            },
+            kMessage);
+    }
+
+    const wgpu::TextureFormat format = wgpu::TextureFormat::Depth24PlusStencil8;
+    ExpectDepthStencilAttachmentError(
+        texture, format, [](auto* attachment) { attachment->stencilLoadOp = wgpu::LoadOp::Load; },
+        kMessage);
+    ExpectDepthStencilAttachmentError(
+        texture, format,
+        [](auto* attachment) { attachment->stencilStoreOp = wgpu::StoreOp::Store; }, kMessage);
+    ExpectDepthStencilAttachmentError(
+        texture, format,
+        [](auto* attachment) {
+            attachment->stencilReadOnly = true;
+            attachment->stencilLoadOp = wgpu::LoadOp::Undefined;
+            attachment->stencilStoreOp = wgpu::StoreOp::Undefined;
+        },
+        kMessage);
+}
+
+// Test that a depth stencil attachment that isn't cleared and discarded is valid when no color
+// attachment is backed by memory wider than the attachment.
+TEST_P(SharedTextureMemoryY210Tests, DepthStencilAttachmentWithoutAliasedColorAttachment) {
+    DAWN_TEST_UNSUPPORTED_IF(HasToggleEnabled("skip_validation"));
+
+    wgpu::TextureDescriptor colorDesc;
+    colorDesc.format = wgpu::TextureFormat::RGBA16Unorm;
+    colorDesc.size = {8, 16};
+    colorDesc.usage = wgpu::TextureUsage::RenderAttachment;
+    wgpu::Texture colorTexture = device.CreateTexture(&colorDesc);
+
+    wgpu::TextureDescriptor depthDesc;
+    depthDesc.format = wgpu::TextureFormat::Depth32Float;
+    depthDesc.size = {8, 16};
+    depthDesc.usage = wgpu::TextureUsage::RenderAttachment;
+    wgpu::Texture depthTexture = device.CreateTexture(&depthDesc);
+
+    utils::ComboRenderPassDescriptor passDesc({colorTexture.CreateView()},
+                                              depthTexture.CreateView());
+    passDesc.UnsetDepthStencilLoadStoreOpsForFormat(depthDesc.format);
+    passDesc.cDepthStencilAttachmentInfo.depthLoadOp = wgpu::LoadOp::Load;
+    passDesc.cDepthStencilAttachmentInfo.depthStoreOp = wgpu::StoreOp::Store;
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&passDesc);
+    pass.End();
+    encoder.Finish();
+}
+
+// Test that all color attachments of a pass must be backed by memory of the same width, as the
+// backend binds render target views of the width of the resource.
+TEST_P(SharedTextureMemoryY210Tests, ColorAttachmentsMustHaveTheSameBackingWidth) {
+    DAWN_TEST_UNSUPPORTED_IF(HasToggleEnabled("skip_validation"));
+
+    auto backend = static_cast<Backend*>(GetParam().mBackend);
+    ComPtr<ID3D11Texture2D> d3d11Texture = backend->CreateY210Texture(device, kY210BindFlags);
+    DAWN_TEST_UNSUPPORTED_IF(!d3d11Texture);
+    wgpu::SharedTextureMemory memory = backend->ImportD3D11Texture(device, d3d11Texture);
+    wgpu::Texture texture = memory.CreateTexture();
+
+    // A texture of the same size, backed by memory of the same width.
+    wgpu::TextureDescriptor desc;
+    desc.format = wgpu::TextureFormat::RGBA16Unorm;
+    desc.size = {texture.GetWidth(), texture.GetHeight()};
+    desc.usage = wgpu::TextureUsage::RenderAttachment;
+    wgpu::Texture plainTexture = device.CreateTexture(&desc);
+
+    utils::ComboRenderPassDescriptor passDesc({texture.CreateView(), plainTexture.CreateView()});
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&passDesc);
+    pass.End();
+    ASSERT_DEVICE_ERROR_MSG(encoder.Finish(), HasSubstr("backing memory width"));
+}
+
+// Same as DrawWithDepthTest, with the toggle that fills textures with non-zero values when they
+// are created. Creating the depth stencil texture that replaces the attachment while the commands
+// are being recorded must not wait for the pending commands that are being recorded.
+class SharedTextureMemoryY210NonzeroClearTests : public SharedTextureMemoryY210Tests {};
+
+TEST_P(SharedTextureMemoryY210NonzeroClearTests, DrawWithDepthTest) {
+    DrawWithDepthStencilAttachment(wgpu::TextureFormat::Depth32Float, /*testStencil=*/false);
+}
+
+TEST_P(SharedTextureMemoryY210NonzeroClearTests, DrawWithDepthAndUndefinedOps) {
+    DrawWithUndefinedOps(wgpu::TextureFormat::Depth32Float);
+}
+
+TEST_P(SharedTextureMemoryY210NonzeroClearTests, DrawWithDepthStencilAndUndefinedOps) {
+    DrawWithUndefinedOps(wgpu::TextureFormat::Depth24PlusStencil8);
 }
 
 // Test that lazily clearing an uninitialized Y210 texture that can only be sampled zeroes all of
@@ -1214,6 +1681,13 @@ DAWN_INSTANTIATE_PREFIXED_TEST_P(D3D11,
                                   Backend::GetKeyedMutexInstance<Mode::DXGISharedHandle>()},
                                  {1});
 
+DAWN_INSTANTIATE_PREFIXED_TEST_P(
+    D3D11,
+    SharedTextureMemoryY210NonzeroClearTests,
+    {D3D11Backend({"nonzero_clear_resources_on_creation_for_testing"})},
+    {Backend::GetInstance<Mode::D3D11Texture2D>()},
+    {1});
+
 DAWN_INSTANTIATE_PREFIXED_TEST_P(D3D11,
                                  SharedTextureMemoryY210Tier1Tests,
                                  {D3D11Backend()},
@@ -1231,6 +1705,7 @@ DAWN_INSTANTIATE_PREFIXED_TEST_P(D3D11,
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(SharedTextureMemoryWithFenceDisabledTests);
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(SharedTextureMemoryY410Tests);
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(SharedTextureMemoryY210Tests);
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(SharedTextureMemoryY210NonzeroClearTests);
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(SharedTextureMemoryY210Tier1Tests);
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(SharedTextureMemoryY210WithoutRGBA16UnormTests);
 

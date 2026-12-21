@@ -618,4 +618,12 @@ bool Device::CanTextureLoadResolveTargetInTheSameRenderpass() const {
 Texture::Texture(DeviceBase* device, const UnpackedPtr<TextureDescriptor>& descriptor)
     : TextureBase(device, descriptor) {}
 
+uint32_t Texture::BackingMemoryWidth() const {
+    return mBackingMemoryWidth != 0 ? mBackingMemoryWidth : TextureBase::BackingMemoryWidth();
+}
+
+void Texture::SetBackingMemoryWidthForTesting(uint32_t width) {
+    mBackingMemoryWidth = width;
+}
+
 }  // namespace dawn::native::null

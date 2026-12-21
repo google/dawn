@@ -359,6 +359,15 @@ class SwapChain final : public SwapChainBase {
 class Texture : public TextureBase {
   public:
     Texture(DeviceBase* device, const UnpackedPtr<TextureDescriptor>& descriptor);
+
+    uint32_t BackingMemoryWidth() const override;
+
+    // Pretends that the texture is backed by memory of another width, as a texture imported
+    // through a view alias that holds more than one pixel per texel is.
+    void SetBackingMemoryWidthForTesting(uint32_t width);
+
+  private:
+    uint32_t mBackingMemoryWidth = 0;
 };
 
 }  // namespace dawn::native::null

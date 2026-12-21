@@ -1667,6 +1667,10 @@ bool TextureBase::BackingMemorySupportsResolveTarget() const {
     return true;
 }
 
+uint32_t TextureBase::BackingMemoryWidth() const {
+    return GetBaseSize().width;
+}
+
 bool TextureBase::IsReadOnly() const {
     return IsSubset(mUsage, kReadOnlyTextureUsages);
 }

@@ -32,6 +32,8 @@
 #include <vector>
 
 #include "src/dawn/common/Constants.h"
+#include "src/dawn/native/Texture.h"
+#include "src/dawn/native/null/DeviceNull.h"
 #include "src/dawn/tests/unittests/validation/ValidationTest.h"
 #include "src/dawn/utils/ComboRenderBundleEncoderDescriptor.h"
 #include "src/dawn/utils/ComboRenderPipelineDescriptor.h"
@@ -3054,6 +3056,253 @@ TEST_F(DawnAllowUndefinedLoadStoreOpValidationTest,
     renderPass.cDepthStencilAttachmentInfo.stencilLoadOp = wgpu::LoadOp::Undefined;
     renderPass.cDepthStencilAttachmentInfo.stencilStoreOp = wgpu::StoreOp::Undefined;
     AssertBeginRenderPassSuccess(&renderPass);
+}
+
+// A texture imported through a view alias that holds more than one pixel per texel, such as Y210
+// imported as RGBA16Unorm, is backed by memory that is wider than the texture. The null backend
+// pretends that its textures are.
+class AliasedColorAttachmentRenderPassDescriptorValidationTest
+    : public RenderPassDescriptorValidationTest {
+  protected:
+    void SetUp() override {
+        RenderPassDescriptorValidationTest::SetUp();
+        // The tests change a native texture, which is not available on the wire.
+        DAWN_SKIP_TEST_IF(UsesWire());
+    }
+
+    wgpu::TextureView CreateColorAttachment(uint32_t backingWidth) {
+        wgpu::Texture texture = CreateTexture(device, wgpu::TextureDimension::e2D,
+                                              wgpu::TextureFormat::RGBA8Unorm, 8, 16, 1, 1);
+        if (backingWidth != 0) {
+            static_cast<native::null::Texture*>(native::FromAPI(texture.Get()))
+                ->SetBackingMemoryWidthForTesting(backingWidth);
+        }
+        return texture.CreateView();
+    }
+
+    static constexpr const char* kClearedAndDiscarded = "must be cleared and discarded";
+};
+
+// Test that the depth stencil attachment of a pass with a color attachment backed by wider memory
+// must be cleared and discarded.
+TEST_F(AliasedColorAttachmentRenderPassDescriptorValidationTest,
+       DepthStencilAttachmentMustBeClearedAndDiscarded) {
+    wgpu::TextureView colorView = CreateColorAttachment(16);
+    wgpu::TextureView depthStencilView =
+        Create2DAttachment(device, 8, 16, wgpu::TextureFormat::Depth24PlusStencil8);
+
+    auto makePass = [&] {
+        utils::ComboRenderPassDescriptor renderPass({colorView}, depthStencilView);
+        renderPass.cDepthStencilAttachmentInfo.depthLoadOp = wgpu::LoadOp::Clear;
+        renderPass.cDepthStencilAttachmentInfo.depthStoreOp = wgpu::StoreOp::Discard;
+        renderPass.cDepthStencilAttachmentInfo.stencilLoadOp = wgpu::LoadOp::Clear;
+        renderPass.cDepthStencilAttachmentInfo.stencilStoreOp = wgpu::StoreOp::Discard;
+        return renderPass;
+    };
+
+    {
+        utils::ComboRenderPassDescriptor renderPass = makePass();
+        AssertBeginRenderPassSuccess(&renderPass);
+    }
+    {
+        utils::ComboRenderPassDescriptor renderPass = makePass();
+        renderPass.cDepthStencilAttachmentInfo.depthLoadOp = wgpu::LoadOp::Load;
+        AssertBeginRenderPassError(&renderPass, HasSubstr(kClearedAndDiscarded));
+    }
+    {
+        utils::ComboRenderPassDescriptor renderPass = makePass();
+        renderPass.cDepthStencilAttachmentInfo.depthStoreOp = wgpu::StoreOp::Store;
+        AssertBeginRenderPassError(&renderPass, HasSubstr(kClearedAndDiscarded));
+    }
+    {
+        utils::ComboRenderPassDescriptor renderPass = makePass();
+        renderPass.cDepthStencilAttachmentInfo.depthReadOnly = true;
+        renderPass.cDepthStencilAttachmentInfo.depthLoadOp = wgpu::LoadOp::Undefined;
+        renderPass.cDepthStencilAttachmentInfo.depthStoreOp = wgpu::StoreOp::Undefined;
+        AssertBeginRenderPassError(&renderPass, HasSubstr(kClearedAndDiscarded));
+    }
+    {
+        utils::ComboRenderPassDescriptor renderPass = makePass();
+        renderPass.cDepthStencilAttachmentInfo.stencilLoadOp = wgpu::LoadOp::Load;
+        AssertBeginRenderPassError(&renderPass, HasSubstr(kClearedAndDiscarded));
+    }
+    {
+        utils::ComboRenderPassDescriptor renderPass = makePass();
+        renderPass.cDepthStencilAttachmentInfo.stencilStoreOp = wgpu::StoreOp::Store;
+        AssertBeginRenderPassError(&renderPass, HasSubstr(kClearedAndDiscarded));
+    }
+    {
+        utils::ComboRenderPassDescriptor renderPass = makePass();
+        renderPass.cDepthStencilAttachmentInfo.stencilReadOnly = true;
+        renderPass.cDepthStencilAttachmentInfo.stencilLoadOp = wgpu::LoadOp::Undefined;
+        renderPass.cDepthStencilAttachmentInfo.stencilStoreOp = wgpu::StoreOp::Undefined;
+        AssertBeginRenderPassError(&renderPass, HasSubstr(kClearedAndDiscarded));
+    }
+}
+
+class AliasedColorAttachmentUndefinedOpsValidationTest
+    : public AliasedColorAttachmentRenderPassDescriptorValidationTest {
+  protected:
+    std::vector<wgpu::FeatureName> GetRequiredFeatures() override {
+        return {wgpu::FeatureName::DawnAllowUndefinedLoadStoreOp};
+    }
+};
+
+// Test that the depth stencil attachment of a pass with a color attachment backed by wider memory
+// can have undefined load and store ops. They resolve to ops that load and keep the contents on a
+// device that is not tile based, but they don't ask for them to be loaded or kept, which is what
+// Graphite sends for a depth stencil attachment that is discarded.
+TEST_F(AliasedColorAttachmentUndefinedOpsValidationTest,
+       DepthStencilAttachmentCanHaveUndefinedOps) {
+    wgpu::TextureView colorView = CreateColorAttachment(16);
+    wgpu::TextureView depthStencilView =
+        Create2DAttachment(device, 8, 16, wgpu::TextureFormat::Depth24PlusStencil8);
+
+    auto makePass = [&] {
+        utils::ComboRenderPassDescriptor renderPass({colorView}, depthStencilView);
+        renderPass.cDepthStencilAttachmentInfo.depthLoadOp = wgpu::LoadOp::Clear;
+        renderPass.cDepthStencilAttachmentInfo.depthStoreOp = wgpu::StoreOp::Discard;
+        renderPass.cDepthStencilAttachmentInfo.stencilLoadOp = wgpu::LoadOp::Clear;
+        renderPass.cDepthStencilAttachmentInfo.stencilStoreOp = wgpu::StoreOp::Discard;
+        return renderPass;
+    };
+
+    {
+        utils::ComboRenderPassDescriptor renderPass = makePass();
+        renderPass.cDepthStencilAttachmentInfo.depthStoreOp = wgpu::StoreOp::Undefined;
+        renderPass.cDepthStencilAttachmentInfo.stencilStoreOp = wgpu::StoreOp::Undefined;
+        AssertBeginRenderPassSuccess(&renderPass);
+    }
+    {
+        utils::ComboRenderPassDescriptor renderPass = makePass();
+        renderPass.cDepthStencilAttachmentInfo.depthLoadOp = wgpu::LoadOp::Undefined;
+        renderPass.cDepthStencilAttachmentInfo.stencilLoadOp = wgpu::LoadOp::Undefined;
+        AssertBeginRenderPassSuccess(&renderPass);
+    }
+    {
+        utils::ComboRenderPassDescriptor renderPass = makePass();
+        renderPass.cDepthStencilAttachmentInfo.depthLoadOp = wgpu::LoadOp::Undefined;
+        renderPass.cDepthStencilAttachmentInfo.depthStoreOp = wgpu::StoreOp::Undefined;
+        renderPass.cDepthStencilAttachmentInfo.stencilLoadOp = wgpu::LoadOp::Undefined;
+        renderPass.cDepthStencilAttachmentInfo.stencilStoreOp = wgpu::StoreOp::Undefined;
+        AssertBeginRenderPassSuccess(&renderPass);
+    }
+
+    // Ops that ask for the contents to be loaded or kept are still errors, next to undefined ones.
+    {
+        utils::ComboRenderPassDescriptor renderPass = makePass();
+        renderPass.cDepthStencilAttachmentInfo.depthLoadOp = wgpu::LoadOp::Load;
+        renderPass.cDepthStencilAttachmentInfo.depthStoreOp = wgpu::StoreOp::Undefined;
+        AssertBeginRenderPassError(&renderPass, HasSubstr(kClearedAndDiscarded));
+    }
+    {
+        utils::ComboRenderPassDescriptor renderPass = makePass();
+        renderPass.cDepthStencilAttachmentInfo.depthLoadOp = wgpu::LoadOp::Undefined;
+        renderPass.cDepthStencilAttachmentInfo.depthStoreOp = wgpu::StoreOp::Store;
+        AssertBeginRenderPassError(&renderPass, HasSubstr(kClearedAndDiscarded));
+    }
+    {
+        utils::ComboRenderPassDescriptor renderPass = makePass();
+        renderPass.cDepthStencilAttachmentInfo.stencilLoadOp = wgpu::LoadOp::Load;
+        renderPass.cDepthStencilAttachmentInfo.stencilStoreOp = wgpu::StoreOp::Undefined;
+        AssertBeginRenderPassError(&renderPass, HasSubstr(kClearedAndDiscarded));
+    }
+    {
+        utils::ComboRenderPassDescriptor renderPass = makePass();
+        renderPass.cDepthStencilAttachmentInfo.stencilLoadOp = wgpu::LoadOp::Undefined;
+        renderPass.cDepthStencilAttachmentInfo.stencilStoreOp = wgpu::StoreOp::Store;
+        AssertBeginRenderPassError(&renderPass, HasSubstr(kClearedAndDiscarded));
+    }
+}
+
+// Test that the depth stencil attachment of a pass with only color attachments that are backed by
+// memory as wide as them can be loaded, stored and read only.
+TEST_F(AliasedColorAttachmentRenderPassDescriptorValidationTest,
+       DepthStencilAttachmentIsNotRestrictedWithoutAliasedColorAttachment) {
+    wgpu::TextureView colorView = CreateColorAttachment(0);
+    wgpu::TextureView depthView =
+        Create2DAttachment(device, 8, 16, wgpu::TextureFormat::Depth32Float);
+
+    {
+        utils::ComboRenderPassDescriptor renderPass({colorView}, depthView);
+        renderPass.cDepthStencilAttachmentInfo.depthLoadOp = wgpu::LoadOp::Load;
+        renderPass.cDepthStencilAttachmentInfo.depthStoreOp = wgpu::StoreOp::Store;
+        renderPass.UnsetDepthStencilLoadStoreOpsForFormat(wgpu::TextureFormat::Depth32Float);
+        AssertBeginRenderPassSuccess(&renderPass);
+    }
+    {
+        utils::ComboRenderPassDescriptor renderPass({colorView}, depthView);
+        renderPass.cDepthStencilAttachmentInfo.depthReadOnly = true;
+        renderPass.cDepthStencilAttachmentInfo.depthLoadOp = wgpu::LoadOp::Undefined;
+        renderPass.cDepthStencilAttachmentInfo.depthStoreOp = wgpu::StoreOp::Undefined;
+        renderPass.UnsetDepthStencilLoadStoreOpsForFormat(wgpu::TextureFormat::Depth32Float);
+        AssertBeginRenderPassSuccess(&renderPass);
+    }
+}
+
+// Test that all color attachments of a pass must be backed by memory of the same width.
+TEST_F(AliasedColorAttachmentRenderPassDescriptorValidationTest,
+       ColorAttachmentsMustHaveTheSameBackingWidth) {
+    constexpr const char* kBackingWidth = "backing memory width";
+
+    // Color attachments that are backed by memory of the same width.
+    {
+        utils::ComboRenderPassDescriptor renderPass(
+            {CreateColorAttachment(16), CreateColorAttachment(16)});
+        AssertBeginRenderPassSuccess(&renderPass);
+    }
+    {
+        utils::ComboRenderPassDescriptor renderPass(
+            {CreateColorAttachment(0), CreateColorAttachment(0)});
+        AssertBeginRenderPassSuccess(&renderPass);
+    }
+
+    // Color attachments that are backed by memory of different widths.
+    {
+        utils::ComboRenderPassDescriptor renderPass(
+            {CreateColorAttachment(16), CreateColorAttachment(0)});
+        AssertBeginRenderPassError(&renderPass, HasSubstr(kBackingWidth));
+    }
+    {
+        utils::ComboRenderPassDescriptor renderPass(
+            {CreateColorAttachment(0), CreateColorAttachment(16)});
+        AssertBeginRenderPassError(&renderPass, HasSubstr(kBackingWidth));
+    }
+    {
+        utils::ComboRenderPassDescriptor renderPass(
+            {CreateColorAttachment(16), CreateColorAttachment(32)});
+        AssertBeginRenderPassError(&renderPass, HasSubstr(kBackingWidth));
+    }
+
+    // A color attachment that is a mip level of a texture whose backing memory is not aliased has
+    // the width of the mip level. Mip level 1 of a 16x32 texture is as wide as a 8x16 texture.
+    {
+        wgpu::Texture mipTexture = CreateTexture(device, wgpu::TextureDimension::e2D,
+                                                 wgpu::TextureFormat::RGBA8Unorm, 16, 32, 1, 2);
+        wgpu::TextureViewDescriptor viewDesc;
+        viewDesc.baseMipLevel = 1;
+        viewDesc.mipLevelCount = 1;
+        wgpu::TextureView mipView = mipTexture.CreateView(&viewDesc);
+        {
+            utils::ComboRenderPassDescriptor renderPass({mipView, CreateColorAttachment(0)});
+            AssertBeginRenderPassSuccess(&renderPass);
+        }
+        {
+            utils::ComboRenderPassDescriptor renderPass({mipView, CreateColorAttachment(16)});
+            AssertBeginRenderPassError(&renderPass, HasSubstr(kBackingWidth));
+        }
+    }
+
+    // Color attachments of different sizes that are not aliased have the size error, not the
+    // backing memory width one.
+    {
+        wgpu::TextureView wideView = CreateTexture(device, wgpu::TextureDimension::e2D,
+                                                   wgpu::TextureFormat::RGBA8Unorm, 16, 16, 1, 1)
+                                         .CreateView();
+        utils::ComboRenderPassDescriptor renderPass({CreateColorAttachment(0), wideView});
+        AssertBeginRenderPassError(&renderPass,
+                                   HasSubstr("does not match the size of the other attachments"));
+    }
 }
 
 }  // anonymous namespace
