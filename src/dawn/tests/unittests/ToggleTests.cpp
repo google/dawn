@@ -229,6 +229,45 @@ TEST_F(InstanceToggleTest, InstanceTogglesInheritToAdapterAndDevice) {
     }
 }
 
+// Test that MetalMaximizeConcurrentCompilationOnBurst is an instance toggle disabled by default
+// that can be enabled via either Instance or Device toggles descriptor.
+TEST_F(InstanceToggleTest, MetalMaximizeConcurrentCompilationOnBurst) {
+    native::TogglesInfo togglesInfo;
+    const native::ToggleInfo* info =
+        togglesInfo.GetToggleInfo(native::Toggle::MetalMaximizeConcurrentCompilationOnBurst);
+    ASSERT_NE(info, nullptr);
+    EXPECT_STREQ(info->name, "metal_maximize_concurrent_compilation_on_burst");
+    EXPECT_EQ(info->stage, native::ToggleStage::Instance);
+
+    // Disabled by default, enabled when passed at instance creation.
+    {
+        auto instance = std::make_unique<native::Instance>();
+        Ref<native::AdapterBase> nullAdapter =
+            native::FromAPI(CreateNullAdapter(instance.get(), nullptr).Get());
+        native::DeviceBase* nullDevice = nullAdapter->APICreateDevice();
+        EXPECT_FALSE(
+            nullDevice->IsToggleEnabled(native::Toggle::MetalMaximizeConcurrentCompilationOnBurst));
+        nullDevice->Release();
+    }
+    {
+        const char* burstToggle = "metal_maximize_concurrent_compilation_on_burst";
+        WGPUDawnTogglesDescriptor togglesDesc = {};
+        togglesDesc.chain.sType = WGPUSType::WGPUSType_DawnTogglesDescriptor;
+        togglesDesc.enabledToggleCount = 1;
+        togglesDesc.enabledToggles = &burstToggle;
+
+        WGPUInstanceDescriptor instanceDesc = {};
+        instanceDesc.nextInChain = &togglesDesc.chain;
+        auto instance = std::make_unique<native::Instance>(&instanceDesc);
+        Ref<native::AdapterBase> nullAdapter =
+            native::FromAPI(CreateNullAdapter(instance.get(), nullptr).Get());
+        native::DeviceBase* nullDevice = nullAdapter->APICreateDevice();
+        EXPECT_TRUE(
+            nullDevice->IsToggleEnabled(native::Toggle::MetalMaximizeConcurrentCompilationOnBurst));
+        nullDevice->Release();
+    }
+}
+
 using AdapterToggleTest = ToggleTest;
 
 // Test that adapter toggles are set and/or overridden by requirement or default as expected, and

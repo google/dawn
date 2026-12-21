@@ -268,6 +268,7 @@ enum class Toggle {
     GuardSubgroupMatrixOperands,
     WrapLargeArrayVariables,
     VulkanClearStaleDynamicDescriptorSets,
+    MetalMaximizeConcurrentCompilationOnBurst,
 
     EnumCount,
     InvalidEnum = EnumCount,
