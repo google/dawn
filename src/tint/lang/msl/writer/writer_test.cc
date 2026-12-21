@@ -955,28 +955,15 @@ struct tint_module_vars_struct {
   const constant tint_immediate_data_struct* tint_immediate_data;
 };
 
-uint2 tint_div_v2u32(uint2 lhs, uint2 rhs, tint_module_vars_struct tint_module_vars) {
-  uint const v = (*tint_module_vars.tint_immediate_data).tint_non_constant_zero;
-  return ((lhs | uint2(v, v)) / select(rhs, uint2(1u), (rhs == uint2(0u))));
-}
-
-uint tint_mod_u32(uint lhs, uint rhs, tint_module_vars_struct tint_module_vars) {
-  uint const v_1 = select(rhs, 1u, (rhs == 0u));
-  return (lhs - (((lhs | (*tint_module_vars.tint_immediate_data).tint_non_constant_zero) / v_1) * v_1));
-}
-
-uint tint_div_u32(uint lhs, uint rhs, tint_module_vars_struct tint_module_vars) {
-  return ((lhs | (*tint_module_vars.tint_immediate_data).tint_non_constant_zero) / select(rhs, 1u, (rhs == 0u)));
-}
-
 [[max_total_threads_per_threadgroup(1)]]
-kernel void v_2(const constant tint_immediate_data_struct* tint_immediate_data [[buffer(0)]]) {
+kernel void v(const constant tint_immediate_data_struct* tint_immediate_data [[buffer(0)]]) {
   tint_module_vars_struct const tint_module_vars = tint_module_vars_struct{.tint_immediate_data=tint_immediate_data};
+  uint const v_1 = (*tint_module_vars.tint_immediate_data).tint_non_constant_zero;
   uint const lhs = 65540u;
   uint2 const vlhs = uint2(65540u);
-  uint const q = tint_div_u32(lhs, 3u, tint_module_vars);
-  uint const r = tint_mod_u32(lhs, 3u, tint_module_vars);
-  uint2 const vq = tint_div_v2u32(vlhs, uint2(3u), tint_module_vars);
+  uint const q = ((lhs | v_1) / 3u);
+  uint const r = ((lhs | v_1) % 3u);
+  uint2 const vq = ((vlhs | uint2(v_1, v_1)) / uint2(3u));
 }
 )");
 }

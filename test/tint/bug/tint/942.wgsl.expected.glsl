@@ -15,9 +15,6 @@ uniform TintTextureUniformData_1_ubo {
   uvec4 metadata[1];
 } v_2;
 uniform highp sampler2D inputTex_samp;
-uint tint_div_u32(uint lhs, uint rhs) {
-  return (lhs / mix(rhs, 1u, (rhs == 0u)));
-}
 void main_inner(uvec3 WorkGroupID, uvec3 LocalInvocationID, uint tint_local_index) {
   {
     uint idx = tint_local_index;
@@ -32,7 +29,7 @@ void main_inner(uvec3 WorkGroupID, uvec3 LocalInvocationID, uint tint_local_inde
   }
   barrier();
   uvec4 v_4 = v.inner[0u];
-  uint filterOffset = tint_div_u32((v_4.x - 1u), 2u);
+  uint filterOffset = ((v_4.x - 1u) / 2u);
   uvec2 dims = uvec2(textureSize(inputTex_samp, int(min(0u, (v_2.metadata[0u].x - 1u)))));
   uvec4 v_5 = v.inner[0u];
   uvec2 v_6 = ((WorkGroupID.xy * uvec2(v_5.y, 4u)) + (LocalInvocationID.xy * uvec2(4u, 1u)));

@@ -1,7 +1,7 @@
 ; SPIR-V
 ; Version: 1.3
 ; Generator: Google Tint Compiler; 1
-; Bound: 61
+; Bound: 46
 ; Schema: 0
                OpCapability Shader
                OpMemoryModel Logical GLSL450
@@ -13,9 +13,6 @@
                OpName %foo_local_invocation_index_Input "foo_local_invocation_index_Input"
                OpName %foo_inner "foo_inner"
                OpName %tint_local_index "tint_local_index"
-               OpName %tint_div_i32 "tint_div_i32"
-               OpName %lhs "lhs"
-               OpName %rhs "rhs"
                OpName %foo "foo"
                OpDecorate %foo_local_invocation_index_Input BuiltIn LocalInvocationIndex
         %int = OpTypeInt 32 1
@@ -40,16 +37,12 @@
    %uint_264 = OpConstant %uint 264
       %int_2 = OpConstant %int 2
 %mat4v4float = OpTypeMatrix %v4float 4
-         %34 = OpConstantNull %mat4v4float
+         %33 = OpConstantNull %mat4v4float
     %float_2 = OpConstant %float 2
       %int_0 = OpConstant %int 0
-         %40 = OpConstantNull %v4float
-         %41 = OpConstantNull %mat2v2float
-         %44 = OpTypeFunction %int %int %int
-%int_n2147483648 = OpConstant %int -2147483648
-     %int_n1 = OpConstant %int -1
-      %int_1 = OpConstant %int 1
-         %57 = OpTypeFunction %void
+         %39 = OpConstantNull %v4float
+         %40 = OpConstantNull %mat2v2float
+         %42 = OpTypeFunction %void
   %foo_inner = OpFunction %void None %18
 %tint_local_index = OpFunctionParameter %uint
          %19 = OpLabel
@@ -58,38 +51,25 @@
                OpBranchConditional %20 %24 %23
          %24 = OpLabel
                OpStore %a %int_0 None
-               OpStore %b %40 None
-               OpStore %c %41 None
+               OpStore %b %39 None
+               OpStore %c %40 None
                OpBranch %23
          %23 = OpLabel
                OpControlBarrier %uint_2 %uint_2 %uint_264
          %28 = OpLoad %int %a None
-         %29 = OpFunctionCall %int %tint_div_i32 %28 %int_2
+         %29 = OpSDiv %int %28 %int_2
                OpStore %a %29 None
-         %32 = OpLoad %v4float %b None
-         %33 = OpVectorTimesMatrix %v4float %32 %34
-               OpStore %b %33 None
-         %36 = OpLoad %mat2v2float %c None
-         %37 = OpMatrixTimesScalar %mat2v2float %36 %float_2
-               OpStore %c %37 None
+         %31 = OpLoad %v4float %b None
+         %32 = OpVectorTimesMatrix %v4float %31 %33
+               OpStore %b %32 None
+         %35 = OpLoad %mat2v2float %c None
+         %36 = OpMatrixTimesScalar %mat2v2float %35 %float_2
+               OpStore %c %36 None
                OpReturn
                OpFunctionEnd
-%tint_div_i32 = OpFunction %int None %44
-        %lhs = OpFunctionParameter %int
-        %rhs = OpFunctionParameter %int
-         %45 = OpLabel
-         %46 = OpIEqual %bool %rhs %int_0
-         %47 = OpIEqual %bool %lhs %int_n2147483648
-         %49 = OpIEqual %bool %rhs %int_n1
-         %51 = OpLogicalAnd %bool %47 %49
-         %52 = OpLogicalOr %bool %46 %51
-         %53 = OpSelect %int %52 %int_1 %rhs
-         %55 = OpSDiv %int %lhs %53
-               OpReturnValue %55
-               OpFunctionEnd
-        %foo = OpFunction %void None %57
-         %58 = OpLabel
-         %59 = OpLoad %uint %foo_local_invocation_index_Input None
-         %60 = OpFunctionCall %void %foo_inner %59
+        %foo = OpFunction %void None %42
+         %43 = OpLabel
+         %44 = OpLoad %uint %foo_local_invocation_index_Input None
+         %45 = OpFunctionCall %void %foo_inner %44
                OpReturn
                OpFunctionEnd

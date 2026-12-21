@@ -68,9 +68,6 @@ void mm_write(uint row, uint col, float value) {
     resultMatrix.numbers[v_15] = value;
   }
 }
-uint tint_div_u32(uint lhs, uint rhs) {
-  return (lhs / mix(rhs, 1u, (rhs == 0u)));
-}
 void main_inner(uvec3 local_id, uvec3 global_id, uint tint_local_index) {
   {
     uint idx = tint_local_index;
@@ -90,7 +87,7 @@ void main_inner(uvec3 local_id, uvec3 global_id, uint tint_local_index) {
   uint globalRow = (global_id.y * 4u);
   uint globalCol = (global_id.x * 4u);
   uvec4 v_17 = v.inner[0u];
-  uint numTiles = (tint_div_u32((v_17.y - 1u), 64u) + 1u);
+  uint numTiles = (((v_17.y - 1u) / 64u) + 1u);
   float acc[16] = float[16](0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
   float ACached = 0.0f;
   float BCached[4] = float[4](0.0f, 0.0f, 0.0f, 0.0f);

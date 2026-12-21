@@ -105,6 +105,21 @@ struct State {
         bool is_div = binary->Op() == BinaryOp::kDivide;
         bool is_signed = result_ty->IsSignedIntegerScalarOrVector();
 
+        // Skip the polyfill if we know that the RHS is safe for the operation.
+        // Do not skip signed modulo, as modulo with negative operands is undefined behavior on
+        // some backends and the LHS may be negative even when the RHS is a positive constant.
+        if (auto* rhs_const = binary->RHS()->As<core::ir::Constant>()) {
+            if (is_signed) {
+                if (is_div && IsSignedValueSafeForDivRHS(rhs_const->Value())) {
+                    return;
+                }
+            } else {
+                if (!rhs_const->Value()->AnyZero()) {
+                    return;
+                }
+            }
+        }
+
         auto& helpers = is_div ? int_div_helpers : int_mod_helpers;
         auto* helper = helpers.GetOrAdd(result_ty, [&] {
             // Generate a name for the helper function.
@@ -175,6 +190,29 @@ struct State {
             b.CallWithResult(binary->DetachResult(), helper, lhs, rhs);
         });
         binary->Destroy();
+    }
+
+    /// @returns true if @p rhs is safe for the RHS of a signed integer divide operation
+    bool IsSignedValueSafeForDivRHS(const core::constant::Value* rhs) {
+        auto is_safe = [](int32_t val) { return val != 0 && val != -1; };
+        return tint::Switch(
+            rhs,
+            [&](const core::constant::ScalarBase* scalar) {
+                return is_safe(scalar->ValueAs<int32_t>());
+            },
+            [&](const core::constant::Splat* splat) {
+                return is_safe(splat->el->ValueAs<int32_t>());
+            },
+            [&](const core::constant::Composite* composite) {
+                for (auto* el : composite->elements) {
+                    auto val = el->ValueAs<int32_t>();
+                    if (!is_safe(val)) {
+                        return false;
+                    }
+                }
+                return true;
+            },
+            TINT_ICE_ON_NO_MATCH);
     }
 
     /// Mask the RHS of a shift instruction to ensure it is modulo the bitwidth of the LHS.

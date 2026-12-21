@@ -15,10 +15,6 @@ cbuffer cbuffer_flip : register(b3, space1) {
   uint4 flip[1];
 };
 groupshared float3 tile[4][256];
-uint tint_div_u32(uint lhs, uint rhs) {
-  return (lhs / select((rhs == 0u), 1u, rhs));
-}
-
 void main_inner(uint3 WorkGroupID, uint3 LocalInvocationID, uint tint_local_index) {
   {
     uint idx = tint_local_index;
@@ -32,7 +28,7 @@ void main_inner(uint3 WorkGroupID, uint3 LocalInvocationID, uint tint_local_inde
     }
   }
   GroupMemoryBarrierWithGroupSync();
-  uint filterOffset = tint_div_u32((params[0u].x - 1u), 2u);
+  uint filterOffset = ((params[0u].x - 1u) / 2u);
   uint3 v_1 = (0u).xxx;
   inputTex.GetDimensions(0u, v_1.x, v_1.y, v_1.z);
   uint2 dims = v_1.xy;

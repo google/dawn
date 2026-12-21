@@ -16,23 +16,17 @@ struct tint_array_lengths_struct {
   uint tint_array_length_0_0;
 };
 
-uint tint_mod_u32(uint lhs, uint rhs) {
-  uint const v = select(rhs, 1u, (rhs == 0u));
-  return (lhs - ((lhs / v) * v));
-}
-
 void main_inner(uint li, tint_module_vars_struct tint_module_vars) {
-  tint_array_lengths_struct const v_1 = tint_array_lengths_struct{.tint_array_length_0_0=((*tint_module_vars.tint_immediate_data).tint_storage_buffer_sizes[0u] / 4u)};
+  tint_array_lengths_struct const v = tint_array_lengths_struct{.tint_array_length_0_0=((*tint_module_vars.tint_immediate_data).tint_storage_buffer_sizes[0u] / 4u)};
   array<uint, 64> a = {};
   a[li] = (li + 1u);
   array<uint, 64> b = a;
   a = b;
-  uint const v_2 = a[li];
-  (*tint_module_vars.out)[min(li, (v_1.tint_array_length_0_0 - 1u))] = (v_2 + b[tint_mod_u32((li + 1u), 64u)]);
+  (*tint_module_vars.out)[min(li, (v.tint_array_length_0_0 - 1u))] = (a[li] + b[((li + 1u) % 64u)]);
 }
 
 [[max_total_threads_per_threadgroup(64)]]
-kernel void v_3(uint li [[thread_index_in_threadgroup]], device array<uint, 1>* out [[buffer(0)]], const constant tint_immediate_data_struct* tint_immediate_data [[buffer(30)]]) {
+kernel void v_1(uint li [[thread_index_in_threadgroup]], device array<uint, 1>* out [[buffer(0)]], const constant tint_immediate_data_struct* tint_immediate_data [[buffer(30)]]) {
   tint_module_vars_struct const tint_module_vars = tint_module_vars_struct{.out=out, .tint_immediate_data=tint_immediate_data};
   (main_inner(li, tint_module_vars));
 }

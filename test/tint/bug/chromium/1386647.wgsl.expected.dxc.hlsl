@@ -3,13 +3,8 @@ struct f_inputs {
 };
 
 
-uint tint_mod_u32(uint lhs, uint rhs) {
-  uint v_1 = select((rhs == 0u), 1u, rhs);
-  return (lhs - ((lhs / v_1) * v_1));
-}
-
 void f_inner(uint3 v) {
-  uint l = (v.x << (tint_mod_u32(v.y, 1u) & 31u));
+  uint l = (v.x << ((v.y % 1u) & 31u));
 }
 
 [numthreads(1, 1, 1)]

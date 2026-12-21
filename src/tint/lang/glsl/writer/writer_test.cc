@@ -1186,18 +1186,11 @@ buffer buf_block_1_ssbo {
   uint inner;
 } v;
 layout(location = 0) uniform uint tint_immediates[1];
-uint tint_mod_u32(uint lhs, uint rhs) {
-  uint v_1 = mix(rhs, 1u, (rhs == 0u));
-  return (lhs - (((lhs | tint_immediates[0u]) / v_1) * v_1));
-}
-uint tint_div_u32(uint lhs, uint rhs) {
-  return ((lhs | tint_immediates[0u]) / mix(rhs, 1u, (rhs == 0u)));
-}
 layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
 void main() {
+  uint v_1 = tint_immediates[0u];
   uint v_2 = v.inner;
-  uint v_3 = tint_div_u32(v_2, 3u);
-  v.inner = (v_3 + tint_mod_u32(v_2, 5u));
+  v.inner = (((v_2 | v_1) / 3u) + ((v_2 | v_1) % 5u));
 }
 )");
 }

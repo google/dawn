@@ -60,6 +60,25 @@ class IR_BinaryPolyfillTest : public TransformTest {
             mod.SetName(result, "result");
         });
     }
+
+    /// Helper to build a function that executes a binary instruction with a constant RHS.
+    /// @param op the binary operation
+    /// @param result_ty the result type of the builtin call
+    /// @param lhs_ty the type of the LHS
+    /// @param rhs the constant RHS
+    void Build(BinaryOp op,
+               const core::type::Type* result_ty,
+               const core::type::Type* lhs_ty,
+               ir::Constant* rhs) {
+        auto* lhs = b.FunctionParam("lhs", lhs_ty);
+        auto* func = b.Function("foo", result_ty);
+        func->SetParams({lhs});
+        b.Append(func->Block(), [&] {
+            auto* result = b.Binary(op, result_ty, lhs, rhs);
+            b.Return(func, result);
+            mod.SetName(result, "result");
+        });
+    }
 };
 
 TEST_F(IR_BinaryPolyfillTest, ShiftLeft_NoPolyfill) {
@@ -1053,6 +1072,718 @@ TEST_F(IR_BinaryPolyfillTest, DivMod_MultipleUses) {
     %99:vec4<u32> = mul %98, %97
     %100:vec4<u32> = sub %lhs_11, %99
     ret %100
+  }
+}
+)";
+
+    EXPECT_EQ(src, str());
+
+    BinaryPolyfillConfig config;
+    config.int_div_mod = true;
+    Run(BinaryPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BinaryPolyfillTest, Divide_I32_ConstantRHS_Safe) {
+    Build(BinaryOp::kDivide, ty.i32(), ty.i32(), b.Constant(2_i));
+    auto* src = R"(
+%foo = func(%lhs:i32):i32 {
+  $B1: {
+    %result:i32 = div %lhs, 2i
+    ret %result
+  }
+}
+)";
+    auto* expect = src;
+
+    EXPECT_EQ(src, str());
+
+    BinaryPolyfillConfig config;
+    config.int_div_mod = true;
+    Run(BinaryPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BinaryPolyfillTest, Divide_I32_ConstantRHS_Zero) {
+    Build(BinaryOp::kDivide, ty.i32(), ty.i32(), b.Constant(0_i));
+    auto* src = R"(
+%foo = func(%lhs:i32):i32 {
+  $B1: {
+    %result:i32 = div %lhs, 0i
+    ret %result
+  }
+}
+)";
+    auto* expect = R"(
+%foo = func(%lhs:i32):i32 {
+  $B1: {
+    %result:i32 = call %tint_div_i32, %lhs, 0i
+    ret %result
+  }
+}
+%tint_div_i32 = func(%lhs_1:i32, %rhs:i32):i32 {  # %lhs_1: 'lhs'
+  $B2: {
+    %7:bool = eq %rhs, 0i
+    %8:bool = eq %lhs_1, -2147483648i
+    %9:bool = eq %rhs, -1i
+    %10:bool = and %8, %9
+    %11:bool = or %7, %10
+    %12:i32 = select %rhs, 1i, %11
+    %13:i32 = div %lhs_1, %12
+    ret %13
+  }
+}
+)";
+
+    EXPECT_EQ(src, str());
+
+    BinaryPolyfillConfig config;
+    config.int_div_mod = true;
+    Run(BinaryPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BinaryPolyfillTest, Divide_I32_ConstantRHS_MinusOne) {
+    Build(BinaryOp::kDivide, ty.i32(), ty.i32(), b.Constant(-1_i));
+    auto* src = R"(
+%foo = func(%lhs:i32):i32 {
+  $B1: {
+    %result:i32 = div %lhs, -1i
+    ret %result
+  }
+}
+)";
+    auto* expect = R"(
+%foo = func(%lhs:i32):i32 {
+  $B1: {
+    %result:i32 = call %tint_div_i32, %lhs, -1i
+    ret %result
+  }
+}
+%tint_div_i32 = func(%lhs_1:i32, %rhs:i32):i32 {  # %lhs_1: 'lhs'
+  $B2: {
+    %7:bool = eq %rhs, 0i
+    %8:bool = eq %lhs_1, -2147483648i
+    %9:bool = eq %rhs, -1i
+    %10:bool = and %8, %9
+    %11:bool = or %7, %10
+    %12:i32 = select %rhs, 1i, %11
+    %13:i32 = div %lhs_1, %12
+    ret %13
+  }
+}
+)";
+
+    EXPECT_EQ(src, str());
+
+    BinaryPolyfillConfig config;
+    config.int_div_mod = true;
+    Run(BinaryPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BinaryPolyfillTest, Divide_U32_ConstantRHS_Safe) {
+    Build(BinaryOp::kDivide, ty.u32(), ty.u32(), b.Constant(2_u));
+    auto* src = R"(
+%foo = func(%lhs:u32):u32 {
+  $B1: {
+    %result:u32 = div %lhs, 2u
+    ret %result
+  }
+}
+)";
+    auto* expect = src;
+
+    EXPECT_EQ(src, str());
+
+    BinaryPolyfillConfig config;
+    config.int_div_mod = true;
+    Run(BinaryPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BinaryPolyfillTest, Divide_U32_ConstantRHS_Zero) {
+    Build(BinaryOp::kDivide, ty.u32(), ty.u32(), b.Constant(0_u));
+    auto* src = R"(
+%foo = func(%lhs:u32):u32 {
+  $B1: {
+    %result:u32 = div %lhs, 0u
+    ret %result
+  }
+}
+)";
+    auto* expect = R"(
+%foo = func(%lhs:u32):u32 {
+  $B1: {
+    %result:u32 = call %tint_div_u32, %lhs, 0u
+    ret %result
+  }
+}
+%tint_div_u32 = func(%lhs_1:u32, %rhs:u32):u32 {  # %lhs_1: 'lhs'
+  $B2: {
+    %7:bool = eq %rhs, 0u
+    %8:u32 = select %rhs, 1u, %7
+    %9:u32 = div %lhs_1, %8
+    ret %9
+  }
+}
+)";
+
+    EXPECT_EQ(src, str());
+
+    BinaryPolyfillConfig config;
+    config.int_div_mod = true;
+    Run(BinaryPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BinaryPolyfillTest, Divide_Vec2I32_ConstantRHS_SafeSplat) {
+    Build(BinaryOp::kDivide, ty.vec2i(), ty.vec2i(), b.Splat<vec2<i32>>(2_i));
+    auto* src = R"(
+%foo = func(%lhs:vec2<i32>):vec2<i32> {
+  $B1: {
+    %result:vec2<i32> = div %lhs, vec2<i32>(2i)
+    ret %result
+  }
+}
+)";
+    auto* expect = src;
+
+    EXPECT_EQ(src, str());
+
+    BinaryPolyfillConfig config;
+    config.int_div_mod = true;
+    Run(BinaryPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BinaryPolyfillTest, Divide_Vec2I32_ConstantRHS_ZeroSplat) {
+    Build(BinaryOp::kDivide, ty.vec2i(), ty.vec2i(), b.Splat<vec2<i32>>(0_i));
+    auto* src = R"(
+%foo = func(%lhs:vec2<i32>):vec2<i32> {
+  $B1: {
+    %result:vec2<i32> = div %lhs, vec2<i32>(0i)
+    ret %result
+  }
+}
+)";
+    auto* expect = R"(
+%foo = func(%lhs:vec2<i32>):vec2<i32> {
+  $B1: {
+    %result:vec2<i32> = call %tint_div_v2i32, %lhs, vec2<i32>(0i)
+    ret %result
+  }
+}
+%tint_div_v2i32 = func(%lhs_1:vec2<i32>, %rhs:vec2<i32>):vec2<i32> {  # %lhs_1: 'lhs'
+  $B2: {
+    %7:vec2<bool> = eq %rhs, vec2<i32>(0i)
+    %8:vec2<bool> = eq %lhs_1, vec2<i32>(-2147483648i)
+    %9:vec2<bool> = eq %rhs, vec2<i32>(-1i)
+    %10:vec2<bool> = and %8, %9
+    %11:vec2<bool> = or %7, %10
+    %12:vec2<i32> = select %rhs, vec2<i32>(1i), %11
+    %13:vec2<i32> = div %lhs_1, %12
+    ret %13
+  }
+}
+)";
+
+    EXPECT_EQ(src, str());
+
+    BinaryPolyfillConfig config;
+    config.int_div_mod = true;
+    Run(BinaryPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BinaryPolyfillTest, Divide_Vec2I32_ConstantRHS_MinusOneSplat) {
+    Build(BinaryOp::kDivide, ty.vec2i(), ty.vec2i(), b.Splat<vec2<i32>>(-1_i));
+    auto* src = R"(
+%foo = func(%lhs:vec2<i32>):vec2<i32> {
+  $B1: {
+    %result:vec2<i32> = div %lhs, vec2<i32>(-1i)
+    ret %result
+  }
+}
+)";
+    auto* expect = R"(
+%foo = func(%lhs:vec2<i32>):vec2<i32> {
+  $B1: {
+    %result:vec2<i32> = call %tint_div_v2i32, %lhs, vec2<i32>(-1i)
+    ret %result
+  }
+}
+%tint_div_v2i32 = func(%lhs_1:vec2<i32>, %rhs:vec2<i32>):vec2<i32> {  # %lhs_1: 'lhs'
+  $B2: {
+    %7:vec2<bool> = eq %rhs, vec2<i32>(0i)
+    %8:vec2<bool> = eq %lhs_1, vec2<i32>(-2147483648i)
+    %9:vec2<bool> = eq %rhs, vec2<i32>(-1i)
+    %10:vec2<bool> = and %8, %9
+    %11:vec2<bool> = or %7, %10
+    %12:vec2<i32> = select %rhs, vec2<i32>(1i), %11
+    %13:vec2<i32> = div %lhs_1, %12
+    ret %13
+  }
+}
+)";
+
+    EXPECT_EQ(src, str());
+
+    BinaryPolyfillConfig config;
+    config.int_div_mod = true;
+    Run(BinaryPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BinaryPolyfillTest, Divide_Vec2I32_ConstantRHS_SafeComposite) {
+    Build(BinaryOp::kDivide, ty.vec2i(), ty.vec2i(), b.Composite<vec2<i32>>(2_i, -2_i));
+    auto* src = R"(
+%foo = func(%lhs:vec2<i32>):vec2<i32> {
+  $B1: {
+    %result:vec2<i32> = div %lhs, vec2<i32>(2i, -2i)
+    ret %result
+  }
+}
+)";
+    auto* expect = src;
+
+    EXPECT_EQ(src, str());
+
+    BinaryPolyfillConfig config;
+    config.int_div_mod = true;
+    Run(BinaryPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BinaryPolyfillTest, Divide_Vec2I32_ConstantRHS_ZeroInComposite) {
+    Build(BinaryOp::kDivide, ty.vec2i(), ty.vec2i(), b.Composite<vec2<i32>>(2_i, 0_i));
+    auto* src = R"(
+%foo = func(%lhs:vec2<i32>):vec2<i32> {
+  $B1: {
+    %result:vec2<i32> = div %lhs, vec2<i32>(2i, 0i)
+    ret %result
+  }
+}
+)";
+    auto* expect = R"(
+%foo = func(%lhs:vec2<i32>):vec2<i32> {
+  $B1: {
+    %result:vec2<i32> = call %tint_div_v2i32, %lhs, vec2<i32>(2i, 0i)
+    ret %result
+  }
+}
+%tint_div_v2i32 = func(%lhs_1:vec2<i32>, %rhs:vec2<i32>):vec2<i32> {  # %lhs_1: 'lhs'
+  $B2: {
+    %7:vec2<bool> = eq %rhs, vec2<i32>(0i)
+    %8:vec2<bool> = eq %lhs_1, vec2<i32>(-2147483648i)
+    %9:vec2<bool> = eq %rhs, vec2<i32>(-1i)
+    %10:vec2<bool> = and %8, %9
+    %11:vec2<bool> = or %7, %10
+    %12:vec2<i32> = select %rhs, vec2<i32>(1i), %11
+    %13:vec2<i32> = div %lhs_1, %12
+    ret %13
+  }
+}
+)";
+
+    EXPECT_EQ(src, str());
+
+    BinaryPolyfillConfig config;
+    config.int_div_mod = true;
+    Run(BinaryPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BinaryPolyfillTest, Divide_Vec2I32_ConstantRHS_MinusOneInComposite) {
+    Build(BinaryOp::kDivide, ty.vec2i(), ty.vec2i(), b.Composite<vec2<i32>>(2_i, -1_i));
+    auto* src = R"(
+%foo = func(%lhs:vec2<i32>):vec2<i32> {
+  $B1: {
+    %result:vec2<i32> = div %lhs, vec2<i32>(2i, -1i)
+    ret %result
+  }
+}
+)";
+    auto* expect = R"(
+%foo = func(%lhs:vec2<i32>):vec2<i32> {
+  $B1: {
+    %result:vec2<i32> = call %tint_div_v2i32, %lhs, vec2<i32>(2i, -1i)
+    ret %result
+  }
+}
+%tint_div_v2i32 = func(%lhs_1:vec2<i32>, %rhs:vec2<i32>):vec2<i32> {  # %lhs_1: 'lhs'
+  $B2: {
+    %7:vec2<bool> = eq %rhs, vec2<i32>(0i)
+    %8:vec2<bool> = eq %lhs_1, vec2<i32>(-2147483648i)
+    %9:vec2<bool> = eq %rhs, vec2<i32>(-1i)
+    %10:vec2<bool> = and %8, %9
+    %11:vec2<bool> = or %7, %10
+    %12:vec2<i32> = select %rhs, vec2<i32>(1i), %11
+    %13:vec2<i32> = div %lhs_1, %12
+    ret %13
+  }
+}
+)";
+
+    EXPECT_EQ(src, str());
+
+    BinaryPolyfillConfig config;
+    config.int_div_mod = true;
+    Run(BinaryPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BinaryPolyfillTest, Divide_Vec3U32_ConstantRHS_SafeSplat) {
+    Build(BinaryOp::kDivide, ty.vec3u(), ty.vec3u(), b.Splat<vec3<u32>>(2_u));
+    auto* src = R"(
+%foo = func(%lhs:vec3<u32>):vec3<u32> {
+  $B1: {
+    %result:vec3<u32> = div %lhs, vec3<u32>(2u)
+    ret %result
+  }
+}
+)";
+    auto* expect = src;
+
+    EXPECT_EQ(src, str());
+
+    BinaryPolyfillConfig config;
+    config.int_div_mod = true;
+    Run(BinaryPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BinaryPolyfillTest, Divide_Vec3U32_ConstantRHS_ZeroSplat) {
+    Build(BinaryOp::kDivide, ty.vec3u(), ty.vec3u(), b.Splat<vec3<u32>>(0_u));
+    auto* src = R"(
+%foo = func(%lhs:vec3<u32>):vec3<u32> {
+  $B1: {
+    %result:vec3<u32> = div %lhs, vec3<u32>(0u)
+    ret %result
+  }
+}
+)";
+    auto* expect = R"(
+%foo = func(%lhs:vec3<u32>):vec3<u32> {
+  $B1: {
+    %result:vec3<u32> = call %tint_div_v3u32, %lhs, vec3<u32>(0u)
+    ret %result
+  }
+}
+%tint_div_v3u32 = func(%lhs_1:vec3<u32>, %rhs:vec3<u32>):vec3<u32> {  # %lhs_1: 'lhs'
+  $B2: {
+    %7:vec3<bool> = eq %rhs, vec3<u32>(0u)
+    %8:vec3<u32> = select %rhs, vec3<u32>(1u), %7
+    %9:vec3<u32> = div %lhs_1, %8
+    ret %9
+  }
+}
+)";
+
+    EXPECT_EQ(src, str());
+
+    BinaryPolyfillConfig config;
+    config.int_div_mod = true;
+    Run(BinaryPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BinaryPolyfillTest, Divide_Vec3U32_ConstantRHS_SafeComposite) {
+    Build(BinaryOp::kDivide, ty.vec3u(), ty.vec3u(), b.Composite<vec3<u32>>(1_u, 2_u, 3_u));
+    auto* src = R"(
+%foo = func(%lhs:vec3<u32>):vec3<u32> {
+  $B1: {
+    %result:vec3<u32> = div %lhs, vec3<u32>(1u, 2u, 3u)
+    ret %result
+  }
+}
+)";
+    auto* expect = src;
+
+    EXPECT_EQ(src, str());
+
+    BinaryPolyfillConfig config;
+    config.int_div_mod = true;
+    Run(BinaryPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BinaryPolyfillTest, Divide_Vec3U32_ConstantRHS_ZeroInComposite) {
+    Build(BinaryOp::kDivide, ty.vec3u(), ty.vec3u(), b.Composite<vec3<u32>>(1_u, 0_u, 3_u));
+    auto* src = R"(
+%foo = func(%lhs:vec3<u32>):vec3<u32> {
+  $B1: {
+    %result:vec3<u32> = div %lhs, vec3<u32>(1u, 0u, 3u)
+    ret %result
+  }
+}
+)";
+    auto* expect = R"(
+%foo = func(%lhs:vec3<u32>):vec3<u32> {
+  $B1: {
+    %result:vec3<u32> = call %tint_div_v3u32, %lhs, vec3<u32>(1u, 0u, 3u)
+    ret %result
+  }
+}
+%tint_div_v3u32 = func(%lhs_1:vec3<u32>, %rhs:vec3<u32>):vec3<u32> {  # %lhs_1: 'lhs'
+  $B2: {
+    %7:vec3<bool> = eq %rhs, vec3<u32>(0u)
+    %8:vec3<u32> = select %rhs, vec3<u32>(1u), %7
+    %9:vec3<u32> = div %lhs_1, %8
+    ret %9
+  }
+}
+)";
+
+    EXPECT_EQ(src, str());
+
+    BinaryPolyfillConfig config;
+    config.int_div_mod = true;
+    Run(BinaryPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BinaryPolyfillTest, Modulo_I32_ConstantRHS_Positive) {
+    Build(BinaryOp::kModulo, ty.i32(), ty.i32(), b.Constant(2_i));
+    auto* src = R"(
+%foo = func(%lhs:i32):i32 {
+  $B1: {
+    %result:i32 = mod %lhs, 2i
+    ret %result
+  }
+}
+)";
+    auto* expect = R"(
+%foo = func(%lhs:i32):i32 {
+  $B1: {
+    %result:i32 = call %tint_mod_i32, %lhs, 2i
+    ret %result
+  }
+}
+%tint_mod_i32 = func(%lhs_1:i32, %rhs:i32):i32 {  # %lhs_1: 'lhs'
+  $B2: {
+    %7:bool = eq %rhs, 0i
+    %8:bool = eq %lhs_1, -2147483648i
+    %9:bool = eq %rhs, -1i
+    %10:bool = and %8, %9
+    %11:bool = or %7, %10
+    %12:i32 = select %rhs, 1i, %11
+    %13:i32 = div %lhs_1, %12
+    %14:i32 = mul %13, %12
+    %15:i32 = sub %lhs_1, %14
+    ret %15
+  }
+}
+)";
+
+    EXPECT_EQ(src, str());
+
+    BinaryPolyfillConfig config;
+    config.int_div_mod = true;
+    Run(BinaryPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BinaryPolyfillTest, Modulo_U32_ConstantRHS_Safe) {
+    Build(BinaryOp::kModulo, ty.u32(), ty.u32(), b.Constant(2_u));
+    auto* src = R"(
+%foo = func(%lhs:u32):u32 {
+  $B1: {
+    %result:u32 = mod %lhs, 2u
+    ret %result
+  }
+}
+)";
+    auto* expect = src;
+
+    EXPECT_EQ(src, str());
+
+    BinaryPolyfillConfig config;
+    config.int_div_mod = true;
+    Run(BinaryPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BinaryPolyfillTest, Modulo_U32_ConstantRHS_Zero) {
+    Build(BinaryOp::kModulo, ty.u32(), ty.u32(), b.Constant(0_u));
+    auto* src = R"(
+%foo = func(%lhs:u32):u32 {
+  $B1: {
+    %result:u32 = mod %lhs, 0u
+    ret %result
+  }
+}
+)";
+    auto* expect = R"(
+%foo = func(%lhs:u32):u32 {
+  $B1: {
+    %result:u32 = call %tint_mod_u32, %lhs, 0u
+    ret %result
+  }
+}
+%tint_mod_u32 = func(%lhs_1:u32, %rhs:u32):u32 {  # %lhs_1: 'lhs'
+  $B2: {
+    %7:bool = eq %rhs, 0u
+    %8:u32 = select %rhs, 1u, %7
+    %9:u32 = div %lhs_1, %8
+    %10:u32 = mul %9, %8
+    %11:u32 = sub %lhs_1, %10
+    ret %11
+  }
+}
+)";
+
+    EXPECT_EQ(src, str());
+
+    BinaryPolyfillConfig config;
+    config.int_div_mod = true;
+    Run(BinaryPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BinaryPolyfillTest, Modulo_Vec2I32_ConstantRHS) {
+    Build(BinaryOp::kModulo, ty.vec2i(), ty.vec2i(), b.Splat<vec2<i32>>(2_i));
+    auto* src = R"(
+%foo = func(%lhs:vec2<i32>):vec2<i32> {
+  $B1: {
+    %result:vec2<i32> = mod %lhs, vec2<i32>(2i)
+    ret %result
+  }
+}
+)";
+    auto* expect = R"(
+%foo = func(%lhs:vec2<i32>):vec2<i32> {
+  $B1: {
+    %result:vec2<i32> = call %tint_mod_v2i32, %lhs, vec2<i32>(2i)
+    ret %result
+  }
+}
+%tint_mod_v2i32 = func(%lhs_1:vec2<i32>, %rhs:vec2<i32>):vec2<i32> {  # %lhs_1: 'lhs'
+  $B2: {
+    %7:vec2<bool> = eq %rhs, vec2<i32>(0i)
+    %8:vec2<bool> = eq %lhs_1, vec2<i32>(-2147483648i)
+    %9:vec2<bool> = eq %rhs, vec2<i32>(-1i)
+    %10:vec2<bool> = and %8, %9
+    %11:vec2<bool> = or %7, %10
+    %12:vec2<i32> = select %rhs, vec2<i32>(1i), %11
+    %13:vec2<i32> = div %lhs_1, %12
+    %14:vec2<i32> = mul %13, %12
+    %15:vec2<i32> = sub %lhs_1, %14
+    ret %15
+  }
+}
+)";
+
+    EXPECT_EQ(src, str());
+
+    BinaryPolyfillConfig config;
+    config.int_div_mod = true;
+    Run(BinaryPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BinaryPolyfillTest, Modulo_Vec3U32_ConstantRHS_SafeSplat) {
+    Build(BinaryOp::kModulo, ty.vec3u(), ty.vec3u(), b.Splat<vec3<u32>>(2_u));
+    auto* src = R"(
+%foo = func(%lhs:vec3<u32>):vec3<u32> {
+  $B1: {
+    %result:vec3<u32> = mod %lhs, vec3<u32>(2u)
+    ret %result
+  }
+}
+)";
+    auto* expect = src;
+
+    EXPECT_EQ(src, str());
+
+    BinaryPolyfillConfig config;
+    config.int_div_mod = true;
+    Run(BinaryPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BinaryPolyfillTest, Modulo_Vec3U32_ConstantRHS_ZeroSplat) {
+    Build(BinaryOp::kModulo, ty.vec3u(), ty.vec3u(), b.Splat<vec3<u32>>(0_u));
+    auto* src = R"(
+%foo = func(%lhs:vec3<u32>):vec3<u32> {
+  $B1: {
+    %result:vec3<u32> = mod %lhs, vec3<u32>(0u)
+    ret %result
+  }
+}
+)";
+    auto* expect = R"(
+%foo = func(%lhs:vec3<u32>):vec3<u32> {
+  $B1: {
+    %result:vec3<u32> = call %tint_mod_v3u32, %lhs, vec3<u32>(0u)
+    ret %result
+  }
+}
+%tint_mod_v3u32 = func(%lhs_1:vec3<u32>, %rhs:vec3<u32>):vec3<u32> {  # %lhs_1: 'lhs'
+  $B2: {
+    %7:vec3<bool> = eq %rhs, vec3<u32>(0u)
+    %8:vec3<u32> = select %rhs, vec3<u32>(1u), %7
+    %9:vec3<u32> = div %lhs_1, %8
+    %10:vec3<u32> = mul %9, %8
+    %11:vec3<u32> = sub %lhs_1, %10
+    ret %11
+  }
+}
+)";
+
+    EXPECT_EQ(src, str());
+
+    BinaryPolyfillConfig config;
+    config.int_div_mod = true;
+    Run(BinaryPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BinaryPolyfillTest, Modulo_Vec3U32_ConstantRHS_SafeComposite) {
+    Build(BinaryOp::kModulo, ty.vec3u(), ty.vec3u(), b.Composite<vec3<u32>>(1_u, 2_u, 3_u));
+    auto* src = R"(
+%foo = func(%lhs:vec3<u32>):vec3<u32> {
+  $B1: {
+    %result:vec3<u32> = mod %lhs, vec3<u32>(1u, 2u, 3u)
+    ret %result
+  }
+}
+)";
+    auto* expect = src;
+
+    EXPECT_EQ(src, str());
+
+    BinaryPolyfillConfig config;
+    config.int_div_mod = true;
+    Run(BinaryPolyfill, config);
+    EXPECT_EQ(expect, str());
+}
+
+TEST_F(IR_BinaryPolyfillTest, Modulo_Vec3U32_ConstantRHS_ZeroInComposite) {
+    Build(BinaryOp::kModulo, ty.vec3u(), ty.vec3u(), b.Composite<vec3<u32>>(1_u, 0_u, 3_u));
+    auto* src = R"(
+%foo = func(%lhs:vec3<u32>):vec3<u32> {
+  $B1: {
+    %result:vec3<u32> = mod %lhs, vec3<u32>(1u, 0u, 3u)
+    ret %result
+  }
+}
+)";
+    auto* expect = R"(
+%foo = func(%lhs:vec3<u32>):vec3<u32> {
+  $B1: {
+    %result:vec3<u32> = call %tint_mod_v3u32, %lhs, vec3<u32>(1u, 0u, 3u)
+    ret %result
+  }
+}
+%tint_mod_v3u32 = func(%lhs_1:vec3<u32>, %rhs:vec3<u32>):vec3<u32> {  # %lhs_1: 'lhs'
+  $B2: {
+    %7:vec3<bool> = eq %rhs, vec3<u32>(0u)
+    %8:vec3<u32> = select %rhs, vec3<u32>(1u), %7
+    %9:vec3<u32> = div %lhs_1, %8
+    %10:vec3<u32> = mul %9, %8
+    %11:vec3<u32> = sub %lhs_1, %10
+    ret %11
   }
 }
 )";

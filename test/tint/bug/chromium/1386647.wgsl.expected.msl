@@ -1,13 +1,8 @@
 #include <metal_stdlib>
 using namespace metal;
 
-uint tint_mod_u32(uint lhs, uint rhs) {
-  uint const v_1 = select(rhs, 1u, (rhs == 0u));
-  return (lhs - ((lhs / v_1) * v_1));
-}
-
 void f_inner(uint3 v) {
-  uint const l = (v.x << (tint_mod_u32(v.y, 1u) & 31u));
+  uint const l = (v.x << ((v.y % 1u) & 31u));
 }
 
 [[max_total_threads_per_threadgroup(1)]]

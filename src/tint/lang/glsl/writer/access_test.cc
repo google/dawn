@@ -2760,15 +2760,11 @@ TEST_F(GlslWriterTest, AccessVector_HoistIndexedBinaryAndUnary) {
     auto result = Generate(options);
     ASSERT_EQ(result, Success) << result.Failure().reason << output_.glsl;
     EXPECT_EQ(output_.glsl, GlslHeader() + R"(
-uint tint_mod_u32(uint lhs, uint rhs) {
-  uint v = mix(rhs, 1u, (rhs == 0u));
-  return (lhs - ((lhs / v) * v));
-}
 uint foo(uvec4 a, uvec4 c, uint word, uint idx) {
-  uvec4 v_1 = (a + c);
-  uvec4 v_2 = ~(a);
-  uvec4 v_3 = ((uvec4(word) >> uvec4(0u, 8u, 16u, 24u)) & uvec4(255u));
-  return ((v_1[min(idx, 3u)] + v_2[min(idx, 3u)]) + (v_3[tint_mod_u32(idx, 4u)] + (a + c).z));
+  uvec4 v = (a + c);
+  uvec4 v_1 = ~(a);
+  uvec4 v_2 = ((uvec4(word) >> uvec4(0u, 8u, 16u, 24u)) & uvec4(255u));
+  return ((v[min(idx, 3u)] + v_1[min(idx, 3u)]) + (v_2[(idx % 4u)] + (a + c).z));
 }
 layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
 void main() {

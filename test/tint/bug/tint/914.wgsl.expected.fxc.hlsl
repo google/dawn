@@ -60,10 +60,6 @@ void mm_write(uint row, uint col, float value) {
   }
 }
 
-uint tint_div_u32(uint lhs, uint rhs) {
-  return (lhs / (((rhs == 0u)) ? (1u) : (rhs)));
-}
-
 void main_inner(uint3 local_id, uint3 global_id, uint tint_local_index) {
   {
     uint idx = tint_local_index;
@@ -82,7 +78,7 @@ void main_inner(uint3 local_id, uint3 global_id, uint tint_local_index) {
   uint tileCol = (local_id.x * 4u);
   uint globalRow = (global_id.y * 4u);
   uint globalCol = (global_id.x * 4u);
-  uint numTiles = (tint_div_u32((uniforms[0u].y - 1u), 64u) + 1u);
+  uint numTiles = (((uniforms[0u].y - 1u) / 64u) + 1u);
   float acc[16] = (float[16])0;
   float ACached = 0.0f;
   float BCached[4] = (float[4])0;
