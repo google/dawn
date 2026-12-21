@@ -816,7 +816,7 @@ deps = {
   },
 
   'third_party/litert-lm/src': {
-    'url': '{chromium_git}/external/github.com/google-ai-edge/LiteRT-LM.git@5731d7c07c4f6fbfc975068d0cba74b4ebc5a701',
+    'url': '{chromium_git}/external/github.com/google-ai-edge/LiteRT-LM.git@b0cb19dfdf43c4f313c3fff7911c5463b45945d4',
     'condition': 'checkout_litert_lm',
   },
 

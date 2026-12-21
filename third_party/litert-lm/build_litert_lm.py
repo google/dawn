@@ -232,6 +232,7 @@ def main():
             '--nowatchfs',
             '--keep_going',
             '--compilation_mode=opt',
+            f'--repo_env=LITERT_DAWN_SRC_DIR={project_root}',
             BAZEL_TARGET,
         ]
 
@@ -284,6 +285,9 @@ def main():
                 '--host_features=static_link_msvcrt',
                 '--@rules_rust//rust/settings:extra_exec_rustc_flag=-Ctarget-feature=+crt-static',
             ])
+
+            if platform_name == 'windows_x86_64':
+                build_cmd.append('--config=windows_x86_64')
 
         # Prepend the hermetic LLVM toolchain bin directory to PATH and set CC/CXX.
         # Windows uses the MSVC toolchain configured above instead.
