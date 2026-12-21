@@ -245,6 +245,16 @@ list(REMOVE_ITEM util_test_files ${OFFENDING_FILES})
 list(FILTER libprotobuf_srcs EXCLUDE REGEX "src/google/protobuf/json/")
 list(FILTER libprotobuf_hdrs EXCLUDE REGEX "src/google/protobuf/json/")
 
+# Chromium's 0044-trim-protoc-main.patch removes unused language generators
+# from protoc's main.cc and omits them from its GN build, leaving unbuilt
+# files such as compiler/csharp/c_sharp_features.pb.{h,cc} unpatched against
+# Chromium's TcParseTable changes. Exclude these unused generators from
+# libprotoc when building against Chromium's protobuf.
+if (EXISTS "${DAWN_PROTOBUF_DIR}/README.chromium")
+  list(FILTER libprotoc_srcs EXCLUDE REGEX "src/google/protobuf/compiler/(csharp|kotlin|objectivec|php|ruby|rust)/")
+  list(FILTER libprotoc_hdrs EXCLUDE REGEX "src/google/protobuf/compiler/(csharp|kotlin|objectivec|php|ruby|rust)/")
+endif()
+
 add_subdirectory("${DAWN_PROTOBUF_DIR}")
 
 # Defining a separate library for WKTs and linking it to libprotobuf

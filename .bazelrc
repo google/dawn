@@ -32,4 +32,8 @@
 ################################################################################
 
 build --cxxopt='-std=c++20'
+# Build protoc_minimal + protoc-gen-cpp from source instead of the full protoc
+# binary (which pulls in unused language generators such as C# that Chromium's
+# protobuf patches leave unpatched).
+build --@com_google_protobuf//bazel/toolchains:prefer_prebuilt_protoc=false
 common --lockfile_mode=off
