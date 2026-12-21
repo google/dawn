@@ -1445,6 +1445,7 @@ crbug.com/565370020 [ dawn-no-backend-validation intel-0x4680 release-x64 target
 crbug.com/565370020 [ dawn-no-backend-validation intel-0x4680 release-x64 target-cpu-64 webgpu-dxc-enabled win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersInVertexStage:createPipeline,at_over:* [ RetryOnFailure ]
 crbug.com/565370020 [ intel release-x64 target-cpu-64 webgpu-dxc-enabled win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersPerShaderStage:createPipeline,at_over:* [ RetryOnFailure ]
 crbug.com/565370020 [ intel-0x4680 release-x64 target-cpu-64 webgpu-dxc-disabled win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersPerShaderStage:createPipeline,at_over:* [ RetryOnFailure ]
+crbug.com/565370020 [ intel-0x9bc5 release-x64 target-cpu-64 webgpu-dxc-disabled win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersPerShaderStage:createPipeline,at_over:limitTest="atDefault";testValueName="overLimit";async=false;bindingCombination="fragment" [ Failure ]
 
 # bufferView struct_inner_align cases intermittently lose the device with FXC on Windows Intel UHD 770
 crbug.com/571547220 [ intel win ] webgpu:api,validation,capability_checks,limits,maxStorageBuffersInFragmentStage:createPipeline,at_over:limitTest="underDefault";testValueName="overLimit";async=false [ Failure ]
