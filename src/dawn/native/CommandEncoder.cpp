@@ -435,6 +435,12 @@ MaybeValError ValidateLinearTextureCopyOffset(const TexelCopyBufferLayout& layou
                         "Offset (%u) is not a multiple of the texel block byte size (%u).",
                         layout.offset, blockInfo.byteSize);
     }
+    // DawnTexelCopyBufferRowAlignment can relax the row alignment below the block size, so check
+    // that each row still holds whole blocks.
+    DAWN_INVALID_IF(layout.bytesPerRow != wgpu::kCopyStrideUndefined &&
+                        layout.bytesPerRow % blockInfo.byteSize != 0,
+                    "bytesPerRow (%u) is not a multiple of the texel block byte size (%u).",
+                    layout.bytesPerRow, blockInfo.byteSize);
     return {};
 }
 

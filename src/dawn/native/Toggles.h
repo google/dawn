@@ -240,7 +240,6 @@ enum class Toggle {
     LimitTexturePotFootprintTo4GB,
     LimitMaxTextureBytesTo1MB,
     VulkanUseDescriptorUpdateTemplate,
-    D3D12DisableRelaxedBufferTextureCopyAlignmentForCompressedFormats,
     GLLimitTextureImageUnitsTo13,
     ClearDepthWithDraw,
     VulkanScalarizeClipDistances,

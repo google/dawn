@@ -31,6 +31,7 @@
 #include <utility>
 
 #include "dawn/native/Features_autogen.h"
+#include "src/dawn/common/Constants.h"
 #include "src/dawn/common/StringViewUtils.h"
 #include "src/dawn/native/ChainUtils.h"
 #include "src/dawn/native/Instance.h"
@@ -167,8 +168,21 @@ MaybeError PhysicalDevice::InitializeSupportedLimitsImpl(CombinedLimits* limits)
     if (GetFunctions().adapterHasFeature(mInnerAdapter, WGPUFeatureName_HostMappedPointer)) {
         limits->v1.nextInChain = &limits->hostMappedPointerLimits;
     }
+    // DawnTexelCopyBufferRowAlignment is forwarded from the inner adapter, so its limit has to be
+    // forwarded too. Only chain it when the inner adapter has the feature, since the inner instance
+    // rejects non-stable chained structs when experimental APIs aren't allowed.
+    if (GetFunctions().adapterHasFeature(mInnerAdapter,
+                                         WGPUFeatureName_DawnTexelCopyBufferRowAlignment)) {
+        limits->texelCopyBufferRowAlignmentLimits.nextInChain = limits->v1.nextInChain;
+        limits->v1.nextInChain = &limits->texelCopyBufferRowAlignmentLimits;
+    } else {
+        limits->texelCopyBufferRowAlignmentLimits.minTexelCopyBufferRowAlignment =
+            kTextureBytesPerRowAlignment;
+    }
     WGPUStatus status = GetFunctions().adapterGetLimits(mInnerAdapter, ToAPI(&limits->v1));
     limits->v1.nextInChain = nullptr;
+    limits->hostMappedPointerLimits.nextInChain = nullptr;
+    limits->texelCopyBufferRowAlignmentLimits.nextInChain = nullptr;
     if (status != WGPUStatus_Success) {
         return DAWN_UNRECOVERABLE_ERROR("Fail to get inner adapter limits");
     }

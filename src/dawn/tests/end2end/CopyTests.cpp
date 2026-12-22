@@ -3774,17 +3774,30 @@ TEST_P(CopyTests_B2T, Texture1DFull) {
            wgpu::TextureDimension::e1D);
 }
 
+// Test that buffer-to-texture copies handle tightly packed rows (no row padding), so bytesPerRow is
+// only a multiple of the texel size and not of 4, e.g. 3 bytes for R8Unorm. This needs
+// DawnTexelCopyBufferRowAlignment, so it is skipped on backends that don't expose it.
+TEST_P(CopyTests_B2T, TightRows) {
+    DAWN_TEST_UNSUPPORTED_IF(
+        !device.HasFeature(wgpu::FeatureName::DawnTexelCopyBufferRowAlignment));
+    for (auto dimension : {wgpu::TextureDimension::e2D, wgpu::TextureDimension::e3D}) {
+        for (uint32_t width : {3u, 4u}) {
+            SCOPED_TRACE(testing::Message() << "dimension=" << static_cast<uint32_t>(dimension)
+                                            << ", width=" << width);
+            const wgpu::Extent3D copySize = {width, 2, 3};
+            TextureSpec textureSpec;
+            textureSpec.textureSize = copySize;
+            DoTest(textureSpec, MinimumBufferSpec(copySize), copySize, dimension);
+        }
+    }
+}
+
 std::vector<BackendTestConfig> CopyB2TBackends() {
-    return {D3D11Backend(),
-            D3D11Backend({"d3d11_disable_cpu_buffers"}),
-            D3D12Backend(),
-            MetalBackend(),
-            OpenGLBackend(),
-            OpenGLESBackend(),
-            OpenGLESBackend({"gl_defer"}),
-            OpenGLESBackend({"gl_force_es_31_and_no_extensions"}),
-            VulkanBackend(),
-            WebGPUBackend()};
+    return {D3D11Backend(), D3D11Backend({"d3d11_disable_cpu_buffers"}), D3D12Backend(),
+            // D3D12 doesn't use the blit path by default, so cover it explicitly.
+            D3D12Backend({"use_blit_for_b2t"}), MetalBackend(), OpenGLBackend(), OpenGLESBackend(),
+            OpenGLESBackend({"gl_defer"}), OpenGLESBackend({"gl_force_es_31_and_no_extensions"}),
+            VulkanBackend(), WebGPUBackend()};
 }
 
 DAWN_INSTANTIATE_TEST_B(CopyTests_B2T,

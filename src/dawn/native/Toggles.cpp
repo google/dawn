@@ -749,7 +749,7 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
      {"d3d12_relax_buffer_texture_copy_pitch_and_offset_alignment",
       "Don't require the alignments of D3D12_TEXTURE_DATA_PITCH_ALIGNMENT (256) for row pitch "
       "and D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT (512) for offset in buffer-texture copies.",
-      "https://crbug.com/381000081", ToggleStage::Device}},
+      "https://crbug.com/381000081", ToggleStage::Adapter}},
     {Toggle::UseVulkanMemoryModel,
      {"use_vulkan_memory_model", "Use the Vulkan Memory Model if available.",
       "https://crbug.com/392606604", ToggleStage::Adapter}},
@@ -1022,13 +1022,6 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
      {"vulkan_use_descriptor_update_template",
       "Use VkDescriptorUpdateTemplate to update descriptor sets in BindGroup.",
       "https://crbug.com/438554018", ToggleStage::Device}},
-    {Toggle::D3D12DisableRelaxedBufferTextureCopyAlignmentForCompressedFormats,
-     {"d3d12_disable_relaxed_buffer_texture_copy_alignment_for_compressed_formats",
-      "Don't use the relaxed row pitch and offset alignment enabled by "
-      "d3d12_relax_buffer_texture_copy_pitch_and_offset_alignment in buffer-texture copies of "
-      "block-compressed textures. Works around a device hang on some Intel GPUs when many "
-      "buffer-texture copies of BC textures are recorded with unaligned buffer offsets.",
-      "https://crbug.com/581018327", ToggleStage::Device}},
     {Toggle::GLLimitTextureImageUnitsTo13,
      {"gl_limit_texture_image_units_to_13",
       "Limit maxSampledTexturesPerShaderStage and maxSamplersPerShaderStage to 13, and reject "

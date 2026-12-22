@@ -409,11 +409,9 @@ MaybeError BlitBufferToTexture(DeviceBase* device,
                                const TexelExtent3D& copyExtent) {
     DAWN_ASSERT(device->IsLockedByCurrentThreadIfNeeded());
 
-    // This function assumes bytesPerRow is multiples of 4. Normally it's required that
-    // bytesPerRow is aligned to 256. However some backends might enable
-    // DawnTexelCopyBufferRowAlignment feature to relax the alignment. Currently only D3D11 backend
-    // enables this feature, and the relaxed alignment there is 4.
-    DAWN_CHECK((src.bytesPerRow % 4) == 0);
+    // The shader reads formats smaller than 4 bytes byte by byte, and larger formats with 32-bit
+    // loads that stay aligned as long as bytesPerRow is a multiple of the block size.
+    DAWN_CHECK(src.bytesPerRow % GetBlockInfo(dst).byteSize == 0);
 
     DAWN_ASSERT(buffer->GetInternalUsage() &
                 (kReadOnlyStorageBuffer | kInternalStorageBuffer | wgpu::BufferUsage::Storage));

@@ -242,6 +242,13 @@ void PhysicalDevice::InitializeSupportedFeaturesImpl() {
         EnableFeature(Feature::HostMappedPointer);
     }
 
+    // Adapter toggles are not available while discovering physical-device capabilities. Advertise
+    // this feature when the hardware supports unrestricted copy pitch, then filter it for each
+    // adapter in ValidateFeatureSupportedWithTogglesImpl based on the relaxed-copy toggle.
+    if (GetDeviceInfo().supportsUnrestrictedBufferTextureCopyPitch) {
+        EnableFeature(Feature::DawnTexelCopyBufferRowAlignment);
+    }
+
     EnableFeature(Feature::SharedTextureMemoryDXGISharedHandle);
     EnableFeature(Feature::SharedTextureMemoryD3D12Resource);
     EnableFeature(Feature::SharedFenceDXGISharedHandle);
@@ -425,6 +432,12 @@ MaybeError PhysicalDevice::InitializeSupportedLimitsImpl(CombinedLimits* limits)
             D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT;
     }
 
+    // Without the 256-byte requirement, bytesPerRow only needs to be a multiple of the texel block
+    // size, which validation checks separately, so the minimum alignment is 1.
+    if (mDeviceInfo.supportsUnrestrictedBufferTextureCopyPitch) {
+        limits->texelCopyBufferRowAlignmentLimits.minTexelCopyBufferRowAlignment = 1;
+    }
+
     // Using base limits for:
     // TODO(crbug.com/dawn/685):
     // - maxVertexBufferArrayStride
@@ -496,6 +509,15 @@ FeatureValidationResult PhysicalDevice::ValidateFeatureSupportedWithTogglesImpl(
             default:
                 break;
         }
+    }
+
+    // DawnTexelCopyBufferRowAlignment allows a bytesPerRow that isn't 256-aligned, which needs the
+    // relaxed pitch.
+    if (feature == wgpu::FeatureName::DawnTexelCopyBufferRowAlignment &&
+        !toggles.IsEnabled(Toggle::D3D12RelaxBufferTextureCopyPitchAndOffsetAlignment)) {
+        return FeatureValidationResult(absl::StrFormat(
+            "Feature %s requires toggle %s on D3D12.", feature,
+            ToggleEnumToName(Toggle::D3D12RelaxBufferTextureCopyPitchAndOffsetAlignment)));
     }
 
     // Validate applied shader version.
@@ -713,6 +735,24 @@ void PhysicalDevice::SetupBackendAdapterToggles(dawn::platform::Platform* platfo
     if (gpu_info::IsIntelGen12LP(vendorId, deviceId)) {
         adapterToggles->Default(Toggle::D3D12RelaxMinSubgroupSizeTo8, true);
     }
+
+    // Many B2T copies of BC textures with relaxed buffer offsets in a single submit may hang on
+    // Intel Gen12 GPUs with old drivers and on Intel Xe_LPG GPUs with all drivers so far, so
+    // disable the toggle by default there. The bug is fixed in some driver version before
+    // 32.0.101.7088, but the exact version wasn't bisected, so 32.0.101.7088 is just a version we
+    // know is fixed. See https://crbug.com/581018327 for more information.
+    const gpu_info::IntelWindowsDriverVersion kFirstFixedGen12DriverVersion = {32, 0, 101, 7088};
+    if (!GetDeviceInfo().supportsUnrestrictedBufferTextureCopyPitch) {
+        adapterToggles->ForceSet(Toggle::D3D12RelaxBufferTextureCopyPitchAndOffsetAlignment, false);
+    } else if (((gpu_info::IsIntelGen12LP(vendorId, deviceId) ||
+                 gpu_info::IsIntelGen12HP(vendorId, deviceId)) &&
+                gpu_info::IntelWindowsDriverVersion(GetDriverVersion()) <
+                    kFirstFixedGen12DriverVersion) ||
+               gpu_info::IsIntelXeLPG(vendorId, deviceId)) {
+        adapterToggles->Default(Toggle::D3D12RelaxBufferTextureCopyPitchAndOffsetAlignment, false);
+    } else {
+        adapterToggles->Default(Toggle::D3D12RelaxBufferTextureCopyPitchAndOffsetAlignment, true);
+    }
 }
 
 void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platform,
@@ -776,14 +816,6 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
     }
     deviceToggles->Default(Toggle::D3D12CreateNotZeroedHeap,
                            GetDeviceInfo().supportsHeapFlagCreateNotZeroed);
-
-    // By default allow relaxed row pitch and offset in buffer-texture copies when possible,
-    // otherwise we should never enable this toggle.
-    if (!GetDeviceInfo().supportsUnrestrictedBufferTextureCopyPitch) {
-        deviceToggles->ForceSet(Toggle::D3D12RelaxBufferTextureCopyPitchAndOffsetAlignment, false);
-    }
-    deviceToggles->Default(Toggle::D3D12RelaxBufferTextureCopyPitchAndOffsetAlignment,
-                           GetDeviceInfo().supportsUnrestrictedBufferTextureCopyPitch);
 
     // Native support of packed 4x8 integer dot product required shader model 6.4 or higher, and
     // DXC 1.4 or higher.
@@ -901,15 +933,6 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
     if (gpu_info::IsIntelGen12HP(vendorId, deviceId) ||
         gpu_info::IsIntelXeLPG(vendorId, deviceId)) {
         deviceToggles->Default(Toggle::UseBlitForBufferToStencilTextureCopy, true);
-    }
-
-    // Many B2T copies of BC textures with relaxed buffer offsets in a single submit may not work
-    // on Intel Gen12 and Xe_LPG GPUs. See https://crbug.com/581018327 for more information.
-    if (gpu_info::IsIntelGen12LP(vendorId, deviceId) ||
-        gpu_info::IsIntelGen12HP(vendorId, deviceId) ||
-        gpu_info::IsIntelXeLPG(vendorId, deviceId)) {
-        deviceToggles->Default(
-            Toggle::D3D12DisableRelaxedBufferTextureCopyAlignmentForCompressedFormats, true);
     }
 
     // Workaround for the depth-stencil texture fails to be cleared if the clear value is specified

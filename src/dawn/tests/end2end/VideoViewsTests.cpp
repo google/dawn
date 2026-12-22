@@ -77,6 +77,11 @@ std::vector<wgpu::FeatureName> VideoViewsTestsBase::GetRequiredFeatures() {
         requiredFeatures.push_back(wgpu::FeatureName::SharedFenceMTLSharedEvent);
     }
 
+    // Needed to copy with a bytesPerRow that isn't 256-aligned (tightly packed rows).
+    if (SupportsFeatures({wgpu::FeatureName::DawnTexelCopyBufferRowAlignment})) {
+        requiredFeatures.push_back(wgpu::FeatureName::DawnTexelCopyBufferRowAlignment);
+    }
+
     // Required for the Win tests.
     if (SupportsFeatures({wgpu::FeatureName::SharedTextureMemoryD3D11Texture2D})) {
         requiredFeatures.push_back(wgpu::FeatureName::SharedTextureMemoryD3D11Texture2D);
@@ -606,6 +611,57 @@ TEST_P(VideoViewsTests, SampleYtoR) {
     // Test the luma plane in the top left corner of RGB image.
     EXPECT_TEXTURE_EQ(&kYellowYUVAColor[kYUVALumaPlaneIndex], renderPass.color, {0, 0}, {1, 1}, 0,
                       wgpu::TextureAspect::All, 0, kTolerance);
+
+    mBackend->DestroyVideoTextureForTest(std::move(platformTexture));
+}
+
+// Test that the NV12 Y plane can be copied to a tightly packed buffer (bytesPerRow == row width,
+// not 256-aligned) when DawnTexelCopyBufferRowAlignment is available, e.g. for WebNN.
+TEST_P(VideoViewsTests, CopyYPlaneToTightlyPackedBuffer) {
+    // Plane copies are only implemented on D3D12.
+    DAWN_TEST_UNSUPPORTED_IF(!IsD3D12());
+    DAWN_TEST_UNSUPPORTED_IF(GetFormat() != wgpu::TextureFormat::R8BG8Biplanar420Unorm);
+    DAWN_TEST_UNSUPPORTED_IF(
+        !device.HasFeature(wgpu::FeatureName::DawnTexelCopyBufferRowAlignment));
+
+    std::unique_ptr<VideoViewsTestBackend::PlatformTexture> platformTexture =
+        mBackend->CreateVideoTextureForTest(GetFormat(), wgpu::TextureUsage::CopySrc,
+                                            /*isCheckerboard*/ true,
+                                            /*initialized*/ true);
+    ASSERT_NE(platformTexture.get(), nullptr);
+    if (!platformTexture->CanWrapAsWGPUTexture()) {
+        mBackend->DestroyVideoTextureForTest(std::move(platformTexture));
+        GTEST_SKIP() << "Skipped because not supported.";
+    }
+
+    // R8 rows with no padding between them.
+    constexpr uint32_t kTightBytesPerRow = kYUVAImageDataWidthInTexels;
+    static_assert(kTightBytesPerRow % kTextureBytesPerRowAlignment != 0,
+                  "bytesPerRow must not be 256-aligned for this test to be meaningful");
+    const uint64_t bufferSize = uint64_t{kTightBytesPerRow} * kYUVAImageDataHeightInTexels;
+
+    wgpu::BufferDescriptor bufferDescriptor;
+    bufferDescriptor.size = bufferSize;
+    bufferDescriptor.usage = wgpu::BufferUsage::CopySrc | wgpu::BufferUsage::CopyDst;
+    wgpu::Buffer dstBuffer = device.CreateBuffer(&bufferDescriptor);
+
+    wgpu::TexelCopyTextureInfo copySrc = utils::CreateTexelCopyTextureInfo(
+        platformTexture->wgpuTexture, 0, {0, 0, 0}, GetPlaneAspect(kYUVALumaPlaneIndex));
+    wgpu::TexelCopyBufferInfo copyDst = utils::CreateTexelCopyBufferInfo(
+        dstBuffer, 0, kTightBytesPerRow, kYUVAImageDataHeightInTexels);
+    wgpu::Extent3D copySize = {kYUVAImageDataWidthInTexels, kYUVAImageDataHeightInTexels, 1};
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    encoder.CopyTextureToBuffer(&copySrc, &copyDst, &copySize);
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    // Expect the raw Y samples laid out with the same tight bytesPerRow.
+    std::vector<uint8_t> expected = GetTestTextureDataWithPlaneIndex<uint8_t>(
+        GetFormat(), kYUVALumaPlaneIndex, kTightBytesPerRow, kYUVAImageDataHeightInTexels,
+        /*isCheckerboard*/ true, /*hasAlpha*/ false);
+    ASSERT_EQ(expected.size(), bufferSize);
+    EXPECT_BUFFER_U8_RANGE_EQ(expected.data(), dstBuffer, 0, expected.size());
 
     mBackend->DestroyVideoTextureForTest(std::move(platformTexture));
 }
