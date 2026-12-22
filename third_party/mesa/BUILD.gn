@@ -118,16 +118,19 @@ _mesa_action("mesa_format_srgb_c") {
 }
 
 _mesa_action("mesa_shader_stats_h") {
-  python_script = "src/src/util/process_shader_stats.py"
+  python_script = "src/src/util/shader_stats_gen.py"
   inputs = [
     "src/src/util/shader_stats.rnc",
     "src/src/util/shader_stats.xml",
   ]
   outputs = [ "${_mesa_gen_dir}/src/util/shader_stats.h" ]
-  capture_stdout = true
   args = [
-    rebase_path("src/src/util/shader_stats.rnc", root_build_dir),
+    "--xml",
     rebase_path("src/src/util/shader_stats.xml", root_build_dir),
+    "--schema",
+    rebase_path("src/src/util/shader_stats.rnc", root_build_dir),
+    "--out-h",
+    rebase_path(outputs[0], root_build_dir),
   ]
 }
 
