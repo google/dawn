@@ -136,11 +136,11 @@ void Queue::APISubmit(Span<CommandBuffer* const> commands) {
     APIOnSubmittedWorkDone(callback);
 }
 
-WireResult Client::DoQueueWorkDoneCallback(ObjectId instanceId,
+WireResult Client::DoQueueWorkDoneCallback(Instance* instance,
                                            Future future,
                                            wgpu::QueueWorkDoneStatus status,
                                            StringView message) {
-    return SetFutureReady<WorkDoneEvent>(instanceId, future.id, status, message);
+    return SetFutureReady<WorkDoneEvent>(instance, future.id, status, message);
 }
 
 Future Queue::APIOnSubmittedWorkDone(const WGPUQueueWorkDoneCallbackInfo& callbackInfo) {

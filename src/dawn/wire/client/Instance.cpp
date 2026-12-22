@@ -226,14 +226,14 @@ Future Instance::APIRequestAdapter(const RequestAdapterOptions* options,
     return {futureIDInternal};
 }
 
-WireResult Client::DoInstanceRequestAdapterCallback(ObjectId instanceId,
+WireResult Client::DoInstanceRequestAdapterCallback(Instance* instance,
                                                     Future future,
                                                     wgpu::RequestAdapterStatus status,
                                                     StringView message,
                                                     const AdapterInfo* info,
                                                     const Limits* limits,
                                                     Span<const wgpu::FeatureName> features) {
-    return SetFutureReady<RequestAdapterEvent>(instanceId, future.id, status, message, info, limits,
+    return SetFutureReady<RequestAdapterEvent>(instance, future.id, status, message, info, limits,
                                                features);
 }
 

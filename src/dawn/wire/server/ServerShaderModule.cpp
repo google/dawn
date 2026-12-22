@@ -36,7 +36,7 @@ WireResult Server::DoShaderModuleGetCompilationInfo(Known<WGPUShaderModule> shad
                                                     Known<WGPUInstance> instance,
                                                     Future future) {
     auto userdata = MakeUserdata<ShaderModuleGetCompilationInfoUserdata>();
-    userdata->instanceId = instance.id;
+    userdata->instance = instance.AsHandle();
     userdata->future = future;
 
     mProcs->shaderModuleGetCompilationInfo(
@@ -50,7 +50,7 @@ void Server::OnShaderModuleGetCompilationInfo(ShaderModuleGetCompilationInfoUser
                                               wgpu::CompilationInfoRequestStatus status,
                                               const CompilationInfo* info) {
     ReturnShaderModuleGetCompilationInfoCallbackCmd cmd;
-    cmd.instanceId = data->instanceId;
+    cmd.instance = data->instance;
     cmd.future = data->future;
     cmd.status = status;
     cmd.info = info;

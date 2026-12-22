@@ -39,7 +39,7 @@ void Server::OnQueueWorkDone(QueueWorkDoneUserdata* data,
                              wgpu::QueueWorkDoneStatus status,
                              StringView message) {
     ReturnQueueWorkDoneCallbackCmd cmd;
-    cmd.instanceId = data->instanceId;
+    cmd.instance = data->instance;
     cmd.future = data->future;
     cmd.status = status;
     cmd.message = message;
@@ -51,7 +51,7 @@ WireResult Server::DoQueueOnSubmittedWorkDone(Known<WGPUQueue> queue,
                                               Known<WGPUInstance> instance,
                                               Future future) {
     auto userdata = MakeUserdata<QueueWorkDoneUserdata>();
-    userdata->instanceId = instance.id;
+    userdata->instance = instance.AsHandle();
     userdata->future = future;
 
     mProcs->queueOnSubmittedWorkDone(

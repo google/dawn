@@ -127,7 +127,7 @@ struct MapUserdata : CallbackUserdata {
     using CallbackUserdata::CallbackUserdata;
 
     ObjectHandle buffer;
-    ObjectId instanceId = 0;
+    ObjectHandle instance;
     Future future{};
     size_t offset = 0;
     size_t size = 0;
@@ -137,28 +137,28 @@ struct MapUserdata : CallbackUserdata {
 struct ErrorScopeUserdata : CallbackUserdata {
     using CallbackUserdata::CallbackUserdata;
 
-    ObjectId instanceId = 0;
+    ObjectHandle instance;
     Future future{};
 };
 
 struct ShaderModuleGetCompilationInfoUserdata : CallbackUserdata {
     using CallbackUserdata::CallbackUserdata;
 
-    ObjectId instanceId = 0;
+    ObjectHandle instance;
     Future future{};
 };
 
 struct QueueWorkDoneUserdata : CallbackUserdata {
     using CallbackUserdata::CallbackUserdata;
 
-    ObjectId instanceId = 0;
+    ObjectHandle instance;
     Future future{};
 };
 
 struct CreatePipelineAsyncUserData : CallbackUserdata {
     using CallbackUserdata::CallbackUserdata;
 
-    ObjectId instanceId = 0;
+    ObjectHandle instance;
     Future future{};
     ObjectHandle pipeline;
 };
@@ -166,7 +166,7 @@ struct CreatePipelineAsyncUserData : CallbackUserdata {
 struct RequestAdapterUserdata : CallbackUserdata {
     using CallbackUserdata::CallbackUserdata;
 
-    ObjectId instanceId = 0;
+    ObjectHandle instance;
     Future future{};
     ObjectHandle adapter;
 };
@@ -174,7 +174,7 @@ struct RequestAdapterUserdata : CallbackUserdata {
 struct RequestDeviceUserdata : CallbackUserdata {
     using CallbackUserdata::CallbackUserdata;
 
-    ObjectId instanceId = 0;
+    ObjectHandle instance;
     Future future{};
     ObjectHandle device;
 };
@@ -182,7 +182,7 @@ struct RequestDeviceUserdata : CallbackUserdata {
 struct DeviceLostUserdata : CallbackUserdata {
     using CallbackUserdata::CallbackUserdata;
 
-    ObjectId instanceId = 0;
+    ObjectHandle instance;
     Future future{};
 };
 

@@ -290,11 +290,11 @@ Future ShaderModule::APIGetCompilationInfo(const WGPUCompilationInfoCallbackInfo
 }
 
 WireResult Client::DoShaderModuleGetCompilationInfoCallback(
-    ObjectId instanceId,
+    Instance* instance,
     Future future,
     wgpu::CompilationInfoRequestStatus status,
     const CompilationInfo* info) {
-    return SetFutureReady<ShaderModule::CompilationInfoEvent>(instanceId, future.id, status, info);
+    return SetFutureReady<ShaderModule::CompilationInfoEvent>(instance, future.id, status, info);
 }
 
 }  // namespace dawn::wire::client

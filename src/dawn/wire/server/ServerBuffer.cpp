@@ -87,7 +87,7 @@ WireResult Server::DoBufferMapAsync(Known<WGPUBuffer> buffer,
     // client will require in the return command.
     std::unique_ptr<MapUserdata> userdata = MakeUserdata<MapUserdata>();
     userdata->buffer = buffer.AsHandle();
-    userdata->instanceId = instance.id;
+    userdata->instance = instance.AsHandle();
     userdata->future = future;
     userdata->mode = mode;
 
@@ -232,7 +232,7 @@ void Server::OnBufferMapAsyncCallback(MapUserdata* data,
     bool isSuccess = status == wgpu::MapAsyncStatus::Success;
 
     ReturnBufferMapAsyncCallbackCmd cmd = {};
-    cmd.instanceId = data->instanceId;
+    cmd.instance = data->instance;
     cmd.future = data->future;
     cmd.status = status;
     cmd.message = message;

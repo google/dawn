@@ -27,6 +27,8 @@
 
 #include "src/dawn/tests/unittests/wire/WireTest.h"
 
+#include <utility>
+
 #include "dawn/dawn_proc.h"
 #include "dawn/wire/WireClient.h"
 #include "dawn/wire/WireServer.h"
@@ -108,11 +110,10 @@ void WireTest::SetUp() {
     }
     ++sWireProcTableRefCount;
 
-    auto reservedInstance = GetWireClient()->ReserveInstance();
-    instance = wgpu::Instance::Acquire(reservedInstance.instance);
-    apiInstance = api.GetNewInstance();
-    EXPECT_CALL(api, InstanceAddRef(apiInstance));
-    EXPECT_TRUE(GetWireServer()->InjectInstance(apiInstance, reservedInstance.handle));
+    auto wireInstance = ReserveAndInjectInstance();
+    instance = std::move(wireInstance.instance);
+    apiInstance = wireInstance.apiInstance;
+    instanceHandle = wireInstance.handle;
 
     // Create the adapter for testing.
     apiAdapter = api.GetNewAdapter();
@@ -222,6 +223,19 @@ void WireTest::TearDown() {
     // be reset before any mocks are deleted.
     DeleteClient();
     DeleteServer();
+}
+
+WireTest::WireInstance WireTest::ReserveAndInjectInstance(
+    const WGPUInstanceDescriptor* descriptor) {
+    auto reserved = GetWireClient()->ReserveInstance(descriptor);
+    WireInstance result = {
+        wgpu::Instance::Acquire(reserved.instance),
+        api.GetNewInstance(),
+        reserved.handle,
+    };
+    EXPECT_CALL(api, InstanceAddRef(result.apiInstance));
+    EXPECT_TRUE(GetWireServer()->InjectInstance(result.apiInstance, result.handle));
+    return result;
 }
 
 WGPUDevice WireTest::GetNewDevice() {

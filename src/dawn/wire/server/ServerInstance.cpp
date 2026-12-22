@@ -42,7 +42,7 @@ WireResult Server::DoInstanceRequestAdapter(Known<WGPUInstance> instance,
     WIRE_TRY(Allocate(&adapter, adapterHandle, AllocationState::Reserved));
 
     auto userdata = MakeUserdata<RequestAdapterUserdata>();
-    userdata->instanceId = instance.id;
+    userdata->instance = instance.AsHandle();
     userdata->future = future;
     userdata->adapter = adapter.AsHandle();
 
@@ -58,7 +58,7 @@ void Server::OnRequestAdapterCallback(RequestAdapterUserdata* data,
                                       WGPUAdapter adapter,
                                       StringView message) {
     ReturnInstanceRequestAdapterCallbackCmd cmd = {};
-    cmd.instanceId = data->instanceId;
+    cmd.instance = data->instance;
     cmd.future = data->future;
     cmd.status = status;
     cmd.message = message;

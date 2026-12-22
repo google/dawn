@@ -307,13 +307,13 @@ Future Adapter::APIRequestDevice(const DeviceDescriptor* descriptor,
     return {futureIDInternal};
 }
 
-WireResult Client::DoAdapterRequestDeviceCallback(ObjectId instanceId,
+WireResult Client::DoAdapterRequestDeviceCallback(Instance* instance,
                                                   Future future,
                                                   wgpu::RequestDeviceStatus status,
                                                   StringView message,
                                                   const Limits* limits,
                                                   Span<const wgpu::FeatureName> features) {
-    return SetFutureReady<RequestDeviceEvent>(instanceId, future.id, status, message, limits,
+    return SetFutureReady<RequestDeviceEvent>(instance, future.id, status, message, limits,
                                               features);
 }
 

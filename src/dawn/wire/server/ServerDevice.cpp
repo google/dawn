@@ -49,7 +49,7 @@ void Server::OnDeviceLost(DeviceLostUserdata* userdata,
                           wgpu::DeviceLostReason reason,
                           StringView message) {
     ReturnDeviceLostCallbackCmd cmd;
-    cmd.instanceId = userdata->instanceId;
+    cmd.instance = userdata->instance;
     cmd.future = userdata->future;
     cmd.reason = reason;
     cmd.message = message;
@@ -70,7 +70,7 @@ WireResult Server::DoDevicePopErrorScope(Known<WGPUDevice> device,
                                          Known<WGPUInstance> instance,
                                          Future future) {
     auto userdata = MakeUserdata<ErrorScopeUserdata>();
-    userdata->instanceId = instance.id;
+    userdata->instance = instance.AsHandle();
     userdata->future = future;
 
     mProcs->devicePopErrorScope(
@@ -85,7 +85,7 @@ void Server::OnDevicePopErrorScope(ErrorScopeUserdata* userdata,
                                    wgpu::ErrorType type,
                                    StringView message) {
     ReturnDevicePopErrorScopeCallbackCmd cmd;
-    cmd.instanceId = userdata->instanceId;
+    cmd.instance = userdata->instance;
     cmd.future = userdata->future;
     cmd.status = status;
     cmd.type = type;
@@ -103,7 +103,7 @@ WireResult Server::DoDeviceCreateComputePipelineAsync(Known<WGPUDevice> device,
     WIRE_TRY(Allocate(&pipeline, pipelineObjectHandle, AllocationState::Reserved));
 
     auto userdata = MakeUserdata<CreatePipelineAsyncUserData>();
-    userdata->instanceId = instance.id;
+    userdata->instance = instance.AsHandle();
     userdata->future = future;
     userdata->pipeline = pipeline.AsHandle();
 
@@ -119,7 +119,7 @@ void Server::OnCreateComputePipelineAsyncCallback(CreatePipelineAsyncUserData* d
                                                   WGPUComputePipeline pipeline,
                                                   StringView message) {
     ReturnDeviceCreateComputePipelineAsyncCallbackCmd cmd;
-    cmd.instanceId = data->instanceId;
+    cmd.instance = data->instance;
     cmd.future = data->future;
     cmd.status = status;
     cmd.message = message;
@@ -141,7 +141,7 @@ WireResult Server::DoDeviceCreateRenderPipelineAsync(Known<WGPUDevice> device,
     WIRE_TRY(Allocate(&pipeline, pipelineObjectHandle, AllocationState::Reserved));
 
     auto userdata = MakeUserdata<CreatePipelineAsyncUserData>();
-    userdata->instanceId = instance.id;
+    userdata->instance = instance.AsHandle();
     userdata->future = future;
     userdata->pipeline = pipeline.AsHandle();
 
@@ -157,7 +157,7 @@ void Server::OnCreateRenderPipelineAsyncCallback(CreatePipelineAsyncUserData* da
                                                  WGPURenderPipeline pipeline,
                                                  StringView message) {
     ReturnDeviceCreateRenderPipelineAsyncCallbackCmd cmd;
-    cmd.instanceId = data->instanceId;
+    cmd.instance = data->instance;
     cmd.future = data->future;
     cmd.status = status;
     cmd.message = message;

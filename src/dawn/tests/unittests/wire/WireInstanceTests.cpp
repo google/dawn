@@ -31,7 +31,6 @@
 #include <vector>
 
 #include "dawn/wire/WireClient.h"
-#include "dawn/wire/WireServer.h"
 #include "src/dawn/common/Constants.h"
 #include "src/dawn/common/StringViewUtils.h"
 #include "src/dawn/tests/MockCallback.h"
@@ -49,27 +48,82 @@ namespace {
 using ::testing::_;
 using ::testing::EmptySizedString;
 using ::testing::IsNull;
+using ::testing::Mock;
+using ::testing::MockCppCallback;
 using ::testing::NonEmptySizedString;
 using ::testing::NotNull;
 using ::testing::Return;
+using ::testing::SaveArg;
 using ::testing::SizedString;
+using ::testing::StrictMock;
 using ::testing::WithArg;
 using ::testing::WithArgs;
 
-class WireInstanceBasicTest : public WireTest {};
+class WireInstanceBasicTest : public WireTest {
+  protected:
+    // Schedules a queue work-done callback on the default instance, drops all references to the
+    // default instance and its children (cancelling the callback and releasing the server-side
+    // instance), and returns the still-pending server-side future.
+    WGPUFuture ScheduleWorkDoneAndDropInstance() {
+        queue.OnSubmittedWorkDone(wgpu::CallbackMode::AllowProcessEvents,
+                                  mMockWorkDoneCb.Callback());
+
+        WGPUFuture future = {};
+        EXPECT_CALL(api, OnQueueOnSubmittedWorkDone(apiQueue, _, _)).WillOnce(SaveArg<2>(&future));
+        FlushClient();
+
+        queue = nullptr;
+        device = nullptr;
+        adapter = nullptr;
+        EXPECT_CALL(mMockWorkDoneCb, Call(wgpu::QueueWorkDoneStatus::CallbackCancelled, _))
+            .Times(1);
+        instance = nullptr;
+        EXPECT_TRUE(Mock::VerifyAndClearExpectations(&mMockWorkDoneCb));
+
+        EXPECT_CALL(api, InstanceRelease(apiInstance)).Times(1);
+        FlushClient();
+        return future;
+    }
+
+    StrictMock<MockCppCallback<wgpu::QueueWorkDoneCallback<void>*>> mMockWorkDoneCb;
+};
 
 // Test that an Instance can be reserved and injected into the wire.
 TEST_F(WireInstanceBasicTest, ReserveAndInject) {
-    auto reserved = GetWireClient()->ReserveInstance();
-    wgpu::Instance instance = wgpu::Instance::Acquire(reserved.instance);
+    auto [newInstance, newApiInstance, handle] = ReserveAndInjectInstance();
 
-    WGPUInstance apiInstance = api.GetNewInstance();
-    EXPECT_CALL(api, InstanceAddRef(apiInstance));
-    EXPECT_TRUE(GetWireServer()->InjectInstance(apiInstance, reserved.handle));
+    newInstance = nullptr;
 
-    instance = nullptr;
+    EXPECT_CALL(api, InstanceRelease(newApiInstance));
+    FlushClient();
+}
 
-    EXPECT_CALL(api, InstanceRelease(apiInstance));
+// Test that a server->client future callback arriving after the owning Instance has been destroyed
+// on the client is ignored instead of causing a fatal wire error.
+TEST_F(WireInstanceBasicTest, LateCallbackAfterInstanceDestroyed) {
+    WGPUFuture staleFuture = ScheduleWorkDoneAndDropInstance();
+
+    api.CallQueueOnSubmittedWorkDoneCallback(apiQueue, WGPUQueueWorkDoneStatus_Success,
+                                             kEmptyOutputStringView, staleFuture);
+    FlushServer();
+}
+
+// Test that a late future callback for a destroyed Instance whose ObjectId has since been reused
+// by a new Instance (with a higher generation) is ignored and does not affect the new Instance.
+TEST_F(WireInstanceBasicTest, LateCallbackAfterInstanceHandleReused) {
+    WGPUFuture staleFuture = ScheduleWorkDoneAndDropInstance();
+
+    auto [newInstance, newApiInstance, newHandle] = ReserveAndInjectInstance();
+    EXPECT_EQ(newHandle.id, instanceHandle.id);
+    EXPECT_EQ(newHandle.generation, instanceHandle.generation + 1);
+
+    api.CallQueueOnSubmittedWorkDoneCallback(apiQueue, WGPUQueueWorkDoneStatus_Success,
+                                             kEmptyOutputStringView, staleFuture);
+    FlushServer();
+    newInstance.ProcessEvents();
+
+    newInstance = nullptr;
+    EXPECT_CALL(api, InstanceRelease(newApiInstance));
     FlushClient();
 }
 

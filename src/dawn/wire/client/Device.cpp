@@ -346,11 +346,11 @@ void Device::APISetLoggingCallback(const WGPULoggingCallbackInfo& callbackInfo) 
     }
 }
 
-WireResult Client::DoDeviceLostCallback(ObjectId instanceId,
+WireResult Client::DoDeviceLostCallback(Instance* instance,
                                         Future future,
                                         wgpu::DeviceLostReason reason,
                                         StringView message) {
-    return SetFutureReady<Device::DeviceLostEvent>(instanceId, future.id, reason, message);
+    return SetFutureReady<Device::DeviceLostEvent>(instance, future.id, reason, message);
 }
 
 Future Device::APIPopErrorScope(const WGPUPopErrorScopeCallbackInfo& callbackInfo) {
@@ -369,12 +369,12 @@ Future Device::APIPopErrorScope(const WGPUPopErrorScopeCallbackInfo& callbackInf
     return {futureIDInternal};
 }
 
-WireResult Client::DoDevicePopErrorScopeCallback(ObjectId instanceId,
+WireResult Client::DoDevicePopErrorScopeCallback(Instance* instance,
                                                  Future future,
                                                  wgpu::PopErrorScopeStatus status,
                                                  wgpu::ErrorType errorType,
                                                  StringView message) {
-    return SetFutureReady<PopErrorScopeEvent>(instanceId, future.id, status, errorType, message);
+    return SetFutureReady<PopErrorScopeEvent>(instance, future.id, status, errorType, message);
 }
 
 void Device::APIInjectError(wgpu::ErrorType type, StringView message) {
@@ -450,11 +450,11 @@ Future Device::APICreateComputePipelineAsync(
 }
 
 WireResult Client::DoDeviceCreateComputePipelineAsyncCallback(
-    ObjectId instanceId,
+    Instance* instance,
     Future future,
     wgpu::CreatePipelineAsyncStatus status,
     StringView message) {
-    return SetFutureReady<CreateComputePipelineEvent>(instanceId, future.id, status, message);
+    return SetFutureReady<CreateComputePipelineEvent>(instance, future.id, status, message);
 }
 
 Future Device::APICreateRenderPipelineAsync(
@@ -464,11 +464,11 @@ Future Device::APICreateRenderPipelineAsync(
         descriptor, callbackInfo);
 }
 
-WireResult Client::DoDeviceCreateRenderPipelineAsyncCallback(ObjectId instanceId,
+WireResult Client::DoDeviceCreateRenderPipelineAsyncCallback(Instance* instance,
                                                              Future future,
                                                              wgpu::CreatePipelineAsyncStatus status,
                                                              StringView message) {
-    return SetFutureReady<CreateRenderPipelineEvent>(instanceId, future.id, status, message);
+    return SetFutureReady<CreateRenderPipelineEvent>(instance, future.id, status, message);
 }
 
 void Device::APIDestroy() {

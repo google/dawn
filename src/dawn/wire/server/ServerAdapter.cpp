@@ -47,13 +47,13 @@ WireResult Server::DoAdapterRequestDevice(Known<WGPUAdapter> adapter,
     WIRE_TRY(Allocate(&device, deviceHandle, AllocationState::Reserved));
 
     auto userdata = MakeUserdata<RequestDeviceUserdata>();
-    userdata->instanceId = instance.id;
+    userdata->instance = instance.AsHandle();
     userdata->future = future;
     userdata->device = device.AsHandle();
 
     // Update the descriptor with the device lost callback associated with this request.
     auto deviceLostUserdata = MakeUserdata<DeviceLostUserdata>();
-    deviceLostUserdata->instanceId = instance.id;
+    deviceLostUserdata->instance = instance.AsHandle();
     deviceLostUserdata->future = deviceLostFuture;
 
     WGPUDeviceDescriptor desc = *ToAPI(descriptor);
@@ -84,7 +84,7 @@ void Server::OnRequestDeviceCallback(RequestDeviceUserdata* data,
                                      WGPUDevice device,
                                      StringView message) {
     ReturnAdapterRequestDeviceCallbackCmd cmd = {};
-    cmd.instanceId = data->instanceId;
+    cmd.instance = data->instance;
     cmd.future = data->future;
     cmd.status = status;
     cmd.message = message;

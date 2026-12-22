@@ -152,15 +152,15 @@ class Client : public ClientBase {
     }
 
     template <typename Event, typename... ReadyArgs>
-    WireResult SetFutureReady(ObjectId instanceId, FutureID futureID, ReadyArgs&&... readyArgs) {
-        Instance* instance = Get<Instance>(instanceId);
-        if (instance == nullptr) {
-            return WireResult::FatalError;
-        }
-
+    WireResult SetFutureReady(Instance* instance, FutureID futureID, ReadyArgs&&... readyArgs) {
         // Validate that the future id is a valid id.
         if (futureID <= kNullFutureID) {
             return WireResult::FatalError;
+        }
+
+        if (instance == nullptr) {
+            // The instance might have been deleted or recreated so this isn't an error.
+            return WireResult::Success;
         }
 
         return instance->GetEventManager().SetFutureReady<Event>(

@@ -31,6 +31,7 @@
 #include <memory>
 
 #include "absl/container/flat_hash_map.h"
+#include "dawn/wire/Wire.h"
 #include "gtest/gtest.h"
 #include "src/dawn/mock_webgpu.h"
 #include "src/dawn/tests/MockCallback.h"
@@ -130,7 +131,6 @@ MATCHER_P(CHandleIs, cType, "") {
         }                                                       \
     } while (0)
 
-class CommandSerializer;
 class WireClient;
 class WireServer;
 namespace client {
@@ -151,6 +151,13 @@ class WireTest : virtual public testing::Test {
     void FlushClient(bool success = true);
     void FlushServer(bool success = true);
 
+    struct WireInstance {
+        wgpu::Instance instance;
+        WGPUInstance apiInstance = nullptr;
+        Handle handle = {};
+    };
+    WireInstance ReserveAndInjectInstance(const WGPUInstanceDescriptor* descriptor = nullptr);
+
     WGPUDevice GetNewDevice();
 
     // We use a NiceMock instead of a StrictMock here since tests should ensure expected APIs are
@@ -168,6 +175,7 @@ class WireTest : virtual public testing::Test {
 
     wgpu::Instance instance;
     WGPUInstance apiInstance = nullptr;
+    Handle instanceHandle = {};
     wgpu::Adapter adapter;
     WGPUAdapter apiAdapter = nullptr;
     wgpu::Device device;
