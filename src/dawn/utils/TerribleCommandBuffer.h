@@ -29,19 +29,29 @@
 #define SRC_DAWN_UTILS_TERRIBLECOMMANDBUFFER_H_
 
 #include <array>
+#include <cstddef>
+#include <variant>
 
 #include "dawn/wire/Wire.h"
 #include "partition_alloc/pointers/raw_ptr.h"
 #include "src/utils/span.h"
+
+namespace dawn::wire {
+class WireClient;
+class WireServer;
+}  // namespace dawn::wire
 
 namespace dawn::utils {
 
 class TerribleCommandBuffer : public dawn::wire::CommandSerializer {
   public:
     TerribleCommandBuffer();
-    explicit TerribleCommandBuffer(dawn::wire::CommandHandler* handler);
+    explicit TerribleCommandBuffer(dawn::wire::WireServer* server);
+    explicit TerribleCommandBuffer(dawn::wire::WireClient* client);
 
-    void SetHandler(dawn::wire::CommandHandler* handler);
+    void SetHandler(std::nullptr_t);
+    void SetHandler(dawn::wire::WireServer* server);
+    void SetHandler(dawn::wire::WireClient* client);
 
     size_t GetMaximumAllocationSize() const override;
 
@@ -55,7 +65,9 @@ class TerribleCommandBuffer : public dawn::wire::CommandSerializer {
     Span<const std::byte> GetContentSubrange(size_t startOffset, size_t endOffset);
 
   private:
-    raw_ptr<dawn::wire::CommandHandler> mHandler = nullptr;
+    using Handler = std::
+        variant<std::monostate, raw_ptr<dawn::wire::WireServer>, raw_ptr<dawn::wire::WireClient>>;
+    Handler mHandler;
 
     size_t mOffset = 0;
     size_t mLastFlushedOffset = 0;

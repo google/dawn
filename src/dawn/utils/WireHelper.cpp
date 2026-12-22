@@ -28,7 +28,6 @@
 #include "src/dawn/utils/WireHelper.h"
 
 #include <algorithm>
-#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -41,7 +40,6 @@
 #include "dawn/native/DawnNative.h"
 #include "dawn/wire/WireClient.h"
 #include "dawn/wire/WireServer.h"
-#include "partition_alloc/pointers/raw_ptr.h"
 #include "src/dawn/common/SystemUtils.h"
 #include "src/dawn/utils/TerribleCommandBuffer.h"
 #include "src/dawn/wire/InlineSharedMemoryManager.h"
@@ -55,17 +53,20 @@ namespace dawn::utils {
 
 namespace {
 
-class WireServerTraceLayer : public dawn::wire::CommandHandler {
+class WireServerWithTraceLayer : public dawn::wire::WireServer {
   public:
-    WireServerTraceLayer(const char* dir, dawn::wire::CommandHandler* handler)
-        : dawn::wire::CommandHandler(), mDir(dir), mHandler(handler) {
+    WireServerWithTraceLayer(const char* dir, const dawn::wire::WireServerDescriptor& descriptor)
+        : dawn::wire::WireServer(descriptor), mDir(dir != nullptr ? dir : "") {
         const char* sep = GetPathSeparator();
-        if (mDir.size() > 0 && mDir.back() != *sep) {
+        if (!mDir.empty() && mDir.back() != *sep) {
             mDir += sep;
         }
     }
 
     void BeginWireTrace(const char* name) {
+        if (mDir.empty()) {
+            return;
+        }
         std::string filename = name;
         // Replace slashes in gtest names with underscores so everything is in one
         // directory.
@@ -97,12 +98,11 @@ class WireServerTraceLayer : public dawn::wire::CommandHandler {
                 reinterpret_cast<const char*>(const_cast<const std::byte*>(commands.data())),
                 sign_cast(commands.size()));
         }
-        return mHandler->HandleCommands(commands);
+        return dawn::wire::WireServer::HandleCommands(commands);
     }
 
   private:
     std::string mDir;
-    raw_ptr<dawn::wire::CommandHandler> mHandler;
     std::ofstream mFile;
 };
 
@@ -149,13 +149,8 @@ class WireHelperProxy : public WireHelper {
         serverDesc.useSpontaneousCallbacks = true;
         serverDesc.memoryTransferService = mServerMemoryTransferService.get();
 
-        mWireServer.reset(new dawn::wire::WireServer(serverDesc));
+        mWireServer = std::make_unique<WireServerWithTraceLayer>(wireTraceDir, serverDesc);
         mC2sBuf->SetHandler(mWireServer.get());
-
-        if (wireTraceDir != nullptr && strlen(wireTraceDir) > 0) {
-            mWireServerTraceLayer.reset(new WireServerTraceLayer(wireTraceDir, mWireServer.get()));
-            mC2sBuf->SetHandler(mWireServerTraceLayer.get());
-        }
 
         dawn::wire::WireClientDescriptor clientDesc = {};
         clientDesc.serializer = mC2sBuf.get();
@@ -186,11 +181,7 @@ class WireHelperProxy : public WireHelper {
         return mWireServer->GetDevice(handle.id, handle.generation);
     }
 
-    void BeginWireTrace(const char* name) override {
-        if (mWireServerTraceLayer) {
-            return mWireServerTraceLayer->BeginWireTrace(name);
-        }
-    }
+    void BeginWireTrace(const char* name) override { mWireServer->BeginWireTrace(name); }
 
     bool FlushClient() override { return mC2sBuf->Flush(); }
 
@@ -204,9 +195,8 @@ class WireHelperProxy : public WireHelper {
     std::unique_ptr<dawn::wire::server::MemoryTransferService> mServerMemoryTransferService;
     std::unique_ptr<dawn::utils::TerribleCommandBuffer> mC2sBuf;
     std::unique_ptr<dawn::utils::TerribleCommandBuffer> mS2cBuf;
-    std::unique_ptr<dawn::wire::WireServer> mWireServer;
+    std::unique_ptr<WireServerWithTraceLayer> mWireServer;
     std::unique_ptr<dawn::wire::WireClient> mWireClient;
-    std::unique_ptr<WireServerTraceLayer> mWireServerTraceLayer;
 };
 
 }  // anonymous namespace

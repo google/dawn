@@ -27,6 +27,9 @@
 
 #include "src/dawn/utils/TerribleCommandBuffer.h"
 
+#include "dawn/wire/WireClient.h"
+#include "dawn/wire/WireServer.h"
+#include "src/dawn/common/MatchVariant.h"
 #include "src/utils/assert.h"
 #include "src/utils/compiler.h"
 
@@ -38,11 +41,36 @@ TerribleCommandBuffer::TerribleCommandBuffer() : mBuffer(mBackingBuffer) {}
 
 // SAFETY: mBackingBuffer will be suballocated into serialized cmds, which will be initialized.
 // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init)
-TerribleCommandBuffer::TerribleCommandBuffer(dawn::wire::CommandHandler* handler)
-    : mHandler(handler), mBuffer(mBackingBuffer) {}
+TerribleCommandBuffer::TerribleCommandBuffer(dawn::wire::WireServer* server)
+    : mBuffer(mBackingBuffer) {
+    SetHandler(server);
+}
 
-void TerribleCommandBuffer::SetHandler(dawn::wire::CommandHandler* handler) {
-    mHandler = handler;
+// SAFETY: mBackingBuffer will be suballocated into serialized cmds, which will be initialized.
+// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init)
+TerribleCommandBuffer::TerribleCommandBuffer(dawn::wire::WireClient* client)
+    : mBuffer(mBackingBuffer) {
+    SetHandler(client);
+}
+
+void TerribleCommandBuffer::SetHandler(std::nullptr_t) {
+    mHandler = std::monostate{};
+}
+
+void TerribleCommandBuffer::SetHandler(dawn::wire::WireServer* server) {
+    if (server == nullptr) {
+        mHandler = std::monostate{};
+    } else {
+        mHandler = server;
+    }
+}
+
+void TerribleCommandBuffer::SetHandler(dawn::wire::WireClient* client) {
+    if (client == nullptr) {
+        mHandler = std::monostate{};
+    } else {
+        mHandler = client;
+    }
 }
 
 size_t TerribleCommandBuffer::GetMaximumAllocationSize() const {
@@ -69,7 +97,25 @@ std::optional<std::span<volatile std::byte>> TerribleCommandBuffer::GetCommandSp
 bool TerribleCommandBuffer::Flush() {
     Span<std::byte> flushRange = mBuffer.subspan(mLastFlushedOffset, mOffset - mLastFlushedOffset);
     mLastFlushedOffset = mOffset;
-    bool success = mHandler->HandleCommands(flushRange);
+
+    bool success = MatchVariant(
+        mHandler,
+        [&](dawn::wire::WireClient* client) {
+            // Queue the serialized bytes first and then drain them via HandleCommands({}) so tests
+            // using TerribleCommandBuffer exercise WireClient's queued command path by default.
+            // Because QueueCommands() copies the bytes out of mBuffer, reset the offsets before
+            // handling commands so any re-entrant writes from callbacks can reuse the full buffer.
+            if (!flushRange.empty()) {
+                client->QueueCommands(flushRange);
+            }
+            if (mLastFlushedOffset == mOffset) {
+                mOffset = 0;
+                mLastFlushedOffset = 0;
+            }
+            return client->HandleCommands({});
+        },
+        [&](dawn::wire::WireServer* server) { return server->HandleCommands(flushRange); },
+        [](std::monostate) -> bool { DAWN_UNREACHABLE(); });
 
     // After a flush, we can only reset |mOffset| to 0 if both offsets are equal. Otherwise, there
     // are unflushed commands, likely queued as a part of the last flush, so defer resetting
