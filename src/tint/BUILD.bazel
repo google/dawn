@@ -29,6 +29,7 @@
 
 load(":flags.bzl", "declare_bool_flag")
 load("@bazel_skylib//lib:selects.bzl", "selects")
+load("@rules_cc//cc:defs.bzl", "cc_library")
 load("//src/tint:generated_sources.bzl", "tint_generated_sources", "tint_generation_dependencies")
 
 # Declares the 'tint_build_*' flags that control what parts of Tint get built
