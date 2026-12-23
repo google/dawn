@@ -78,7 +78,7 @@ vars = {
 
   # Version of Chromium the DEPS entries synced by scripts/roll_chromium_deps.py
   # were last synced to.
-  'chromium_revision': '4f84cbf44149ed62341f2573bcbdc5af93cefdc3',
+  'chromium_revision': '0c524d18ae97794d5b87c708dd8007f1e10cbaee',
   # We never want to actually checkout Chromium, but we need a fake DEPS entry
   # in order for the Chromium -> Dawn DEPS autoroller to work.
   'checkout_placeholder_chromium': False,
@@ -142,7 +142,7 @@ deps = {
   },
 
   'third_party/depot_tools': {
-    'url': '{chromium_git}/chromium/tools/depot_tools.git@5aa429223a9311d10460e5e96947e68abb591119',
+    'url': '{chromium_git}/chromium/tools/depot_tools.git@f16280dcfa3b87960a46ddd57f019f0f6a66c683',
     'condition': 'dawn_standalone',
   },
 
@@ -158,7 +158,7 @@ deps = {
 
   # Required by libc++
   'third_party/llvm-libc/src': {
-    'url': '{chromium_git}/external/github.com/llvm/llvm-project/libc.git@5c4af656b9b18251a2a06575863faf64a254e280',
+    'url': '{chromium_git}/external/github.com/llvm/llvm-project/libc.git@db950514fb0e695a940a7757e945223ef9ffbe75',
     'condition': 'dawn_standalone',
   },
 
@@ -173,7 +173,7 @@ deps = {
   # The //build and //tools/* deps should all be updated in unison, as
   #  there are dependencies between them.
   'build': {
-  'url': '{chromium_git}/chromium/src/build@1504234a8920fd75c947a025ef56522a3d17288e',
+  'url': '{chromium_git}/chromium/src/build@a3103763916cf0347629c812cef599bd63f6271f',
     'condition': 'dawn_standalone',
   },
   'tools/clang': {
@@ -199,7 +199,7 @@ deps = {
 
   # For run-tricium-clang-tidy.py
   'third_party/chromium-tools-build/src': {
-    'url': '{chromium_git}/chromium/tools/build@50838f3753ba112d8d1f4fc7f06696bb40c0147e',
+    'url': '{chromium_git}/chromium/tools/build@47b16172855e35719e156b84ab4f70ef3c1204a8',
     'condition': 'dawn_standalone and checkout_clang_tidy',
   },
 
@@ -293,11 +293,11 @@ deps = {
 
   # Testing, GTest and GMock
   'testing': {
-    'url': '{chromium_git}/chromium/src/testing@53aadfef983c0afeca15aa2501864efb1eac4857',
+    'url': '{chromium_git}/chromium/src/testing@72e37d4b147606ef5566beaaadef1e658f28e866',
     'condition': 'dawn_standalone',
   },
   'third_party/libFuzzer/src': {
-    'url': '{chromium_git}/external/github.com/llvm/llvm-project/compiler-rt/lib/fuzzer.git' + '@' + 'a0f9b3342ad2ff2b106b12ed388772a903d7c3b4',
+    'url': '{chromium_git}/external/github.com/llvm/llvm-project/compiler-rt/lib/fuzzer.git' + '@' + '7f8cb5055a2b1ebae11e714da6c0aae5a0a77445',
     'condition': 'dawn_standalone',
   },
   'third_party/googletest/src': {
@@ -306,7 +306,7 @@ deps = {
   },
   # This is a dependency of //testing
   'third_party/catapult': {
-    'url': '{chromium_git}/catapult.git@16e8fecd06ee3484203956319796b18f101f6dbb',
+    'url': '{chromium_git}/catapult.git@356533b521bc20bd931af74c160a7346e10b86f8',
     'condition': 'dawn_standalone',
   },
   'third_party/google_benchmark/src': {
@@ -314,7 +314,7 @@ deps = {
     'condition': 'dawn_standalone',
   },
   'third_party/perfetto': {
-    'url': '{chromium_git}/external/github.com/google/perfetto.git@00d907d0c20ee98d65c2d26604e09cab11c07931',
+    'url': '{chromium_git}/external/github.com/google/perfetto.git@47f93842b0639db5ecc73c4733ec2c64777a77d6',
     'condition': 'dawn_standalone',
   },
 
@@ -683,7 +683,7 @@ deps = {
 
   # Misc dependencies inherited from Tint
   'third_party/protobuf': {
-    'url': '{chromium_git}/chromium/src/third_party/protobuf@e3105b59e30dccfcffd7e121aaf189e17425bb4f',
+    'url': '{chromium_git}/chromium/src/third_party/protobuf@15d27b33865c148fe07a5c9ab27156cb45cf0187',
     'condition': 'dawn_standalone',
   },
 
@@ -710,7 +710,7 @@ deps = {
   # Dependencies for PartitionAlloc.
   # Doc: https://docs.google.com/document/d/1wz45t0alQthsIU9P7_rQcfQyqnrBMXzrOjSzdQo-V-A
   'third_party/partition_alloc': {
-    'url': '{chromium_git}/chromium/src/base/allocator/partition_allocator.git@5ef60e8dfcace7e80a29e1eb8191a439dbe782e9',
+    'url': '{chromium_git}/chromium/src/base/allocator/partition_allocator.git@8ad6c69bb005e64c164eb7f4cf7934e15604ccea',
     'condition': 'dawn_standalone',
   },
 
