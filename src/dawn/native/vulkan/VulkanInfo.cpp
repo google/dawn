@@ -373,6 +373,8 @@ ResultOrError<VulkanDeviceInfo> GatherDeviceInfo(const PhysicalDevice& device) {
     }
 
     if (info.extensions[DeviceExt::Maintenance4]) {
+        featuresChain.Add(&info.maintenance4Features,
+                          VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_4_FEATURES);
         propertiesChain.Add(&info.maintenance4Properties,
                             VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_4_PROPERTIES);
     }
