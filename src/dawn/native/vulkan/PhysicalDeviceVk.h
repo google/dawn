@@ -70,6 +70,7 @@ class PhysicalDevice : public PhysicalDeviceBase {
     bool IsAndroidHuawei() const;
     bool IsAdreno6xx() const;
     bool IsAdreno7xx() const;
+    bool IsAdreno8xx() const;
     bool IsPixel10() const;
     bool IsSwiftshader() const;
     static bool IsWindows();
