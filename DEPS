@@ -78,7 +78,7 @@ vars = {
 
   # Version of Chromium the DEPS entries synced by scripts/roll_chromium_deps.py
   # were last synced to.
-  'chromium_revision': '84d3a32e576d4ea00cbaa5d297a9e73c95221d17',
+  'chromium_revision': '129cd9d701df4949bc6b7680ba453aa719590552',
   # We never want to actually checkout Chromium, but we need a fake DEPS entry
   # in order for the Chromium -> Dawn DEPS autoroller to work.
   'checkout_placeholder_chromium': False,
@@ -109,7 +109,7 @@ vars = {
 
 deps = {
   'buildtools': {
-    'url': '{chromium_git}/chromium/src/buildtools@ecb65257e61cd0fd2e61dac99b6a7c45c78b8221',
+    'url': '{chromium_git}/chromium/src/buildtools@25201e9238718f26e754f3368b4bafb5abc9b26a',
     'condition': 'dawn_standalone',
   },
   'third_party/clang-format/script': {
@@ -147,7 +147,7 @@ deps = {
   },
 
   'third_party/libc++/src': {
-    'url': '{chromium_git}/external/github.com/llvm/llvm-project/libcxx.git@234fc0b094be6264c6a73354e21a93ac1f47802f',
+    'url': '{chromium_git}/external/github.com/llvm/llvm-project/libcxx.git@bddfe33b16bde4d9834a00404eb1bb86cb3766ab',
     'condition': 'dawn_standalone',
   },
 
@@ -158,7 +158,7 @@ deps = {
 
   # Required by libc++
   'third_party/llvm-libc/src': {
-    'url': '{chromium_git}/external/github.com/llvm/llvm-project/libc.git@4bbb96cca748dc9513509e43a80a340d8a416a72',
+    'url': '{chromium_git}/external/github.com/llvm/llvm-project/libc.git@d6259ed46ad16de349f5ad1d718e13ae1f08d40e',
     'condition': 'dawn_standalone',
   },
 
@@ -293,7 +293,7 @@ deps = {
 
   # Testing, GTest and GMock
   'testing': {
-    'url': '{chromium_git}/chromium/src/testing@914192a3c169be521e9308f58275e91383735fbd',
+    'url': '{chromium_git}/chromium/src/testing@6a62bc5e3588aea0ce38e548f1c18f22e8d278c9',
     'condition': 'dawn_standalone',
   },
   'third_party/libFuzzer/src': {
@@ -314,7 +314,7 @@ deps = {
     'condition': 'dawn_standalone',
   },
   'third_party/perfetto': {
-    'url': '{chromium_git}/external/github.com/google/perfetto.git@1203dab58b0dc230e8281771281e43bfcd334bea',
+    'url': '{chromium_git}/external/github.com/google/perfetto.git@96459d240a38bdd0c88ec87dd8460fc0327b0e07',
     'condition': 'dawn_standalone',
   },
 
@@ -710,7 +710,7 @@ deps = {
   # Dependencies for PartitionAlloc.
   # Doc: https://docs.google.com/document/d/1wz45t0alQthsIU9P7_rQcfQyqnrBMXzrOjSzdQo-V-A
   'third_party/partition_alloc': {
-    'url': '{chromium_git}/chromium/src/base/allocator/partition_allocator.git@6e4b39a9b6284db1ebe7a6476d2bd038115ccaeb',
+    'url': '{chromium_git}/chromium/src/base/allocator/partition_allocator.git@be6466f88c24fcc7f55c293e343f61d32d11bca3',
     'condition': 'dawn_standalone',
   },
 
