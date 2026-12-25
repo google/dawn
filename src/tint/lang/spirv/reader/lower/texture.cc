@@ -398,13 +398,19 @@ struct State {
                 let->Destroy();
             }
 
-            auto user_calls = user_calls_to_convert_.Vector();
-            // Sort for deterministic output
-            user_calls.Sort();
-            for (auto& call : user_calls) {
-                ConvertUserCall(call);
+            // Converting a call can clone the called function and destroy the original, along with
+            // any queued calls in its body. Visit callees first, so that the calls in a function
+            // are converted before that function is cloned.
+            if (!user_calls_to_convert_.IsEmpty()) {
+                for (auto* fn : ir.DependencyOrderedFunctions()) {
+                    core::ir::Traverse(fn->Block(), [&](core::ir::UserCall* call) {
+                        if (user_calls_to_convert_.Contains(call)) {
+                            ConvertUserCall(call);
+                        }
+                    });
+                }
+                user_calls_to_convert_.Clear();
             }
-            user_calls_to_convert_.Clear();
         }
 
         TINT_ASSERT(lets_to_inline_.IsEmpty());

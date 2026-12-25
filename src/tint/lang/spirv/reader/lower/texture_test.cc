@@ -418,6 +418,71 @@ $B1: {  # root
     ASSERT_EQ(expect, str());
 }
 
+// The call in `main` and the call in `outer` are queued at the same time. Converting the call in
+// `main` destroys the original `outer`, so the call in `outer` has to be converted first.
+TEST_F(SpirvReader_TextureTest, UserCall_NestedInConvertedCallee) {
+    auto* img_ty = ty.Get<spirv::type::Image>(
+        ty.f32(), Dim::kD2, Depth::kNotDepth, Arrayed::kNonArrayed, Multisampled::kSingleSampled,
+        Sampled::kSamplingCompatible, core::TexelFormat::kUndefined, core::Access::kRead);
+
+    core::ir::Var* first = nullptr;
+    core::ir::Var* second = nullptr;
+    b.Append(mod.root_block, [&] {
+        first = b.Var("first", ty.ptr(handle, img_ty, read));
+        first->SetBindingPoint(0, 0);
+        second = b.Var("second", ty.ptr(handle, img_ty, read));
+        second->SetBindingPoint(0, 1);
+    });
+
+    auto* main = b.Function("main", ty.void_());
+
+    auto* outer = b.Function("outer", ty.void_());
+    outer->AppendParam(b.FunctionParam(img_ty));
+
+    auto* inner = b.Function("inner", ty.void_());
+    inner->AppendParam(b.FunctionParam(img_ty));
+
+    b.Append(main->Block(), [&] {
+        b.Call(outer, b.Load(first));
+        b.Return(main);
+    });
+    b.Append(outer->Block(), [&] {
+        b.Call(inner, b.Load(second));
+        b.Return(outer);
+    });
+    b.Append(inner->Block(), [&] { b.Return(inner); });
+
+    Run(Texture);
+
+    auto* expect = R"(
+$B1: {  # root
+  %first:ptr<handle, texture_2d<f32>, read> = var @binding_point(0, 0)
+  %second:ptr<handle, texture_2d<f32>, read> = var @binding_point(0, 1)
+}
+
+%main = func():void {
+  $B2: {
+    %4:texture_2d<f32> = load %first
+    %5:void = call %outer, %4
+    ret
+  }
+}
+%inner = func(%8:texture_2d<f32>):void {
+  $B3: {
+    ret
+  }
+}
+%outer = func(%9:texture_2d<f32>):void {
+  $B4: {
+    %10:texture_2d<f32> = load %second
+    %11:void = call %inner, %10
+    ret
+  }
+}
+)";
+    ASSERT_EQ(expect, str());
+}
+
 TEST_F(SpirvReader_TextureTest, FunctionParamPtr) {
     auto* img_ty = ty.Get<spirv::type::Image>(
         ty.f32(), Dim::kD2, Depth::kNotDepth, Arrayed::kNonArrayed, Multisampled::kSingleSampled,
