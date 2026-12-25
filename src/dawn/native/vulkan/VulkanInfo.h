@@ -86,6 +86,7 @@ struct VulkanDeviceKnobs {
     VkPhysicalDeviceShaderMaximalReconvergenceFeaturesKHR shaderMaximalReconvergenceFeatures;
     VkPhysicalDeviceShaderSubgroupUniformControlFlowFeaturesKHR
         shaderSubgroupUniformControlFlowFeatures;
+    VkPhysicalDeviceMaintenance4Features maintenance4Features;
     VkPhysicalDeviceMaintenance9FeaturesKHR maintenance9Features;
     VkPhysicalDeviceShaderBfloat16FeaturesKHR bfloat16Features;
     VkPhysicalDeviceShaderFloatControls2Features floatControls2Features;
