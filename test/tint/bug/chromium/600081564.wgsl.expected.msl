@@ -1,0 +1,70 @@
+#include <metal_stdlib>
+using namespace metal;
+
+struct Inner {
+  float3 a;
+  float b;
+};
+
+struct Outer {
+  float c;
+  Inner inner;
+  array<Inner, 2> elements;
+};
+
+struct Inner_packed_vec3 {
+  /* 0x0000 */ packed_float3 a;
+  /* 0x000c */ float b;
+};
+
+struct Outer_packed_vec3 {
+  /* 0x0000 */ float c;
+  /* 0x0004 */ array<int8_t, 12> tint_pad;
+  /* 0x0010 */ Inner_packed_vec3 inner;
+  /* 0x0020 */ array<Inner_packed_vec3, 2> elements;
+};
+
+struct tint_immediate_data_struct {
+  /* 0x0000 */ uint tint_non_constant_zero;
+  /* 0x0004 */ array<int8_t, 2044> tint_pad_1;
+  /* 0x0800 */ array<uint, 1> tint_storage_buffer_sizes;
+};
+
+struct tint_module_vars_struct {
+  const device array<Outer_packed_vec3, 1>* input;
+  device float* output;
+  const constant tint_immediate_data_struct* tint_immediate_data;
+};
+
+struct tint_array_lengths_struct {
+  uint tint_array_length_0_0;
+};
+
+float read_inner(Inner i) {
+  return (i.a.x + i.b);
+}
+
+float read_outer(Outer o) {
+  return ((o.c + read_inner(o.inner)) + o.elements[1].b);
+}
+
+Inner tint_load_struct_packed_vec3_1(const device Inner_packed_vec3* const from) {
+  return Inner{.a=float3((*from).a), .b=(*from).b};
+}
+
+array<Inner, 2> tint_load_array_packed_vec3(const device array<Inner_packed_vec3, 2>* const from) {
+  Inner const v = tint_load_struct_packed_vec3_1((&(*from)[0u]));
+  return array<Inner, 2>{v, tint_load_struct_packed_vec3_1((&(*from)[1u]))};
+}
+
+Outer tint_load_struct_packed_vec3(const device Outer_packed_vec3* const from) {
+  float const v_1 = (*from).c;
+  Inner const v_2 = tint_load_struct_packed_vec3_1((&(*from).inner));
+  return Outer{.c=v_1, .inner=v_2, .elements=tint_load_array_packed_vec3((&(*from).elements))};
+}
+
+[[max_total_threads_per_threadgroup(1)]]
+kernel void v_3(const device array<Outer_packed_vec3, 1>* input [[buffer(0)]], device float* output [[buffer(1)]], const constant tint_immediate_data_struct* tint_immediate_data [[buffer(30)]]) {
+  tint_module_vars_struct const tint_module_vars = tint_module_vars_struct{.input=input, .output=output, .tint_immediate_data=tint_immediate_data};
+  (*tint_module_vars.output) = read_outer(tint_load_struct_packed_vec3((&(*tint_module_vars.input)[min(1u, (tint_array_lengths_struct{.tint_array_length_0_0=((*tint_module_vars.tint_immediate_data).tint_storage_buffer_sizes[0u] / 64u)}.tint_array_length_0_0 - 1u))])));
+}

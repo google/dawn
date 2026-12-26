@@ -1078,6 +1078,12 @@ static constexpr ToggleEnumAndInfoList kToggleNameAndInfoList = {{
       "emitting OpCompositeConstruct. Works around a shader compiler bug in Qualcomm's "
       "proprietary Adreno Vulkan driver.",
       "https://crbug.com/590811404", ToggleStage::Device}},
+    {Toggle::VulkanPolyfillStorageAggregateLoad,
+     {"vulkan_polyfill_storage_aggregate_load",
+      "Load structs, and arrays that contain structs, from storage buffers by copying them member "
+      "by member to a function-scope variable. Works around a shader compiler bug in Qualcomm's "
+      "proprietary Adreno 8xx driver.",
+      "https://crbug.com/600081564", ToggleStage::Device}},
     {Toggle::GLLimitMemberKeyLength,
      {"gl_limit_member_key_length",
       "Reject shaders with storage buffer or workgroup variable types whose estimated serialized "

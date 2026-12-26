@@ -163,6 +163,12 @@ struct Options {
         /// time instead of emitting `OpCompositeConstruct`.
         /// Works around a shader compiler bug in Qualcomm's proprietary Adreno driver.
         bool polyfill_nested_aggregate_construct = false;
+
+        /// Set to `true` to load structs, and arrays that contain structs, from storage buffers by
+        /// copying them member by member to a function-scope variable.
+        /// Works around a shader compiler bug in Qualcomm's proprietary Adreno 8xx driver.
+        bool polyfill_storage_aggregate_load = false;
+
         /// Set to `true` to guard dynamic control-flow conditions (`If`, `BreakIf`, `Switch`)
         /// with a non-constant zero immediate. Works around shader compiler bugs in Mali, PowerVR,
         /// and Qualcomm drivers.
@@ -233,6 +239,7 @@ struct Options {
                      guard_sample_rate_fragment_shaders,
                      guard_subgroup_fragment_shaders,
                      polyfill_nested_aggregate_construct,
+                     polyfill_storage_aggregate_load,
                      polyfill_pow,
                      fork_explicit_layout_matrix_structs,
                      guard_control_flow_conditions,
