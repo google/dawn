@@ -48,6 +48,8 @@ LICENSE = "Some files: BSD 3-Clause License. Other files: Emscripten's license (
 OPTIONS = {
     'cpp_bindings':
     "Add the include path for Dawn-like <webgpu/webgpu_cpp.h> C++ bindings. Default: true.",
+    'host_wait':
+    "Use host-provided suspension for timed WaitAny instead of Asyncify. Default: false.",
 
     # The following options are generally not needed, as they are automatically
     # derived from the linker flags. However, if using embuilder, these must be
@@ -62,11 +64,13 @@ OPTIONS = {
 }
 _VALID_OPTION_VALUES = {
     'cpp_bindings': ['true', 'false'],
+    'host_wait': ['true', 'false'],
     'opt_level': ['auto', '0', '2'],
     'shared_memory': ['auto', 'true', 'false'],
 }
 _opts: Dict[str, Optional[str]] = {
     'cpp_bindings': 'true',
+    'host_wait': 'false',
     'opt_level': 'auto',
     'shared_memory': 'auto',
 }
@@ -160,6 +164,12 @@ def _compute_library_compile_flags(settings):
     if shared_memory == 'true':
         lib_name_suffix += '-shared_memory'
         flags.append('-sSHARED_MEMORY')
+
+    if _opts['host_wait'] == 'true':
+        if shared_memory == 'true':
+            diagnostics.error('host_wait requires single-threaded WebAssembly')
+        lib_name_suffix += '-host_wait'
+        flags.append('-DEMWGPU_HOST_WAIT')
 
     return (lib_name_suffix, flags)
 
