@@ -157,12 +157,6 @@ void RenderPassEncoder::APIEnd() {
 void RenderPassEncoder::End() {
     DAWN_ASSERT(GetDevice()->IsLockedByCurrentThreadIfNeeded());
 
-    if (mEnded && IsValidationEnabled()) {
-        GetDevice()->HandleEncoderError(DAWN_VALIDATION_ERROR("%s was already ended.", this));
-        return;
-    }
-
-    mEnded = true;
     mCommandBufferState.End();
 
     mEncodingContext->TryEncode(

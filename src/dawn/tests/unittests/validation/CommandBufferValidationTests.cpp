@@ -131,9 +131,10 @@ TEST_F(CommandBufferValidationTest, RenderPassEndedTwice) {
         wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
         wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&placeholderRenderPass);
         pass.End();
-        ASSERT_DEVICE_ERROR(pass.End(),
-                            HasSubstr("[RenderPassEncoder (unlabeled)] was already ended."));
-        encoder.Finish();
+        pass.End();
+        ASSERT_DEVICE_ERROR(encoder.Finish(),
+                            HasSubstr("Commands cannot be recorded in [RenderPassEncoder "
+                                      "(unlabeled)] which has already been ended."));
     }
 }
 
@@ -152,9 +153,10 @@ TEST_F(CommandBufferValidationTest, ComputePassEndedTwice) {
         wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
         wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
         pass.End();
-        ASSERT_DEVICE_ERROR(pass.End(),
-                            HasSubstr("[ComputePassEncoder (unlabeled)] was already ended."));
-        encoder.Finish();
+        pass.End();
+        ASSERT_DEVICE_ERROR(encoder.Finish(),
+                            HasSubstr("Commands cannot be recorded in [ComputePassEncoder "
+                                      "(unlabeled)] which has already been ended."));
     }
 }
 
@@ -168,10 +170,11 @@ TEST_F(CommandBufferValidationTest, PassEndedAgainMidAnotherPass) {
         wgpu::RenderPassEncoder pass0 = encoder.BeginRenderPass(&placeholderRenderPass);
         pass0.End();
         wgpu::RenderPassEncoder pass1 = encoder.BeginRenderPass(&placeholderRenderPass);
-        ASSERT_DEVICE_ERROR(pass0.End(),
-                            HasSubstr("[RenderPassEncoder (unlabeled)] was already ended."));
+        pass0.End();
         pass1.End();
-        encoder.Finish();
+        ASSERT_DEVICE_ERROR(encoder.Finish(),
+                            HasSubstr("Commands cannot be recorded in [RenderPassEncoder "
+                                      "(unlabeled)] which has already been ended."));
     }
 
     // Error case, compute pass ended again in another compute pass
@@ -180,10 +183,11 @@ TEST_F(CommandBufferValidationTest, PassEndedAgainMidAnotherPass) {
         wgpu::ComputePassEncoder pass0 = encoder.BeginComputePass();
         pass0.End();
         wgpu::ComputePassEncoder pass1 = encoder.BeginComputePass();
-        ASSERT_DEVICE_ERROR(pass0.End(),
-                            HasSubstr("[ComputePassEncoder (unlabeled)] was already ended."));
+        pass0.End();
         pass1.End();
-        encoder.Finish();
+        ASSERT_DEVICE_ERROR(encoder.Finish(),
+                            HasSubstr("Commands cannot be recorded in [ComputePassEncoder "
+                                      "(unlabeled)] which has already been ended."));
     }
 }
 
