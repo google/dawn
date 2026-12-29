@@ -29,6 +29,7 @@
 #include "src/utils/assert.h"
 
 #include <string>
+#include <utility>
 
 namespace dawn::wire::client {
     {% for command in cmd_records["return command"] %}
@@ -53,7 +54,7 @@ namespace dawn::wire::client {
                 {%- for member in command.members if not member.is_length -%}
                     {%- if not loop.first -%}, {% endif %}
                     {%- if member.handle_type -%}
-                        {{as_varName(member.name)}}.Get()
+                        std::move({{as_varName(member.name)}})
                     {%- else -%}
                         FromAPI(ToAPI(cmd.{{as_varName(member.name)}}))
                     {%- endif -%}

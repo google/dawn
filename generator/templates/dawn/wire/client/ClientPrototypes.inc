@@ -36,7 +36,7 @@
         {%- for member in command.members if not member.is_length -%}
             {%- if not loop.first -%}, {% endif %}
             {%- if member.handle_type -%}
-                {{as_wireType(member.handle_type)}} {{as_varName(member.name)}}
+                Ref<{{member.handle_type.name.CamelCase()}}> {{as_varName(member.name)}}
             {%- else -%}
                 {{as_annotated_dawnType(member)}}
             {%- endif -%}

@@ -152,7 +152,7 @@ class Client : public ClientBase {
     }
 
     template <typename Event, typename... ReadyArgs>
-    WireResult SetFutureReady(Instance* instance, FutureID futureID, ReadyArgs&&... readyArgs) {
+    WireResult SetFutureReady(Ref<Instance> instance, FutureID futureID, ReadyArgs&&... readyArgs) {
         // Validate that the future id is a valid id.
         if (futureID <= kNullFutureID) {
             return WireResult::FatalError;

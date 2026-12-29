@@ -424,12 +424,12 @@ Future Buffer::APIMapAsync(wgpu::MapMode mode,
     return {futureIDInternal};
 }
 
-WireResult Client::DoBufferMapAsyncCallback(Instance* instance,
+WireResult Client::DoBufferMapAsyncCallback(Ref<Instance> instance,
                                             Future future,
                                             wgpu::MapAsyncStatus status,
                                             StringView message,
                                             Span<const std::byte> readDataUpdateInfo) {
-    return SetFutureReady<Buffer::MapAsyncEvent>(instance, future.id, status, message,
+    return SetFutureReady<Buffer::MapAsyncEvent>(std::move(instance), future.id, status, message,
                                                  readDataUpdateInfo);
 }
 

@@ -27,13 +27,14 @@
 
 #include <limits>
 
+#include "src/dawn/common/Ref.h"
 #include "src/dawn/wire/client/Client.h"
 #include "src/dawn/wire/client/Device.h"
 #include "src/utils/assert.h"
 
 namespace dawn::wire::client {
 
-WireResult Client::DoDeviceUncapturedErrorCallback(Device* device,
+WireResult Client::DoDeviceUncapturedErrorCallback(Ref<Device> device,
                                                    wgpu::ErrorType errorType,
                                                    StringView message) {
     switch (errorType) {
@@ -54,7 +55,7 @@ WireResult Client::DoDeviceUncapturedErrorCallback(Device* device,
     return WireResult::Success;
 }
 
-WireResult Client::DoDeviceLoggingCallback(Device* device,
+WireResult Client::DoDeviceLoggingCallback(Ref<Device> device,
                                            wgpu::LoggingType loggingType,
                                            StringView message) {
     if (device == nullptr) {
