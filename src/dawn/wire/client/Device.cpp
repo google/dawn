@@ -326,7 +326,8 @@ void Device::HandleLogging(wgpu::LoggingType loggingType, StringView message) {
 
 void Device::HandleDeviceLost(wgpu::DeviceLostReason reason, StringView message) {
     FutureID futureID = APIGetLostFuture().id;
-    auto wireStatus = GetEventManager().SetFutureReady<DeviceLostEvent>(futureID, reason, message);
+    WireResult wireStatus =
+        GetEventManager().SetFutureReady<DeviceLostEvent>(futureID, reason, message).IntoResult();
     DAWN_CHECK(wireStatus == WireResult::Success);
 }
 

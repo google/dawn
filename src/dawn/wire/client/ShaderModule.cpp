@@ -275,7 +275,8 @@ Future ShaderModule::APIGetCompilationInfo(const WGPUCompilationInfoCallbackInfo
 
     // If we already have a cached compilation info object, we can set it ready now.
     if (mCompilationInfo) {
-        auto wireStatus = GetEventManager().SetFutureReady<CompilationInfoEvent>(futureIDInternal);
+        WireResult wireStatus =
+            GetEventManager().SetFutureReady<CompilationInfoEvent>(futureIDInternal).IntoResult();
         DAWN_CHECK(wireStatus == WireResult::Success);
         return {futureIDInternal};
     }

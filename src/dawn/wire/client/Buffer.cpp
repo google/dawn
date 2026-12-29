@@ -364,7 +364,8 @@ void Buffer::SetFutureStatus(wgpu::MapAsyncStatus status, std::string_view messa
     if (!futureID) {
         return;
     }
-    auto wireStatus = GetEventManager().SetFutureReady<MapAsyncEvent>(*futureID, status, message);
+    WireResult wireStatus =
+        GetEventManager().SetFutureReady<MapAsyncEvent>(*futureID, status, message).IntoResult();
     DAWN_CHECK(wireStatus == WireResult::Success);
 }
 
@@ -405,9 +406,12 @@ Future Buffer::APIMapAsync(wgpu::MapMode mode,
         return true;
     });
     if (!success) {
-        std::ignore = GetEventManager().SetFutureReady<MapAsyncEvent>(
-            futureIDInternal, wgpu::MapAsyncStatus::Error,
-            "Buffer already has an outstanding map pending.");
+        WireResult wireStatus =
+            GetEventManager()
+                .SetFutureReady<MapAsyncEvent>(futureIDInternal, wgpu::MapAsyncStatus::Error,
+                                               "Buffer already has an outstanding map pending.")
+                .IntoResult();
+        DAWN_CHECK(wireStatus == WireResult::Success);
         return {futureIDInternal};
     }
 

@@ -88,6 +88,55 @@ void TrackedEvent::Complete(FutureID futureID, EventCompletionType type) {
     });
 }
 
+// EventManager::ReadyEventResult
+
+EventManager::ReadyEventResult::ReadyEventResult(WireResult result) : mResult(result) {}
+
+EventManager::ReadyEventResult::ReadyEventResult(WireResult result,
+                                                 EventManager* eventManager,
+                                                 FutureID futureID,
+                                                 Ref<TrackedEvent> event)
+    : mResult(result), mEventManager(eventManager), mFutureID(futureID), mEvent(std::move(event)) {}
+
+EventManager::ReadyEventResult::ReadyEventResult(ReadyEventResult&& other)
+    : mResult(std::exchange(other.mResult, std::nullopt)),
+      mEventManager(std::exchange(other.mEventManager, nullptr)),
+      mFutureID(std::exchange(other.mFutureID, kNullFutureID)),
+      mEvent(std::move(other.mEvent)) {}
+
+EventManager::ReadyEventResult& EventManager::ReadyEventResult::operator=(
+    ReadyEventResult&& other) {
+    if (this != &other) {
+        DAWN_ASSERT(!mResult.has_value());
+        DAWN_ASSERT(mEvent == nullptr);
+        mResult = std::exchange(other.mResult, std::nullopt);
+        mEventManager = std::exchange(other.mEventManager, nullptr);
+        mFutureID = std::exchange(other.mFutureID, kNullFutureID);
+        mEvent = std::move(other.mEvent);
+    }
+    return *this;
+}
+
+EventManager::ReadyEventResult::~ReadyEventResult() {
+    DAWN_ASSERT(!mResult.has_value());
+    DAWN_ASSERT(mEvent == nullptr);
+}
+
+WireResult EventManager::ReadyEventResult::IntoResult() && {
+    DAWN_ASSERT(mResult.has_value());
+    WireResult result = *std::exchange(mResult, std::nullopt);
+    if (mEvent) {
+        Ref<TrackedEvent> event = std::move(mEvent);
+        EventManager* eventManager = std::exchange(mEventManager, nullptr);
+        FutureID futureID = std::exchange(mFutureID, kNullFutureID);
+
+        event->Complete(futureID, EventCompletionType::Ready);
+        eventManager->mTrackedEvents.Use(
+            [&](auto trackedEvents) { trackedEvents->erase(futureID); });
+    }
+    return result;
+}
+
 // EventManager
 
 EventManager::EventManager(size_t timedWaitAnyMaxCount)

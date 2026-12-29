@@ -163,8 +163,9 @@ class Client : public ClientBase {
             return WireResult::Success;
         }
 
-        return instance->GetEventManager().SetFutureReady<Event>(
-            futureID, std::forward<ReadyArgs>(readyArgs)...);
+        return instance->GetEventManager()
+            .SetFutureReady<Event>(futureID, std::forward<ReadyArgs>(readyArgs)...)
+            .IntoResult();
     }
 
 #include "dawn/wire/client/ClientPrototypes_autogen.inc"

@@ -34,6 +34,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <utility>
 
 #include "dawn/wire/client/wgpu_structs_autogen.h"
@@ -43,6 +44,7 @@
 #include "src/dawn/common/Ref.h"
 #include "src/dawn/common/RefCounted.h"
 #include "src/dawn/wire/WireResult.h"
+#include "src/utils/non_copyable.h"
 #include "src/utils/non_movable.h"
 #include "src/utils/span.h"
 
@@ -106,6 +108,36 @@ class EventManager final : NonMovable {
   public:
     using EventMap = std::map<FutureID, Ref<TrackedEvent>>;
 
+    // Move-only result returned by SetFutureReady that holds the WireResult and any pending
+    // AllowSpontaneous event. Callers must explicitly consume it via IntoResult(), which runs any
+    // spontaneous callback and returns the WireResult. This gives callers control over when
+    // spontaneous callbacks run (e.g. after serializing commands) and ensures neither the
+    // WireResult nor spontaneous completion is accidentally ignored.
+    class [[nodiscard]] ReadyEventResult : dawn::NonCopyable {
+      public:
+        ReadyEventResult(ReadyEventResult&& other);
+        ReadyEventResult& operator=(ReadyEventResult&& other);
+        ~ReadyEventResult();
+
+        // Runs any pending AllowSpontaneous callback and returns the WireResult.
+        [[nodiscard]] WireResult IntoResult() &&;
+
+      private:
+        friend class EventManager;
+        explicit ReadyEventResult(WireResult result);
+        ReadyEventResult(WireResult result,
+                         EventManager* eventManager,
+                         FutureID futureID,
+                         Ref<TrackedEvent> event);
+
+        std::optional<WireResult> mResult;
+        // Safe because ReadyEventResult can only be created by EventManager::SetFutureReady and is
+        // scoped to callers that hold a reference to the owning Instance (and EventManager).
+        raw_ptr<EventManager> mEventManager = nullptr;
+        FutureID mFutureID = kNullFutureID;
+        Ref<TrackedEvent> mEvent;
+    };
+
     explicit EventManager(size_t timedWaitAnyMaxCount);
     ~EventManager();
 
@@ -117,10 +149,10 @@ class EventManager final : NonMovable {
     void Destroy();
 
     template <typename Event, typename... ReadyArgs>
-    WireResult SetFutureReady(FutureID futureID, ReadyArgs&&... readyArgs) {
+    [[nodiscard]] ReadyEventResult SetFutureReady(FutureID futureID, ReadyArgs&&... readyArgs) {
         // If the future id is greater than what we have assigned, it must be invalid.
         if (futureID > mNextFutureID) {
-            return WireResult::FatalError;
+            return ReadyEventResult(WireResult::FatalError);
         }
 
         Ref<TrackedEvent> trackedEvent;
@@ -149,7 +181,7 @@ class EventManager final : NonMovable {
         });
 
         if (result != WireResult::Success || !trackedEvent) {
-            return result;
+            return ReadyEventResult(result);
         }
 
         // The ReadyHook function is assumed to be thread-safe or only triggered by a server
@@ -163,15 +195,14 @@ class EventManager final : NonMovable {
             // The event was already Ready, Running, or Complete (e.g. from a client-side abort or
             // concurrent/re-entrant completion), so skip spontaneous completion to avoid
             // double-completing or re-entering std::call_once.
-            return result;
+            return ReadyEventResult(result);
         }
 
-        // Handle spontaneous completions.
+        // Defer spontaneous completion until the caller invokes IntoResult().
         if (trackedEvent->GetCallbackMode() == WGPUCallbackMode_AllowSpontaneous) {
-            trackedEvent->Complete(futureID, EventCompletionType::Ready);
-            mTrackedEvents.Use([&](auto trackedEvents) { trackedEvents->erase(futureID); });
+            return ReadyEventResult(result, this, futureID, std::move(trackedEvent));
         }
-        return result;
+        return ReadyEventResult(result);
     }
 
     void ProcessPollEvents();
