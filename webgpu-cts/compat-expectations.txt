@@ -98,7 +98,7 @@
 # results: [ Failure RetryOnFailure Skip Slow ]
 # END TAG HEADER
 
-# Last rolled: 2026-12-15 07:43:44AM
+# Last rolled: 2026-12-29 06:22:34AM
 
 # conflicts_allowed: true
 # full_wildcard_support: true
@@ -374,7 +374,6 @@ crbug.com/535351717 [ android-pixel-6 ] webgpu:api,validation,min_buffer_binding
 # Compat validation now requires views in externalTexture slots to match
 # textureBindingViewDimension; CTS needs updating upstream.
 crbug.com/593850269 webgpu:api,validation,createBindGroup:external_texture,texture_view,dimension:dimension="2d" [ Failure ]
-
 
 # Failures due to workaround in crbug.com/588864303
 # Fixed in newer drivers, keep suppressions until bots are updated.
@@ -673,7 +672,6 @@ crbug.com/364917742 [ android-pixel-6 ] webgpu:api,operation,command_buffer,imag
 crbug.com/364917742 [ android-pixel-6 ] webgpu:api,operation,command_buffer,image_copy:origins_and_extents:*;format="astc-*-unorm";dimension="3d" [ Failure ]
 crbug.com/364917742 [ android-pixel-6 ] webgpu:api,operation,command_buffer,image_copy:rowsPerImage_and_bytesPerRow:*;format="astc-*-unorm";dimension="2d" [ Failure ]
 crbug.com/364917742 [ android-pixel-6 ] webgpu:api,operation,command_buffer,image_copy:rowsPerImage_and_bytesPerRow:*;format="astc-*-unorm";dimension="3d" [ Failure ]
-
 
 # robust_access_vertex on Intel
 crbug.com/406978227 [ intel-0x9bc5 ] webgpu:shader,execution,robust_access_vertex:* [ RetryOnFailure ]
@@ -2377,7 +2375,6 @@ crbug.com/517803869 [ android-pixel-10 ] webgpu:api,operation,command_buffer,que
 # Pixel 10 drops instance during/before getCompilationInfo
 crbug.com/563037173 [ android-pixel-10 ] webgpu:shader,validation,const_assert,const_assert:evaluation_stage:scope="module";stage="constant" [ Failure ]
 
-
 # mapAsync early rejection cases
 crbug.com/487349982 webgpu:api,validation,buffer,mapping:getMappedRange,state,mapped: [ Failure ]
 crbug.com/487349982 webgpu:api,validation,buffer,mapping:getMappedRange,state,mappedAgain: [ Failure ]
@@ -2409,7 +2406,6 @@ crbug.com/538691038 [ android-pixel-10 ] webgpu:shader,validation,functions,alia
 crbug.com/538691038 [ android-pixel-10 ] webgpu:shader,validation,functions,alias_analysis:two_atomic_pointers_to_struct_members:builtin_a="atomicSub";builtin_b="atomicLoad";address_space="workgroup";member="a";aliased=false [ Skip ]
 crbug.com/538691038 [ android-pixel-10 ] webgpu:shader,validation,functions,alias_analysis:two_pointers_to_array_elements:address_space="function";index=0;aliased=false [ Skip ]
 crbug.com/538691038 [ android-pixel-10 ] webgpu:shader,validation,functions,alias_analysis:two_pointers_to_struct_members:address_space="private";member="a";aliased=false [ Skip ]
-
 
 # Flaky GPU process crash in EGLImageBacking on Pixel 6
 crbug.com/597664898 [ android-pixel-6 ] webgpu:web_platform,copyToTexture,ImageBitmap:from_ImageData:* [ Failure ]
@@ -2486,6 +2482,7 @@ crbug.com/0000 [ intel-0x9bc5 linux ] webgpu:api,operation,rendering,3d_texture_
 crbug.com/0000 [ intel-0x9bc5 linux ] webgpu:api,operation,rendering,3d_texture_slices:one_color_attachment,mip_levels:format="r32float";mipLevel=1;depthSlice=1 [ Failure ]
 crbug.com/0000 [ intel-0x9bc5 linux ] webgpu:api,operation,rendering,3d_texture_slices:one_color_attachment,mip_levels:format="r32float";mipLevel=2;depthSlice=1 [ Failure ]
 crbug.com/0000 [ intel-0x9bc5 linux ] webgpu:api,operation,rendering,3d_texture_slices:one_color_attachment,mip_levels:format="rg11b10ufloat";mipLevel=1;depthSlice=0 [ Failure ]
+crbug.com/0000 [ intel linux ] webgpu:api,operation,rendering,3d_texture_slices:one_color_attachment,mip_levels:format="rg11b10ufloat";mipLevel=2;depthSlice=0 [ Failure ]
 crbug.com/0000 [ intel-0x9bc5 linux ] webgpu:api,operation,rendering,3d_texture_slices:one_color_attachment,mip_levels:format="rg11b10ufloat";mipLevel=2;depthSlice=1 [ Failure ]
 crbug.com/0000 [ intel-0x9bc5 linux ] webgpu:api,operation,rendering,3d_texture_slices:one_color_attachment,mip_levels:format="rg32float";mipLevel=1;depthSlice=0 [ Failure ]
 crbug.com/0000 [ intel-0x9bc5 linux ] webgpu:api,operation,rendering,3d_texture_slices:one_color_attachment,mip_levels:format="rg32float";mipLevel=1;depthSlice=1 [ Failure ]
@@ -3218,6 +3215,8 @@ crbug.com/0000 [ android-pixel-10 ] webgpu:shader,execution,statement,assignment
 crbug.com/0000 [ android-pixel-10 ] webgpu:shader,execution,value_init:scalars:addressSpace="private";type="u32" [ Failure ]
 crbug.com/0000 [ intel linux ] webgpu:shader,execution,zero_init:compute,zero_init:addressSpace="function";workgroupSize=[1,1,1];batch__=39 [ Failure ]
 crbug.com/0000 [ intel linux ] webgpu:shader,execution,zero_init:compute,zero_init:addressSpace="function";workgroupSize=[1,1,1];batch__=68 [ Failure ]
+crbug.com/0000 [ intel linux ] webgpu:shader,execution,zero_init:compute,zero_init:addressSpace="function";workgroupSize=[1,1,1];batch__=69 [ Failure ]
+crbug.com/0000 [ intel linux ] webgpu:shader,execution,zero_init:compute,zero_init:addressSpace="function";workgroupSize=[1,1,1];batch__=84 [ Failure ]
 crbug.com/0000 [ intel linux ] webgpu:shader,execution,zero_init:compute,zero_init:addressSpace="function";workgroupSize=[1,1,1];batch__=85 [ Failure ]
 crbug.com/0000 [ intel linux ] webgpu:shader,execution,zero_init:compute,zero_init:addressSpace="function";workgroupSize=[1,1,1];batch__=98 [ Failure ]
 
