@@ -538,6 +538,16 @@ FeatureValidationResult PhysicalDevice::ValidateFeatureSupportedWithTogglesImpl(
             }
             break;
         }
+        // The feature `subgroup-size-control` requires using shader model 6.6 or higher for the
+        // HLSL attribute `[WaveSize]`.
+        // Note: DXC is enabled for this feature at this point in the code.
+        case wgpu::FeatureName::SubgroupSizeControl: {
+            if (!(GetAppliedShaderModelUnderToggles(toggles) >= 66)) {
+                return FeatureValidationResult(absl::StrFormat(
+                    "Feature %s requires shader model 6.6 or higher for D3D12.", feature));
+            }
+            break;
+        }
         // The function subgroupBroadcast(f16) fails for some edge cases on Intel Gen-9 devices.
         // See crbug.com/391680973. We disable subgroups on this device unless the user has
         // explicitly enabled the 'enable_subgroups_intel_gen9' toggle.

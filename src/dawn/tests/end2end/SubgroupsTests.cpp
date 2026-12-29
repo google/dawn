@@ -1131,6 +1131,15 @@ fn main(@builtin(subgroup_size) sg_size : u32) {
     bool mSupportsSubgroupSizeControl = false;
 };
 
+// Test that on D3D12 `subgroup-size-control` is not supported when the applied shader model is
+// lower than 6.6, as the HLSL attribute `[WaveSize]` requires shader model 6.6 or higher.
+TEST_P(SubgroupSizeControlTests, NotSupportedWithShaderModelLowerThan66OnD3D12) {
+    DAWN_TEST_UNSUPPORTED_IF(!IsD3D12());
+    DAWN_TEST_UNSUPPORTED_IF(!HasToggleEnabled("d3d12_dont_use_shader_model_66_or_higher"));
+
+    EXPECT_FALSE(SupportsFeatures({wgpu::FeatureName::SubgroupSizeControl}));
+}
+
 // Test the use of WGSL attribute `@subgroup_size`. The value of the WGSL builtin `subgroup_size`
 // should exactly match the value of the WGSL attribute `@subgroup_size`.
 TEST_P(SubgroupSizeControlTests, TestSubgroupSizeAttribute) {
@@ -1187,7 +1196,11 @@ TEST_P(SubgroupSizeControlTests, MoreThanSubgroupMaxSize) {
     }
 }
 
-DAWN_INSTANTIATE_TEST(SubgroupSizeControlTests, D3D12Backend(), MetalBackend(), VulkanBackend());
+DAWN_INSTANTIATE_TEST(SubgroupSizeControlTests,
+                      D3D12Backend(),
+                      D3D12Backend({"d3d12_dont_use_shader_model_66_or_higher"}),
+                      MetalBackend(),
+                      VulkanBackend());
 
 }  // anonymous namespace
 }  // namespace dawn
