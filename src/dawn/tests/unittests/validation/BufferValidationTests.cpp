@@ -202,23 +202,14 @@ class BufferMappingValidationTest : public BufferValidationTest,
         DAWN_UNREACHABLE();
     }
 
-    void AssertMapAsyncError(wgpu::Buffer buffer,
-                             wgpu::MapMode mode,
-                             size_t offset,
-                             size_t size,
-                             bool deviceError = true) {
+    void AssertMapAsyncError(wgpu::Buffer buffer, wgpu::MapMode mode, size_t offset, size_t size) {
         // We use a new mock callback here so that the validation on the call happens as soon as the
         // scope of this call ends. This is possible since we are using Spontaneous mode.
         MockMapAsyncCallback mockCb;
 
         EXPECT_CALL(mockCb, Call(wgpu::MapAsyncStatus::Error, _)).Times(1);
-        if (deviceError) {
-            ASSERT_DEVICE_ERROR(buffer.MapAsync(
-                mode, offset, size, wgpu::CallbackMode::AllowSpontaneous, mockCb.Callback()));
-        } else {
-            buffer.MapAsync(mode, offset, size, wgpu::CallbackMode::AllowSpontaneous,
-                            mockCb.Callback());
-        }
+        ASSERT_DEVICE_ERROR(buffer.MapAsync(
+            mode, offset, size, wgpu::CallbackMode::AllowSpontaneous, mockCb.Callback()));
     }
 };
 
@@ -444,10 +435,6 @@ TEST_P(BufferMappingValidationTest, MapAsync_AlreadyMapped) {
 
 // Test MapAsync() immediately causes a pending map error
 TEST_P(BufferMappingValidationTest, MapAsync_PendingMap) {
-    // TODO(crbug.com/42241221): Inject a validation error from the wire client, so that behavior
-    // is consistent between native and wire.
-    bool validationError = !UsesWire();
-
     // Overlapping range
     {
         wgpu::Buffer buffer = CreateBuffer(4);
@@ -458,7 +445,7 @@ TEST_P(BufferMappingValidationTest, MapAsync_PendingMap) {
         buffer.MapAsync(GetParam(), 0, 4, wgpu::CallbackMode::AllowProcessEvents,
                         mockCb.Callback());
 
-        AssertMapAsyncError(buffer, GetParam(), 0, 4, validationError);
+        AssertMapAsyncError(buffer, GetParam(), 0, 4);
         WaitForAllOperations();
     }
 
@@ -472,7 +459,7 @@ TEST_P(BufferMappingValidationTest, MapAsync_PendingMap) {
         buffer.MapAsync(GetParam(), 0, 8, wgpu::CallbackMode::AllowProcessEvents,
                         mockCb.Callback());
 
-        AssertMapAsyncError(buffer, GetParam(), 8, 8, validationError);
+        AssertMapAsyncError(buffer, GetParam(), 8, 8);
         WaitForAllOperations();
     }
 }
