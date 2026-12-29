@@ -80,7 +80,7 @@ class ImmediateOffsetTest : public DawnTest {
 // Test pipeline change reset dirty bits and update tracked pipeline constants mask.
 // Use Compute pipeline to cover this common path.
 TEST_P(ImmediateOffsetTest, ClampFragDepth) {
-    DAWN_SUPPRESS_TEST_IF(IsOpenGLES() || IsOpenGL() || IsMetal() || IsD3D11() || IsD3D12());
+    DAWN_TEST_UNSUPPORTED_IF(IsOpenGLES() || IsOpenGL() || IsMetal() || IsD3D11() || IsD3D12());
     ImmediateMask expectedImmediateMask = ImmediateMask(0);
     // Hard coded bits and index.
     expectedImmediateMask |=
