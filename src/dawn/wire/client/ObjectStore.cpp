@@ -79,13 +79,31 @@ std::vector<raw_ptr<ObjectBase>> ObjectStore::GetAllObjects() const {
         [](auto state) -> std::vector<raw_ptr<ObjectBase>> { return state->objects; });
 }
 
-ObjectBase* ObjectStore::Get(ObjectId id) const {
-    return mState.ConstUse([&](auto state) -> ObjectBase* {
+std::vector<Ref<ObjectBase>> ObjectStore::GetAllObjectRefs() const {
+    std::vector<Ref<ObjectBase>> objects;
+    mState.ConstUse([&](auto state) {
+        objects.reserve(state->objects.size());
+        for (ObjectBase* obj : state->objects) {
+            if (obj != nullptr && obj->TryAddRef()) {
+                objects.push_back(AcquireRef(obj));
+            }
+        }
+    });
+    return objects;
+}
+
+Ref<ObjectBase> ObjectStore::Get(ObjectId id) const {
+    ObjectBase* obj = mState.ConstUse([&](auto state) -> ObjectBase* {
         if (id >= state->objects.size()) {
             return nullptr;
         }
-        return state->objects[id];
+        ObjectBase* candidate = state->objects[id];
+        if (candidate == nullptr || !candidate->TryAddRef()) {
+            return nullptr;
+        }
+        return candidate;
     });
+    return AcquireRef(obj);
 }
 
 }  // namespace dawn::wire::client

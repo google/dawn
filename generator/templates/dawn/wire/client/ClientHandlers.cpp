@@ -42,7 +42,7 @@ namespace dawn::wire::client {
                 {% set name = as_varName(member.name) %}
 
                 {% if member.type.dict_name == "ObjectHandle" %}
-                    {{Type}}* {{name}} = Get<{{Type}}>(cmd.{{name}}.id);
+                    Ref<{{Type}}> {{name}} = Get<{{Type}}>(cmd.{{name}}.id);
                     if ({{name}} != nullptr && {{name}}->GetWireHandle(this).generation != cmd.{{name}}.generation) {
                         {{name}} = nullptr;
                     }
@@ -53,7 +53,7 @@ namespace dawn::wire::client {
                 {%- for member in command.members if not member.is_length -%}
                     {%- if not loop.first -%}, {% endif %}
                     {%- if member.handle_type -%}
-                        {{as_varName(member.name)}}
+                        {{as_varName(member.name)}}.Get()
                     {%- else -%}
                         FromAPI(ToAPI(cmd.{{as_varName(member.name)}}))
                     {%- endif -%}

@@ -170,5 +170,15 @@ TEST_F(WireDisconnectTests, DestroyDeviceDropsLastRefInLostCallback) {
     FlushClient();
 }
 
+// Verify that dropping the last reference to the device inside the device lost callback triggered
+// by Client::Disconnect() does not UAF the device.
+TEST_F(WireDisconnectTests, DisconnectDropsLastDeviceRefInLostCallback) {
+    EXPECT_CALL(deviceLostCallback, Call(_, wgpu::DeviceLostReason::CallbackCancelled, _))
+        .Times(Exactly(1))
+        .WillOnce([&] { device = nullptr; });
+
+    GetWireClient()->Disconnect();
+}
+
 }  // anonymous namespace
 }  // namespace dawn::wire

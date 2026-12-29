@@ -32,6 +32,7 @@
 #include <vector>
 
 #include "src/dawn/common/MutexProtected.h"
+#include "src/dawn/common/Ref.h"
 #include "src/dawn/wire/client/ObjectBase.h"
 
 namespace dawn::wire::client {
@@ -51,11 +52,19 @@ class ObjectStore {
     void Insert(ObjectBase* obj, const ClientBase* forClient);
     void Remove(ObjectBase* obj, const ClientBase* forClient);
 
-    ObjectBase* Get(ObjectId id) const;
+    // Look up an object by ID and safely acquire a strong reference via TryAddRef() under the store
+    // lock. Returns nullptr if the object is absent or already at refcount 0 (mid-destruction).
+    Ref<ObjectBase> Get(ObjectId id) const;
+
+    // Returns strong references to all currently live objects (skipping any at refcount 0),
+    // acquired via TryAddRef() under the store lock. Safe to iterate across callbacks or concurrent
+    // releases without resurrecting dying objects.
+    std::vector<Ref<ObjectBase>> GetAllObjectRefs() const;
 
     // This returns a copy of the list of all objects so that we can iterate the objects without
     // holding the lock. This is important because objects can call |Unregister| which will try to
-    // remove itself from the source-of-truth list behind the lock.
+    // remove itself from the source-of-truth list behind the lock. Only safe when no callbacks or
+    // concurrent releases can destroy objects (e.g. Client::UnregisterAllObjects during ~Client).
     std::vector<raw_ptr<ObjectBase>> GetAllObjects() const;
 
   private:

@@ -93,8 +93,8 @@ class Client : public ClientBase {
     void Unregister(ObjectBase* obj, ObjectType type);
 
     template <typename T>
-    T* Get(ObjectId id) {
-        return static_cast<T*>(mObjects[ObjectTypeToTypeEnum<T>].Get(id));
+    Ref<T> Get(ObjectId id) {
+        return mObjects[ObjectTypeToTypeEnum<T>].Get(id).template Cast<Ref<T>>();
     }
 
     // ChunkedCommandHandler implementation

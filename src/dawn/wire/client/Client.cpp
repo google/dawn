@@ -83,14 +83,9 @@ Client::~Client() {
     // unregistration. This prevents Instance (and its EventManager) from being destructed while
     // event callbacks are executing or before UnregisterAllObjects has set mClient = nullptr on all
     // client objects.
-    std::vector<Ref<Instance>> instances;
-    for (auto object : mObjects[ObjectType::Instance].GetAllObjects()) {
-        if (object != nullptr) {
-            instances.push_back(static_cast<Instance*>(object));
-        }
-    }
-    for (auto& instance : instances) {
-        instance->GetEventManager().Destroy();
+    std::vector<Ref<ObjectBase>> instances = mObjects[ObjectType::Instance].GetAllObjectRefs();
+    for (auto& object : instances) {
+        static_cast<Instance*>(object.Get())->GetEventManager().Destroy();
     }
 
     UnregisterAllObjects();
@@ -235,18 +230,24 @@ void Client::Disconnect() {
     }
     mSerializer.SetCommandSerializerForDisconnect(NoopCommandSerializer::GetInstance());
 
-    // Destroy all event managers.
-    for (auto object : mObjects[ObjectType::Instance].GetAllObjects()) {
-        if (object != nullptr) {
-            Ref<Instance> instance = static_cast<Instance*>(object);
-            instance->GetEventManager().Destroy();
+    // Destroy all event managers, keeping strong references to all Instances so a callback
+    // dropping the last Instance reference cannot destroy another Instance mid-iteration or
+    // destroy the active EventManager before Destroy() finishes.
+    {
+        std::vector<Ref<ObjectBase>> instances = mObjects[ObjectType::Instance].GetAllObjectRefs();
+        for (auto& object : instances) {
+            static_cast<Instance*>(object.Get())->GetEventManager().Destroy();
         }
     }
 
-    for (auto object : mObjects[ObjectType::Device].GetAllObjects()) {
-        if (object != nullptr) {
-            static_cast<Device*>(object)->HandleDeviceLost(wgpu::DeviceLostReason::Unknown,
-                                                           "GPU connection lost");
+    // Notify remaining devices of disconnection, keeping strong references so a device lost
+    // callback dropping the last Device reference cannot destroy the Device mid-call or invalidate
+    // other devices in the list.
+    {
+        std::vector<Ref<ObjectBase>> devices = mObjects[ObjectType::Device].GetAllObjectRefs();
+        for (auto& object : devices) {
+            static_cast<Device*>(object.Get())
+                ->HandleDeviceLost(wgpu::DeviceLostReason::Unknown, "GPU connection lost");
         }
     }
 }

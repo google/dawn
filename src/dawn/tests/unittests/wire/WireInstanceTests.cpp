@@ -546,13 +546,9 @@ TEST_P(WireInstanceTests, RequestAdapterWireDisconnectBeforeCallback) {
     });
 }
 
-// Verify that dropping the last reference to an Instance inside a callback triggered by WaitAny or
-// ProcessEvents does not UAF the EventManager.
+// Verify that dropping the last reference to an Instance inside a callback triggered by WaitAny,
+// ProcessEvents, or a spontaneous server response does not UAF the EventManager.
 TEST_P(WireInstanceTests, DropLastInstanceRefInCallback) {
-    if (IsSpontaneous()) {
-        GTEST_SKIP() << "Non-spontaneous callbacks required for this test.";
-    }
-
     // Release the fixture's child objects so |instance| holds the only remaining reference.
     queue = nullptr;
     device = nullptr;
