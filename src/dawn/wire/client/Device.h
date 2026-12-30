@@ -40,6 +40,7 @@
 #include "src/dawn/common/LinkedList.h"
 #include "src/dawn/common/RefCountedWithExternalCount.h"
 #include "src/dawn/common/WGPUDeviceCallbackInfos.h"
+#include "src/dawn/wire/client/EventManager.h"
 #include "src/dawn/wire/client/LimitsAndFeatures.h"
 #include "src/dawn/wire/client/ObjectBase.h"
 
@@ -67,7 +68,9 @@ class Device final : public RefCountedWithExternalCount<ObjectWithEventsBase> {
 
     void HandleError(wgpu::ErrorType errorType, StringView message);
     void HandleLogging(wgpu::LoggingType loggingType, StringView message);
-    void HandleDeviceLost(wgpu::DeviceLostReason reason, StringView message);
+    [[nodiscard]] EventManager::ReadyEventResult SetDeviceLostFutureStatus(
+        wgpu::DeviceLostReason reason,
+        StringView message);
     class DeviceLostEvent;
 
     // WebGPU API

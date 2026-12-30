@@ -37,6 +37,7 @@ namespace {
 
 using ::testing::_;
 using ::testing::Exactly;
+using ::testing::InSequence;
 using ::testing::Return;
 using ::testing::SizedString;
 
@@ -178,6 +179,25 @@ TEST_F(WireDisconnectTests, DisconnectDropsLastDeviceRefInLostCallback) {
         .WillOnce([&] { device = nullptr; });
 
     GetWireClient()->Disconnect();
+}
+
+// Verify that DeviceDestroyCmd is serialized before a spontaneous device lost callback runs so
+// commands issued inside the callback arrive after DeviceDestroy.
+TEST_F(WireDisconnectTests, DestroyDeviceSerializesBeforeLostCallback) {
+    wgpu::CommandEncoder encoder;
+    EXPECT_CALL(deviceLostCallback, Call(_, wgpu::DeviceLostReason::Destroyed, _))
+        .Times(Exactly(1))
+        .WillOnce([&] { encoder = device.CreateCommandEncoder(); });
+
+    device.Destroy();
+
+    {
+        InSequence sequence;
+        EXPECT_CALL(api, DeviceDestroy(apiDevice)).Times(1);
+        EXPECT_CALL(api, DeviceCreateCommandEncoder(apiDevice, nullptr))
+            .WillOnce(Return(api.GetNewCommandEncoder()));
+    }
+    FlushClient();
 }
 
 }  // anonymous namespace

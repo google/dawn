@@ -42,6 +42,19 @@
 #include "src/utils/log.h"
 
 namespace dawn::wire::client {
+
+// Trigger the device lost callback strictly after DeviceDestroyCmd is serialized so spontaneous
+// callbacks cannot serialize commands ahead of DeviceDestroyCmd.
+struct PostSerializeDeviceDestroyCmd {
+    EventManager::ReadyEventResult deviceLost;
+};
+template <>
+struct PostSerializeCommand<DeviceDestroyCmd> {
+    void operator()(PostSerializeDeviceDestroyCmd args) const {
+        DAWN_CHECK(std::move(args.deviceLost).IntoResult() == WireResult::Success);
+    }
+};
+
 namespace {
 
 class PopErrorScopeEvent final : public TrackedEvent {
@@ -324,11 +337,10 @@ void Device::HandleLogging(wgpu::LoggingType loggingType, StringView message) {
     mCallbackInfos.CallLoggingCallback(ToAPI(loggingType), ToOutputStringView(message));
 }
 
-void Device::HandleDeviceLost(wgpu::DeviceLostReason reason, StringView message) {
+EventManager::ReadyEventResult Device::SetDeviceLostFutureStatus(wgpu::DeviceLostReason reason,
+                                                                 StringView message) {
     FutureID futureID = APIGetLostFuture().id;
-    WireResult wireStatus =
-        GetEventManager().SetFutureReady<DeviceLostEvent>(futureID, reason, message).IntoResult();
-    DAWN_CHECK(wireStatus == WireResult::Success);
+    return GetEventManager().SetFutureReady<DeviceLostEvent>(futureID, reason, message);
 }
 
 Future Device::APIGetLostFuture() {
@@ -477,11 +489,14 @@ WireResult Client::DoDeviceCreateRenderPipelineAsyncCallback(Ref<Instance> insta
 
 void Device::APIDestroy() {
     mIsDestroyed = true;
-    HandleDeviceLost(wgpu::DeviceLostReason::Destroyed, "Device was destroyed.");
 
     DeviceDestroyCmd cmd;
     cmd.self = ToAPI(this);
-    GetClient()->SerializeCommand(std::move(cmd));
+    PostSerializeDeviceDestroyCmd postArgs{
+        .deviceLost =
+            SetDeviceLostFutureStatus(wgpu::DeviceLostReason::Destroyed, "Device was destroyed."),
+    };
+    GetClient()->SerializeCommand(std::move(cmd), std::move(postArgs));
 }
 
 template <typename PipelineT, typename CmdT>

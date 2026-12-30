@@ -246,8 +246,10 @@ void Client::Disconnect() {
     {
         std::vector<Ref<ObjectBase>> devices = mObjects[ObjectType::Device].GetAllObjectRefs();
         for (auto& object : devices) {
-            static_cast<Device*>(object.Get())
-                ->HandleDeviceLost(wgpu::DeviceLostReason::Unknown, "GPU connection lost");
+            DAWN_CHECK(static_cast<Device*>(object.Get())
+                           ->SetDeviceLostFutureStatus(wgpu::DeviceLostReason::Unknown,
+                                                       "GPU connection lost")
+                           .IntoResult() == WireResult::Success);
         }
     }
 

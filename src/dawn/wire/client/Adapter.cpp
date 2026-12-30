@@ -36,6 +36,7 @@
 #include "partition_alloc/pointers/raw_ptr.h"
 #include "src/dawn/common/StringViewUtils.h"
 #include "src/dawn/wire/client/Client.h"
+#include "src/utils/assert.h"
 #include "src/utils/compiler.h"
 #include "src/utils/log.h"
 
@@ -92,11 +93,16 @@ class RequestDeviceEvent : public TrackedEvent {
             // If there was an error and we didn't return a device, we need to call the device lost
             // callback and reclaim the device allocation.
             if (mStatus == wgpu::RequestDeviceStatus::CallbackCancelled) {
-                mDevice->HandleDeviceLost(wgpu::DeviceLostReason::CallbackCancelled,
-                                          "A valid external Instance reference no longer exists.");
+                DAWN_CHECK(mDevice
+                               ->SetDeviceLostFutureStatus(
+                                   wgpu::DeviceLostReason::CallbackCancelled,
+                                   "A valid external Instance reference no longer exists.")
+                               .IntoResult() == WireResult::Success);
             } else {
-                mDevice->HandleDeviceLost(wgpu::DeviceLostReason::FailedCreation,
-                                          "Device failed at creation.");
+                DAWN_CHECK(mDevice
+                               ->SetDeviceLostFutureStatus(wgpu::DeviceLostReason::FailedCreation,
+                                                           "Device failed at creation.")
+                               .IntoResult() == WireResult::Success);
             }
         }
     }
