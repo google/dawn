@@ -78,7 +78,7 @@ vars = {
 
   # Version of Chromium the DEPS entries synced by scripts/roll_chromium_deps.py
   # were last synced to.
-  'chromium_revision': '346d0326eabb622dc829f63422edff0c7265bba4',
+  'chromium_revision': '6ab89ce33cf4431e35cb39f60dcebd43d65130b3',
   # We never want to actually checkout Chromium, but we need a fake DEPS entry
   # in order for the Chromium -> Dawn DEPS autoroller to work.
   'checkout_placeholder_chromium': False,
@@ -109,7 +109,7 @@ vars = {
 
 deps = {
   'buildtools': {
-    'url': '{chromium_git}/chromium/src/buildtools@5bca54c8ecce34b3e0aa7e13563b749a74c4354e',
+    'url': '{chromium_git}/chromium/src/buildtools@fe84d42339609d7e834e20f81f58353d88a42d84',
     'condition': 'dawn_standalone',
   },
   'third_party/clang-format/script': {
@@ -142,12 +142,12 @@ deps = {
   },
 
   'third_party/depot_tools': {
-    'url': '{chromium_git}/chromium/tools/depot_tools.git@f16280dcfa3b87960a46ddd57f019f0f6a66c683',
+    'url': '{chromium_git}/chromium/tools/depot_tools.git@3d82957c23fb5b1784db4f041bf086af90bbf73d',
     'condition': 'dawn_standalone',
   },
 
   'third_party/libc++/src': {
-    'url': '{chromium_git}/external/github.com/llvm/llvm-project/libcxx.git@4abdb5991e784af86d9bddf2335b292df33614db',
+    'url': '{chromium_git}/external/github.com/llvm/llvm-project/libcxx.git@590009a5b8819d8247aaf241cc8b0ea9e7e8b156',
     'condition': 'dawn_standalone',
   },
 
@@ -158,7 +158,7 @@ deps = {
 
   # Required by libc++
   'third_party/llvm-libc/src': {
-    'url': '{chromium_git}/external/github.com/llvm/llvm-project/libc.git@f002545557375f4a98bae564a423f2259af4a7b4',
+    'url': '{chromium_git}/external/github.com/llvm/llvm-project/libc.git@f924fb2e5389b60df8a5969a568c9b21f7b1e71e',
     'condition': 'dawn_standalone',
   },
 
@@ -173,7 +173,7 @@ deps = {
   # The //build and //tools/* deps should all be updated in unison, as
   #  there are dependencies between them.
   'build': {
-  'url': '{chromium_git}/chromium/src/build@568ac4e03fe976f9112dd316b16740f6046f4650',
+  'url': '{chromium_git}/chromium/src/build@7a9ff1138506a4b4998acd22b72d60aa24f64388',
     'condition': 'dawn_standalone',
   },
   'tools/clang': {
@@ -199,7 +199,7 @@ deps = {
 
   # For run-tricium-clang-tidy.py
   'third_party/chromium-tools-build/src': {
-    'url': '{chromium_git}/chromium/tools/build@c3b43a6e01d6d29547c7dd19b0f89fdc3769dded',
+    'url': '{chromium_git}/chromium/tools/build@6d892b4d40c08d469faf0edc832aab168622fa00',
     'condition': 'dawn_standalone and checkout_clang_tidy',
   },
 
@@ -293,7 +293,7 @@ deps = {
 
   # Testing, GTest and GMock
   'testing': {
-    'url': '{chromium_git}/chromium/src/testing@21682a751243f63bb669e8fd6846c48f1a9726e1',
+    'url': '{chromium_git}/chromium/src/testing@c3e71c8ec5ae58210257982f1004db150101c0fd',
     'condition': 'dawn_standalone',
   },
   'third_party/libFuzzer/src': {
@@ -314,7 +314,7 @@ deps = {
     'condition': 'dawn_standalone',
   },
   'third_party/perfetto': {
-    'url': '{chromium_git}/external/github.com/google/perfetto.git@7e86efa66417f88aac4d9d92ad495165ffbe1b42',
+    'url': '{chromium_git}/external/github.com/google/perfetto.git@f9f30672abc09e28c3705e3c80e29f21ede00054',
     'condition': 'dawn_standalone',
   },
 
@@ -698,7 +698,7 @@ deps = {
   },
 
   'third_party/fuzztest/src': {
-    'url': '{chromium_git}/external/github.com/google/fuzztest.git@df1706f0b04b81466688409b0701a4ee3b55fe1e',
+    'url': '{chromium_git}/external/github.com/google/fuzztest.git@2b07cc305b30a2ebfc412e019704ff513299e6a5',
     'condition': 'dawn_standalone',
   },
 
