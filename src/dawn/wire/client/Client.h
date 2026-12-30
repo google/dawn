@@ -31,8 +31,10 @@
 #include <webgpu/webgpu.h>
 
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -102,6 +104,16 @@ class Client : public ClientBase {
 
     void QueueCommands(Span<const volatile std::byte> commands);
     bool HandleQueuedCommands();
+
+    template <typename Predicate>
+    bool WaitForCommands(std::optional<std::chrono::steady_clock::time_point> deadline,
+                         Predicate&& hasReadyEvent) {
+        return mPendingCommands.ConstUse([&](auto pending) {
+            return pending.WaitUntil(deadline, [&](const PendingCommands& p) {
+                return !p.storage.empty() || hasReadyEvent();
+            });
+        });
+    }
 
     MemoryTransferService* GetMemoryTransferService() const { return mMemoryTransferService; }
 

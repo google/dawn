@@ -223,6 +223,19 @@ class CondVarGuard : public NonMovable, StackAllocated {
             return true;
         }
     }
+    // Waits until |pred| is satisfied or |deadline| is reached. If |deadline| is std::nullopt
+    // (or steady_clock::time_point::max()), waits indefinitely until |pred| is satisfied.
+    template <typename Predicate>
+    bool WaitUntil(std::optional<std::chrono::steady_clock::time_point> deadline, Predicate pred) {
+        DAWN_ASSERT(mNotifyScope.cv);
+        if (deadline.has_value() && *deadline < std::chrono::steady_clock::time_point::max()) {
+            return mNotifyScope.cv->wait_until(mGuard.mLock, *deadline,
+                                               [&] { return pred(*Get()); });
+        } else {
+            Wait(pred);
+            return true;
+        }
+    }
 
   protected:
     CondVarGuard(T* obj, Traits::MutexType& mutex, std::condition_variable* cv)

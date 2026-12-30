@@ -239,20 +239,35 @@ bool UpdateAnyCompletedOrReady(Span<FutureWaitInfo> waitInfos,
 }
 }  // anonymous namespace
 
-wgpu::WaitStatus EventManager::WaitAny(Span<FutureWaitInfo> infos, uint64_t timeoutNS) {
+wgpu::WaitStatus EventManager::ValidateWaitAny(size_t count, uint64_t timeoutNS) const {
     if (timeoutNS > 0) {
         if (mTimedWaitAnyMaxCount == 0) {
             dawn::ErrorLog() << "Instance only supports timed wait anys if "
                                 "WGPUInstanceFeatureName_TimedWaitAny is enabled.";
             return wgpu::WaitStatus::Error;
         }
-        if (infos.size() > mTimedWaitAnyMaxCount) {
+        if (count > mTimedWaitAnyMaxCount) {
             dawn::ErrorLog() << "Instance only supports up to (" << mTimedWaitAnyMaxCount
                              << ") timed wait anys.";
             return wgpu::WaitStatus::Error;
         }
     }
+    return wgpu::WaitStatus::Success;
+}
 
+bool EventManager::HasAnyCompletedOrReady(Span<const FutureWaitInfo> infos) const {
+    return mTrackedEvents.ConstUse([&](auto trackedEvents) {
+        for (const auto& waitInfo : infos) {
+            auto it = trackedEvents->find(waitInfo.future.id);
+            if (it == trackedEvents->end() || it->second->IsReady()) {
+                return true;
+            }
+        }
+        return false;
+    });
+}
+
+wgpu::WaitStatus EventManager::PollWaitAny(Span<FutureWaitInfo> infos) {
     if (infos.empty()) {
         return wgpu::WaitStatus::Success;
     }
@@ -261,15 +276,7 @@ wgpu::WaitStatus EventManager::WaitAny(Span<FutureWaitInfo> infos, uint64_t time
     // here to ensure that the result is ordered for JS event ordering.
     EventMap eventsToComplete;
     bool anyCompleted = mTrackedEvents.ConstUse([&](auto trackedEvents) {
-        if (UpdateAnyCompletedOrReady(infos, *trackedEvents, &eventsToComplete)) {
-            return true;
-        }
-        if (timeoutNS > 0) {
-            return trackedEvents.WaitFor(Nanoseconds(timeoutNS), [&](const EventMap& events) {
-                return UpdateAnyCompletedOrReady(infos, events, &eventsToComplete);
-            });
-        }
-        return false;
+        return UpdateAnyCompletedOrReady(infos, *trackedEvents, &eventsToComplete);
     });
 
     for (auto& [futureID, event] : eventsToComplete) {

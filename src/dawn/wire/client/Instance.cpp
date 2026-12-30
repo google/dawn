@@ -28,8 +28,10 @@
 #include "src/dawn/wire/client/Instance.h"
 
 #include <algorithm>
+#include <chrono>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -38,9 +40,11 @@
 #include "dawn/wire/client/webgpu.h"
 #include "partition_alloc/pointers/raw_ptr.h"
 #include "src/dawn/common/StringViewUtils.h"
+#include "src/dawn/common/Time.h"
 #include "src/dawn/common/WGSLFeatureMapping.h"
 #include "src/dawn/wire/client/Client.h"
 #include "src/dawn/wire/client/EventManager.h"
+#include "src/utils/assert.h"
 #include "src/utils/compiler.h"
 #include "src/utils/log.h"
 #include "tint/tint.h"
@@ -122,6 +126,20 @@ wgpu::WGSLLanguageFeatureName ToWGPUWGSLLanguageFeature(tint::wgsl::LanguageFeat
         case tint::wgsl::LanguageFeature::kUndefined:
             DAWN_UNREACHABLE();
     }
+}
+
+// A nullopt deadline represents an infinite wait (e.g. UINT64_MAX, >= kMaxDurationNanos, or when
+// now + timeoutDuration would overflow steady_clock::time_point).
+std::optional<std::chrono::steady_clock::time_point> ComputeWaitDeadline(uint64_t timeoutNS) {
+    if (Nanoseconds(timeoutNS) >= kMaxDurationNanos) {
+        return std::nullopt;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    const auto timeoutDuration = std::chrono::nanoseconds(timeoutNS);
+    if (now >= std::chrono::steady_clock::time_point::max() - timeoutDuration) {
+        return std::nullopt;
+    }
+    return now + timeoutDuration;
 }
 
 }  // anonymous namespace
@@ -238,11 +256,38 @@ WireResult Client::DoInstanceRequestAdapterCallback(Ref<Instance> instance,
 }
 
 void Instance::APIProcessEvents() {
+    DAWN_CHECK(GetClient()->HandleQueuedCommands());
     GetEventManager().ProcessPollEvents();
 }
 
 wgpu::WaitStatus Instance::APIWaitAny(Span<FutureWaitInfo> infos, uint64_t timeoutNS) {
-    return GetEventManager().WaitAny(infos, timeoutNS);
+    if (wgpu::WaitStatus status = GetEventManager().ValidateWaitAny(infos.size(), timeoutNS);
+        status != wgpu::WaitStatus::Success) {
+        return status;
+    }
+
+    if (infos.empty()) {
+        return wgpu::WaitStatus::Success;
+    }
+
+    auto PollOnce = [&]() {
+        DAWN_CHECK(GetClient()->HandleQueuedCommands());
+        return GetEventManager().PollWaitAny(infos);
+    };
+
+    if (wgpu::WaitStatus status = PollOnce();
+        status != wgpu::WaitStatus::TimedOut || timeoutNS == 0) {
+        return status;
+    }
+
+    const auto deadline = ComputeWaitDeadline(timeoutNS);
+    while (GetClient()->WaitForCommands(
+        deadline, [&]() { return GetEventManager().HasAnyCompletedOrReady(infos); })) {
+        if (wgpu::WaitStatus status = PollOnce(); status != wgpu::WaitStatus::TimedOut) {
+            return status;
+        }
+    }
+    return wgpu::WaitStatus::TimedOut;
 }
 
 void Instance::GatherWGSLFeatures(const DawnWireWGSLControl* wgslControl,

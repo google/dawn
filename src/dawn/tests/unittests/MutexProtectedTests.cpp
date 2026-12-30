@@ -25,7 +25,9 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+#include <chrono>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <type_traits>
@@ -238,6 +240,22 @@ TEST(MutexCondVarProtectedTest, WaitForTimeout) {
     counter.Use([](auto c) {
         EXPECT_FALSE(c.WaitFor(Nanoseconds(5u), [](auto& x) { return x.Get() == 1; }));
     });
+}
+
+// WaitUntil should timeout if the condition is never met, and succeed if met before deadline (or
+// wait indefinitely when given std::nullopt).
+TEST(MutexCondVarProtectedTest, WaitUntil) {
+    auto counter = MutexCondVarProtected<CounterT>();
+    counter.Use([](auto c) {
+        auto deadline = std::chrono::steady_clock::now() + std::chrono::nanoseconds(5);
+        EXPECT_FALSE(c.WaitUntil(deadline, [](auto& x) { return x.Get() == 1; }));
+    });
+
+    std::thread incrementThread([&] { counter->Increment(); });
+    counter.Use([](auto c) {
+        EXPECT_TRUE(c.WaitUntil(std::nullopt, [](auto& x) { return x.Get() == 1; }));
+    });
+    incrementThread.join();
 }
 
 // Test that Wait releases the lock, otherwise this test would deadlock.

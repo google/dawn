@@ -100,6 +100,14 @@ namespace dawn::wire::client {
             return false;
         }
 
+        // Notify any threads blocked in Instance::WaitAny() on mPendingCommands. This is primarily
+        // needed when commands are delivered via legacy WireClient::HandleCommands() from another
+        // thread (bypassing QueueCommands()), and also wakes waiters if HandleQueuedCommands()
+        // marks a future ready while another thread is waiting on it.
+        if (!commands.empty()) {
+            mPendingCommands.Use([](auto) {});
+        }
+
         return true;
     }
 }  // namespace dawn::wire::client

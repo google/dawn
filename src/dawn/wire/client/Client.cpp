@@ -250,6 +250,9 @@ void Client::Disconnect() {
                 ->HandleDeviceLost(wgpu::DeviceLostReason::Unknown, "GPU connection lost");
         }
     }
+
+    // Notify any threads waiting on mPendingCommands after all events have been torn down.
+    mPendingCommands.Use([](auto) {});
 }
 
 bool Client::IsDisconnected() const {

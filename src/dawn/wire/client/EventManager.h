@@ -190,7 +190,7 @@ class EventManager final : NonMovable {
         result = static_cast<Event*>(trackedEvent.Get())
                      ->ReadyHook(futureID, std::forward<ReadyArgs>(readyArgs)...);
 
-        // We need to set the event ready within the scope of the cond-var to signal it.
+        // Mark the event ready under the lock so concurrent polls observe the transition.
         if (!mTrackedEvents.Use([&](auto trackedEvents) { return trackedEvent->SetReady(); })) {
             // The event was already Ready, Running, or Complete (e.g. from a client-side abort or
             // concurrent/re-entrant completion), so skip spontaneous completion to avoid
@@ -206,7 +206,9 @@ class EventManager final : NonMovable {
     }
 
     void ProcessPollEvents();
-    wgpu::WaitStatus WaitAny(Span<FutureWaitInfo> infos, uint64_t timeoutNS);
+    wgpu::WaitStatus ValidateWaitAny(size_t count, uint64_t timeoutNS) const;
+    bool HasAnyCompletedOrReady(Span<const FutureWaitInfo> infos) const;
+    wgpu::WaitStatus PollWaitAny(Span<FutureWaitInfo> infos);
 
   private:
     const size_t mTimedWaitAnyMaxCount = 0;
@@ -215,10 +217,9 @@ class EventManager final : NonMovable {
 
     // Tracks all kinds of events (for both WaitAny and ProcessEvents). We use an ordered map so
     // that in most cases, event ordering is already implicit when we iterate the map. (Not true for
-    // WaitAny though because the user could specify the FutureIDs out of order.) The condition
-    // variable is used in order to implement timed WaitAny and should notify anytime that the map
-    // or any event state inside the map has changed.
-    MutexCondVarProtected<EventMap> mTrackedEvents;
+    // WaitAny though because the user could specify the FutureIDs out of order.) Timed WaitAny
+    // sleeps on Client's condvar.
+    MutexProtected<EventMap> mTrackedEvents;
     std::atomic<FutureID> mNextFutureID = 1;
 };
 
