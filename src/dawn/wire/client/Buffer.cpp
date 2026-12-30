@@ -39,7 +39,6 @@
 #include "src/dawn/wire/client/Device.h"
 #include "src/dawn/wire/client/EventManager.h"
 #include "src/utils/compiler.h"
-#include "src/utils/non_copyable.h"
 #include "src/utils/numeric.h"
 
 namespace dawn::wire::client {
@@ -72,22 +71,31 @@ MemoryHandleUse GetMemoryHandleUse(const BufferDescriptor* descriptor) {
 
 }  // anonymous namespace
 
-// Destroy the client MemoryHandle strictly after teardown commands are serialized so an
-// intermediate command-buffer flush cannot release shared memory early.
-struct PostSerializeBufferDestroyCmd : public NonCopyable {
+// Release the client MemoryHandle and trigger any spontaneous MapAsync abort callback strictly
+// after teardown commands are serialized, so an intermediate command-buffer flush cannot release
+// shared memory early and callbacks cannot serialize commands ahead of the teardown command.
+struct PostSerializeBufferDestroyCmd {
     std::shared_ptr<MemoryTransferService::MemoryHandle> memoryHandle;
+    EventManager::ReadyEventResult pendingMapAbort;
 };
 template <>
 struct PostSerializeCommand<BufferDestroyCmd> {
-    void operator()(PostSerializeBufferDestroyCmd&& args) const { args.memoryHandle.reset(); }
+    void operator()(PostSerializeBufferDestroyCmd args) const {
+        args.memoryHandle.reset();
+        DAWN_CHECK(std::move(args.pendingMapAbort).IntoResult() == WireResult::Success);
+    }
 };
 
-struct PostSerializeBufferUnmapCmd : public NonCopyable {
+struct PostSerializeBufferUnmapCmd {
     std::shared_ptr<MemoryTransferService::MemoryHandle> memoryHandle;
+    EventManager::ReadyEventResult pendingMapAbort;
 };
 template <>
 struct PostSerializeCommand<BufferUnmapCmd> {
-    void operator()(PostSerializeBufferUnmapCmd&& args) const { args.memoryHandle.reset(); }
+    void operator()(PostSerializeBufferUnmapCmd args) const {
+        args.memoryHandle.reset();
+        DAWN_CHECK(std::move(args.pendingMapAbort).IntoResult() == WireResult::Success);
+    }
 };
 
 class Buffer::MapAsyncEvent : public TrackedEvent {
@@ -116,13 +124,14 @@ class Buffer::MapAsyncEvent : public TrackedEvent {
         };
 
         return mBuffer->mState.Use([&](auto state) {
-            // If we got a failure status, we always override the last one. Note that this can lead
-            // to some indeterministic results since the server and the user could race different
-            // non-success results. That said, given that it's a non-success result, the race only
-            // determines what the user sees as the error message and status.
+            // If we got a failure status, we override the last one except that a client-side
+            // Aborted takes precedence over late server failures.
             if (status != wgpu::MapAsyncStatus::Success) {
-                mStatus = status;
-                mMessage = message;
+                if (status == wgpu::MapAsyncStatus::Aborted ||
+                    mStatus != wgpu::MapAsyncStatus::Aborted) {
+                    mStatus = status;
+                    mMessage = message;
+                }
                 return WireResult::Success;
             }
 
@@ -342,31 +351,30 @@ void Buffer::DeleteThis() {
 }
 
 void Buffer::WillDropLastExternalRef() {
-    SetFutureStatus(wgpu::MapAsyncStatus::Aborted,
-                    "Buffer was destroyed before mapping was resolved.");
+    // Consume the returned ReadyEventResult after mState is released.
+    DAWN_CHECK(mState
+                   .Use([&](auto state) {
+                       return AbortMapAsync(state,
+                                            "Buffer was destroyed before mapping was resolved.");
+                   })
+                   .IntoResult() == WireResult::Success);
 }
 
 ObjectType Buffer::GetObjectType() const {
     return ObjectType::Buffer;
 }
 
-void Buffer::SetFutureStatus(wgpu::MapAsyncStatus status, std::string_view message) {
-    auto futureID = mState.Use([&](auto state) -> std::optional<FutureID> {
-        if (!state->pendingMapRequest) {
-            return std::nullopt;
-        }
-
-        FutureID result = state->pendingMapRequest->futureID;
-        state->pendingMapRequest = std::nullopt;
-        return result;
-    });
-
-    if (!futureID) {
-        return;
+EventManager::ReadyEventResult Buffer::AbortMapAsync(GuardedState& state,
+                                                     std::string_view message) {
+    if (!state->pendingMapRequest) {
+        return WireResult::Success;
     }
-    WireResult wireStatus =
-        GetEventManager().SetFutureReady<MapAsyncEvent>(*futureID, status, message).IntoResult();
-    DAWN_CHECK(wireStatus == WireResult::Success);
+
+    FutureID futureID = state->pendingMapRequest->futureID;
+    state->pendingMapRequest = std::nullopt;
+
+    return GetEventManager().SetFutureReady<MapAsyncEvent>(futureID, wgpu::MapAsyncStatus::Aborted,
+                                                           message);
 }
 
 Future Buffer::APIMapAsync(wgpu::MapMode mode,
@@ -494,9 +502,8 @@ void Buffer::APIUnmap() {
     Client* client = GetClient();
 
     BufferUpdateMappedDataCmd cmd{};
-    std::shared_ptr<MemoryTransferService::MemoryHandle> memoryHandle;
-
-    mState.Use([&](auto state) {
+    PostSerializeBufferUnmapCmd postArgs = mState.Use([&](auto state) {
+        std::shared_ptr<MemoryTransferService::MemoryHandle> memoryHandle;
         if (state->IsMappedForWriting()) {
             // Writes need to be flushed before Unmap is sent. Unmap calls all associated
             // in-flight callbacks which may read the updated data.
@@ -521,49 +528,50 @@ void Buffer::APIUnmap() {
         state->mappedState = MapState::Unmapped;
         state->mappedOffset = 0;
         state->mappedSize = 0;
+
+        return PostSerializeBufferUnmapCmd{
+            .memoryHandle = std::move(memoryHandle),
+            .pendingMapAbort =
+                AbortMapAsync(state, "Buffer was unmapped before mapping was resolved."),
+        };
     });
 
-    if (memoryHandle) {
-        client->SerializeCommand(std::move(cmd),
-                                 // Extensions to replace fields skipped by skip_serialize.
-                                 CommandExtension<&BufferUpdateMappedDataCmd::dataUpdateInfo>{
-                                     memoryHandle->GetSerializeDataUpdateSize(cmd.offset, cmd.size),
-                                     [&](Span<volatile std::byte> serializeBuffer) {
-                                         memoryHandle->SerializeDataUpdate(serializeBuffer,
-                                                                           cmd.offset, cmd.size);
-                                     }});
+    if (postArgs.memoryHandle) {
+        client->SerializeCommand(
+            std::move(cmd),
+            // Extensions to replace fields skipped by skip_serialize.
+            CommandExtension<&BufferUpdateMappedDataCmd::dataUpdateInfo>{
+                postArgs.memoryHandle->GetSerializeDataUpdateSize(cmd.offset, cmd.size),
+                [&](Span<volatile std::byte> serializeBuffer) {
+                    postArgs.memoryHandle->SerializeDataUpdate(serializeBuffer, cmd.offset,
+                                                               cmd.size);
+                }});
     }
-
-    SetFutureStatus(wgpu::MapAsyncStatus::Aborted,
-                    "Buffer was unmapped before mapping was resolved.");
 
     BufferUnmapCmd unmapCmd{};
     unmapCmd.self = ToAPI(this);
-    PostSerializeBufferUnmapCmd postArgs;
-    postArgs.memoryHandle = std::move(memoryHandle);
     client->SerializeCommand(std::move(unmapCmd), std::move(postArgs));
 }
 
 void Buffer::APIDestroy() {
     Client* client = GetClient();
 
-    // Remove the current mapping, keeping the MemoryHandle alive until after BufferDestroyCmd is
-    // serialized so an intermediate flush cannot release the memory early.
-    std::shared_ptr<MemoryTransferService::MemoryHandle> memoryHandle;
-    mState.Use([&](auto state) {
+    // Remove the current mapping, keeping the MemoryHandle alive and deferring any spontaneous
+    // MapAsync abort callback until after BufferDestroyCmd is serialized.
+    PostSerializeBufferDestroyCmd postArgs = mState.Use([&](auto state) {
         state->mappedOffset = 0;
         state->mappedSize = 0;
         state->mappedData = {};
         state->mappedState = MapState::Unmapped;
-        memoryHandle = std::exchange(state->memoryHandle, nullptr);
+        return PostSerializeBufferDestroyCmd{
+            .memoryHandle = std::exchange(state->memoryHandle, nullptr),
+            .pendingMapAbort =
+                AbortMapAsync(state, "Buffer was destroyed before mapping was resolved."),
+        };
     });
-    SetFutureStatus(wgpu::MapAsyncStatus::Aborted,
-                    "Buffer was destroyed before mapping was resolved.");
 
     BufferDestroyCmd cmd{};
     cmd.self = ToAPI(this);
-    PostSerializeBufferDestroyCmd postArgs;
-    postArgs.memoryHandle = std::move(memoryHandle);
     client->SerializeCommand(std::move(cmd), std::move(postArgs));
 }
 

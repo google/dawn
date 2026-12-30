@@ -1228,5 +1228,78 @@ TEST_P(WireBufferMappingTests, UnmapDropsLastRefInSpontaneousAbortCallback) {
     FlushClient();
 }
 
+// Verify that BufferUnmapCmd is serialized before a spontaneous MapAsync abort callback runs so
+// commands issued inside the callback (such as a new MapAsync) arrive after BufferUnmap.
+TEST_P(WireBufferMappingTests, UnmapSerializesBeforeSpontaneousAbortCallback) {
+    if (!IsSpontaneous()) {
+        GTEST_SKIP() << "Spontaneous callbacks required for this test.";
+    }
+
+    wgpu::MapMode mapMode = GetMapMode();
+    MapAsync(mapMode, 0, kBufferSize);
+    EXPECT_CALL(
+        api, OnBufferMapAsync(apiBuffer, static_cast<WGPUMapMode>(mapMode), 0, kBufferSize, _, _))
+        .Times(1);
+    FlushClient();
+
+    ExpectWireCallbacksWhen([&](auto& mockCb) {
+        EXPECT_CALL(mockCb, Call(wgpu::MapAsyncStatus::Aborted,
+                                 SizedString("Buffer was unmapped before mapping was resolved.")))
+            .WillOnce([&] { MapAsync(mapMode, 0, kBufferSize); });
+
+        buffer.Unmap();
+    });
+
+    {
+        InSequence sequence;
+        EXPECT_CALL(api, BufferUnmap(apiBuffer)).Times(1);
+        EXPECT_CALL(api, OnBufferMapAsync(apiBuffer, static_cast<WGPUMapMode>(mapMode), 0,
+                                          kBufferSize, _, _))
+            .WillOnce(WithArg<5>([&](WGPUFuture future) {
+                api.CallBufferMapAsyncCallback(apiBuffer, WGPUMapAsyncStatus_Success,
+                                               kEmptyOutputStringView, future);
+            }));
+        if (mapMode & wgpu::MapMode::Read) {
+            ExpectMappedRangeCall();
+        }
+    }
+    FlushClient();
+
+    ExpectWireCallbacksWhen([&](auto& mockCb) {
+        EXPECT_CALL(mockCb, Call(wgpu::MapAsyncStatus::Success, _)).Times(1);
+        FlushCallbacks();
+    });
+}
+
+// Verify that BufferDestroyCmd is serialized before a spontaneous MapAsync abort callback runs so
+// commands issued inside the callback arrive after BufferDestroy.
+TEST_P(WireBufferMappingTests, DestroySerializesBeforeSpontaneousAbortCallback) {
+    if (!IsSpontaneous()) {
+        GTEST_SKIP() << "Spontaneous callbacks required for this test.";
+    }
+
+    wgpu::MapMode mapMode = GetMapMode();
+    MapAsync(mapMode, 0, kBufferSize);
+    EXPECT_CALL(
+        api, OnBufferMapAsync(apiBuffer, static_cast<WGPUMapMode>(mapMode), 0, kBufferSize, _, _))
+        .Times(1);
+    FlushClient();
+
+    ExpectWireCallbacksWhen([&](auto& mockCb) {
+        EXPECT_CALL(mockCb, Call(wgpu::MapAsyncStatus::Aborted,
+                                 SizedString("Buffer was destroyed before mapping was resolved.")))
+            .WillOnce([&] { buffer.Unmap(); });
+
+        buffer.Destroy();
+    });
+
+    {
+        InSequence sequence;
+        EXPECT_CALL(api, BufferDestroy(apiBuffer)).Times(1);
+        EXPECT_CALL(api, BufferUnmap(apiBuffer)).Times(1);
+    }
+    FlushClient();
+}
+
 }  // anonymous namespace
 }  // namespace dawn::wire

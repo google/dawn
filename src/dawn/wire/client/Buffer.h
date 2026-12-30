@@ -39,6 +39,7 @@
 #include "src/dawn/common/MutexProtected.h"
 #include "src/dawn/common/Ref.h"
 #include "src/dawn/common/RefCountedWithExternalCount.h"
+#include "src/dawn/wire/client/EventManager.h"
 #include "src/dawn/wire/client/ObjectBase.h"
 #include "src/utils/span.h"
 
@@ -115,8 +116,10 @@ class Buffer final : public RefCountedWithExternalCount<ObjectWithEventsBase> {
 
     void WillDropLastExternalRef() override;
 
-    // Prepares the callbacks to be called and potentially calls them.
-    void SetFutureStatus(wgpu::MapAsyncStatus status, std::string_view message);
+    // Aborts any pending MapAsync event and returns a ReadyEventResult that runs any
+    // AllowSpontaneous callback when consumed via IntoResult().
+    [[nodiscard]] EventManager::ReadyEventResult AbortMapAsync(GuardedState& state,
+                                                               std::string_view message);
 
     void FreeMappedData(GuardedState& state);
 

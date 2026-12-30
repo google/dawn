@@ -115,6 +115,7 @@ class EventManager final : NonMovable {
     // WireResult nor spontaneous completion is accidentally ignored.
     class [[nodiscard]] ReadyEventResult : dawn::NonCopyable {
       public:
+        explicit(false) ReadyEventResult(WireResult result);
         ReadyEventResult(ReadyEventResult&& other);
         ReadyEventResult& operator=(ReadyEventResult&& other);
         ~ReadyEventResult();
@@ -124,7 +125,6 @@ class EventManager final : NonMovable {
 
       private:
         friend class EventManager;
-        explicit ReadyEventResult(WireResult result);
         ReadyEventResult(WireResult result,
                          EventManager* eventManager,
                          FutureID futureID,
