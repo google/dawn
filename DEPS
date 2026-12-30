@@ -845,7 +845,7 @@ deps = {
 
   # V8 and its dependencies for standalone builds.
   'third_party/v8/src': {
-    'url': '{chromium_git}/v8/v8.git@49b56c37929648d82c9aae8819646c1eb019bbaa',
+    'url': '{chromium_git}/v8/v8.git@b3a4945865fa1481b7e4250e901172200bab890a',
     'condition': 'dawn_standalone and checkout_v8',
   },
 
