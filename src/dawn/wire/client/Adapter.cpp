@@ -84,8 +84,9 @@ class RequestDeviceEvent : public TrackedEvent {
         if (mCallback) {
             Ref<Device> device = mDevice;
             mCallback(ToAPI(mStatus),
-                      mStatus == wgpu::RequestDeviceStatus::Success ? ReturnToAPI(std::move(device))
-                                                                    : nullptr,
+                      mStatus == wgpu::RequestDeviceStatus::Success
+                          ? ToAPI(ReturnToAPI(std::move(device)))
+                          : nullptr,
                       ToOutputStringView(mMessage), userdata1, userdata2);
         }
 
@@ -325,7 +326,7 @@ WireResult Client::DoAdapterRequestDeviceCallback(Ref<Instance> instance,
 
 Instance* Adapter::APIGetInstance() const {
     Ref<Instance> instance = GetInstance();
-    return ReturnToAPI2(std::move(instance));
+    return ReturnToAPI(std::move(instance));
 }
 
 Device* Adapter::APICreateDevice(const DeviceDescriptor*) {

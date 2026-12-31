@@ -133,7 +133,7 @@ ShaderModule* ShaderModule::Create(Device* device, const ShaderModuleDescriptor*
         cmd.errorMessage = ToOutputStringView(errorMessage);
         cmd.result = shaderModule->GetWireHandle(client);
         client->SerializeCommand(std::move(cmd));
-        return ReturnToAPI2(std::move(shaderModule));
+        return ReturnToAPI(std::move(shaderModule));
     }
 
     const ChainedStruct** last = &desc.nextInChain;
@@ -148,7 +148,7 @@ ShaderModule* ShaderModule::Create(Device* device, const ShaderModuleDescriptor*
     cmd.descriptor = ToWireCmd(&desc);
     cmd.result = shaderModule->GetWireHandle(client);
     client->SerializeCommand(std::move(cmd));
-    return ReturnToAPI2(std::move(shaderModule));
+    return ReturnToAPI(std::move(shaderModule));
 }
 
 class ShaderModule::CompilationInfoEvent final : public TrackedEvent {

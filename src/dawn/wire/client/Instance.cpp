@@ -94,7 +94,7 @@ class RequestAdapterEvent : public TrackedEvent {
         if (mCallback) {
             mCallback(ToAPI(mStatus),
                       mStatus == wgpu::RequestAdapterStatus::Success
-                          ? ReturnToAPI(std::move(mAdapter))
+                          ? ToAPI(ReturnToAPI(std::move(mAdapter)))
                           : nullptr,
                       ToOutputStringView(mMessage), userdata1, userdata2);
         }

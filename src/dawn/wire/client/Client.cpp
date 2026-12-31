@@ -107,7 +107,7 @@ ReservedBuffer Client::ReserveBuffer(Device* device, const BufferDescriptor* des
     ReservedBuffer result;
     result.handle = buffer->GetWireHandle(this);
     result.deviceHandle = device->GetWireHandle(this);
-    result.buffer = ToAPI(ReturnToAPI2(std::move(buffer)));
+    result.buffer = ToAPI(ReturnToAPI(std::move(buffer)));
     return result;
 }
 
@@ -117,7 +117,7 @@ ReservedTexture Client::ReserveTexture(Device* device, const TextureDescriptor* 
     ReservedTexture result;
     result.handle = texture->GetWireHandle(this);
     result.deviceHandle = device->GetWireHandle(this);
-    result.texture = ToAPI(ReturnToAPI2(std::move(texture)));
+    result.texture = ToAPI(ReturnToAPI(std::move(texture)));
     return result;
 }
 
@@ -128,7 +128,7 @@ ReservedSurface Client::ReserveSurface(Instance* instance,
     ReservedSurface result;
     result.handle = surface->GetWireHandle(this);
     result.instanceHandle = instance->GetWireHandle(this);
-    result.surface = ToAPI(ReturnToAPI2(std::move(surface)));
+    result.surface = ToAPI(ReturnToAPI(std::move(surface)));
     return result;
 }
 
@@ -141,7 +141,7 @@ ReservedInstance Client::ReserveInstance(const InstanceDescriptor* descriptor) {
 
     ReservedInstance result;
     result.handle = instance->GetWireHandle(this);
-    result.instance = ToAPI(ReturnToAPI2(std::move(instance)));
+    result.instance = ToAPI(ReturnToAPI(std::move(instance)));
     return result;
 }
 

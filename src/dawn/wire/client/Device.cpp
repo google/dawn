@@ -156,7 +156,7 @@ class CreatePipelineEventBase : public TrackedEvent {
 
         mCallback(ToAPI(mStatus),
                   mStatus == wgpu::CreatePipelineAsyncStatus::Success
-                      ? ReturnToAPI(std::move(mPipeline))
+                      ? ToAPI(ReturnToAPI(std::move(mPipeline)))
                       : nullptr,
                   ToOutputStringView(mMessage), userdata1, userdata2);
     }
@@ -425,12 +425,12 @@ Texture* Device::APICreateErrorTexture(const TextureDescriptor* descriptor) {
 
 Adapter* Device::APIGetAdapter() const {
     Ref<Adapter> adapter = mAdapter;
-    return ReturnToAPI2(std::move(adapter));
+    return ReturnToAPI(std::move(adapter));
 }
 
 Queue* Device::APIGetQueue() {
     Ref<Queue> queue = GetQueue();
-    return ReturnToAPI2(std::move(queue));
+    return ReturnToAPI(std::move(queue));
 }
 
 template <typename Event, typename Cmd, typename CallbackInfo, typename Descriptor>

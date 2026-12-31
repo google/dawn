@@ -47,7 +47,7 @@ Texture* Texture::Create(Device* device, const TextureDescriptor* descriptor) {
 
     wireClient->SerializeCommand(std::move(cmd));
 
-    return ReturnToAPI2(std::move(texture));
+    return ReturnToAPI(std::move(texture));
 }
 
 // static
@@ -61,7 +61,7 @@ Texture* Texture::CreateError(Device* device, const TextureDescriptor* descripto
     cmd.result = texture->GetWireHandle(client);
     client->SerializeCommand(std::move(cmd));
 
-    return ReturnToAPI2(std::move(texture));
+    return ReturnToAPI(std::move(texture));
 }
 
 Texture::Texture(const ObjectBaseParams& params,

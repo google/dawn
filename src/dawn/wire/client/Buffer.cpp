@@ -306,7 +306,7 @@ Buffer* Buffer::Create(Device* device, const BufferDescriptor* descriptor) {
                 }
             }});
 
-    return ReturnToAPI2(std::move(buffer));
+    return ReturnToAPI(std::move(buffer));
 }
 
 // static
@@ -329,7 +329,7 @@ Buffer* Buffer::CreateError(Device* device, const BufferDescriptor* descriptor) 
     cmd.result = buffer->GetWireHandle(client);
     client->SerializeCommand(std::move(cmd));
 
-    return ReturnToAPI2(std::move(buffer));
+    return ReturnToAPI(std::move(buffer));
 }
 
 Buffer::Buffer(const ObjectBaseParams& params,

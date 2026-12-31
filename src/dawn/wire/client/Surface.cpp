@@ -139,7 +139,7 @@ void Surface::APIGetCurrentTexture(SurfaceTexture* surfaceTexture) {
     wireClient->SerializeCommand(std::move(cmd));
 
     surfaceTexture->status = wgpu::SurfaceGetCurrentTextureStatus::SuccessOptimal;
-    surfaceTexture->texture = ReturnToAPI2(std::move(texture));
+    surfaceTexture->texture = ReturnToAPI(std::move(texture));
 }
 
 void APISurfaceCapabilitiesFreeMembers(WGPUSurfaceCapabilities capabilities) {

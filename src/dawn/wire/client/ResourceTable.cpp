@@ -54,7 +54,7 @@ ResourceTable* ResourceTable::Create(Device* device, const ResourceTableDescript
 
     wireClient->SerializeCommand(std::move(cmd));
 
-    return ReturnToAPI2(std::move(table));
+    return ReturnToAPI(std::move(table));
 }
 
 ResourceTable::ResourceTable(const ObjectBaseParams& params,
