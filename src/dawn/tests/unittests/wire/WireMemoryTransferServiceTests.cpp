@@ -478,6 +478,26 @@ TEST_P(WireMemoryTransferServiceBufferHandleTests, DestroyDestroysServerHandleOn
     FlushClient();
 }
 
+// Verify that flushing as soon as releasing the last buffer reference destroys the client
+// MemoryHandle also destroys the server MemoryHandle (modeling a MemoryTransferService that
+// reclaims memory on flush).
+TEST_P(WireMemoryTransferServiceBufferHandleTests, ReleaseDestroysServerHandleOnFlush) {
+    WGPUBuffer apiBuffer;
+    wgpu::Buffer buffer;
+    MockClientMemoryHandle* clientHandle;
+    MockServerMemoryHandle* serverHandle;
+    std::tie(apiBuffer, buffer, clientHandle, serverHandle) = CreateValidBuffer();
+
+    bool serverHandleDestroyed = false;
+    EXPECT_CALL(*serverHandle, Destroy).WillOnce([&] { serverHandleDestroyed = true; });
+    EXPECT_CALL(api, BufferRelease(apiBuffer)).Times(1);
+    EXPECT_CALL(*clientHandle, Destroy).WillOnce([&] {
+        FlushClient();
+        EXPECT_TRUE(serverHandleDestroyed);
+    });
+    buffer = nullptr;
+}
+
 // Test handle(s) creation failure.
 TEST_P(WireMemoryTransferServiceBufferHandleTests, CreationFailure) {
     ExpectHandleCreation(false);

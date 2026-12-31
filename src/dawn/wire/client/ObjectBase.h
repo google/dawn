@@ -67,7 +67,9 @@ class ObjectBase : public RefCounted {
     Client* GetClient() const;
 
   protected:
-    void DeleteThis() override;
+    // Final so subclasses cannot free resources (such as MemoryHandles) before Unregister()
+    // serializes UnregisterObjectCmd.
+    void DeleteThis() final;
 
   private:
     raw_ptr<Client> mClient;

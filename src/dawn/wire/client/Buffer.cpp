@@ -345,11 +345,6 @@ Buffer::Buffer(const ObjectBaseParams& params,
            wgpu::BufferUsage::None)),
       mDevice(device) {}
 
-void Buffer::DeleteThis() {
-    mState.Use([&](auto state) { FreeMappedData(state); });
-    ObjectWithEventsBase::DeleteThis();
-}
-
 void Buffer::WillDropLastExternalRef() {
     // Consume the returned ReadyEventResult after mState is released.
     DAWN_CHECK(mState
@@ -599,14 +594,6 @@ wgpu::BufferMapState Buffer::APIGetMapState() const {
         }
         DAWN_UNREACHABLE();
     });
-}
-
-void Buffer::FreeMappedData(GuardedState& state) {
-    state->mappedOffset = 0;
-    state->mappedSize = 0;
-    state->mappedData = {};
-    state->memoryHandle = nullptr;
-    state->mappedState = MapState::Unmapped;
 }
 
 bool Buffer::State::IsMappedForReading() const {

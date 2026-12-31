@@ -56,7 +56,6 @@ class Buffer final : public RefCountedWithExternalCount<ObjectWithEventsBase> {
            Ref<Instance> instance,
            Device* device,
            const BufferDescriptor* descriptor);
-    void DeleteThis() override;
 
     ObjectType GetObjectType() const override;
 
@@ -106,11 +105,12 @@ class Buffer final : public RefCountedWithExternalCount<ObjectWithEventsBase> {
         MapState mappedState = MapState::Unmapped;
         std::optional<MapRequest> pendingMapRequest = std::nullopt;
 
+        // `mappedData` points into `memoryHandle`, so `memoryHandle` must be declared first to
+        // outlive `mappedData` during destruction.
+        std::shared_ptr<MemoryTransferService::MemoryHandle> memoryHandle = nullptr;
         RawSpan<std::byte> mappedData = {};
         size_t mappedOffset = 0;
         size_t mappedSize = 0;
-
-        std::shared_ptr<MemoryTransferService::MemoryHandle> memoryHandle = nullptr;
     };
     using GuardedState = MutexRecursiveProtected<State>::Usage;
 
@@ -120,8 +120,6 @@ class Buffer final : public RefCountedWithExternalCount<ObjectWithEventsBase> {
     // AllowSpontaneous callback when consumed via IntoResult().
     [[nodiscard]] EventManager::ReadyEventResult AbortMapAsync(GuardedState& state,
                                                                std::string_view message);
-
-    void FreeMappedData(GuardedState& state);
 
     const uint64_t mSize = 0;
     const wgpu::BufferUsage mUsage;
