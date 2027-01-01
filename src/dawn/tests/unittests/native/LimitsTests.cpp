@@ -28,11 +28,19 @@
 #include <gtest/gtest.h>
 
 #include <unordered_set>
+#include <utility>
 
 #include "src/dawn/common/Constants.h"
 #include "src/dawn/common/Math.h"
+#include "src/dawn/native/Adapter.h"
 #include "src/dawn/native/ChainUtils.h"
+#include "src/dawn/native/Device.h"
+#include "src/dawn/native/Instance.h"
 #include "src/dawn/native/Limits.h"
+#include "src/dawn/native/PhysicalDevice.h"
+#include "src/dawn/native/Toggles.h"
+#include "src/dawn/native/null/DeviceNull.h"
+#include "src/utils/span.h"
 
 namespace dawn::native {
 namespace {
@@ -728,6 +736,153 @@ TEST(Limits, FixupDeviceLimits) {
         EXPECT_EQ(limits.compat.maxStorageTexturesInFragmentStage, 5u);
         EXPECT_EQ(limits.compat.maxStorageTexturesInVertexStage, 6u);
         EXPECT_EQ(limits.v1.maxStorageTexturesPerShaderStage, 6u);
+    }
+}
+
+// A physical device that supports everything the core feature level requires, except that it only
+// has room for 14 inter-stage shader variables. This is what the Vulkan backend reports for ImgTec
+// GPUs with 64 vertex output components when vulkan_relax_max_inter_stage_shader_variables is
+// enabled.
+class PhysicalDeviceWithRelaxedInterStageShaderVariables final : public PhysicalDeviceBase {
+  public:
+    static constexpr uint32_t kMaxInterStageShaderVariables = 14;
+
+    explicit PhysicalDeviceWithRelaxedInterStageShaderVariables(InstanceBase* instance)
+        : PhysicalDeviceBase(instance, wgpu::BackendType::Null) {}
+
+    bool SupportsExternalImages() const override { return false; }
+
+    bool SupportsFeatureLevel(wgpu::FeatureLevel featureLevel) const override { return true; }
+
+    void SetupBackendAdapterToggles(dawn::platform::Platform* platform,
+                                    TogglesState* adapterToggles) const override {}
+
+    void SetupBackendDeviceToggles(dawn::platform::Platform* platform,
+                                   const FeaturesSet& requiredFeatures,
+                                   TogglesState* deviceToggles) const override {}
+
+    void PopulateBackendProperties(UnpackedPtr<AdapterInfo>& info,
+                                   const TogglesState& adapterToggles) const override {}
+
+    ResultOrError<PhysicalDeviceSurfaceCapabilities> GetSurfaceCapabilities(
+        const Surface* surface) const override {
+        return PhysicalDeviceSurfaceCapabilities{};
+    }
+
+  private:
+    ResultOrError<Ref<DeviceBase>> CreateDeviceImpl(
+        AdapterBase* adapter,
+        const UnpackedPtr<DeviceDescriptor>& descriptor,
+        const TogglesState& deviceToggles,
+        Ref<DeviceBase::DeviceLostEvent>&& lostEvent) override {
+        return null::Device::Create(adapter, descriptor, deviceToggles, std::move(lostEvent));
+    }
+
+    MaybeError InitializeImpl() override { return {}; }
+
+    void InitializeSupportedFeaturesImpl() override {}
+
+    MaybeError InitializeSupportedLimitsImpl(CombinedLimits* limits) override {
+        GetDefaultLimitsForSupportedFeatureLevel(limits);
+        limits->v1.maxInterStageShaderVariables = kMaxInterStageShaderVariables;
+        return {};
+    }
+
+    FeatureValidationResult ValidateFeatureSupportedWithTogglesImpl(
+        wgpu::FeatureName feature,
+        const TogglesState& toggles) const override {
+        return FeatureValidationResult();
+    }
+};
+
+class RelaxedMaxInterStageShaderVariablesTests : public testing::Test {
+  protected:
+    static constexpr uint32_t kRelaxedLimit =
+        PhysicalDeviceWithRelaxedInterStageShaderVariables::kMaxInterStageShaderVariables;
+
+    void SetUp() override {
+        static constexpr const char* kToggle = "vulkan_relax_max_inter_stage_shader_variables";
+        static constexpr auto kMultipleDevicesPerAdapter =
+            wgpu::InstanceFeatureName::MultipleDevicesPerAdapter;
+
+        DawnTogglesDescriptor togglesDesc;
+        togglesDesc.enabledToggles = SpanFromRef(kToggle);
+        InstanceDescriptor instanceDesc = {};
+        instanceDesc.nextInChain = &togglesDesc;
+        instanceDesc.requiredFeatures = SpanFromRef(kMultipleDevicesPerAdapter);
+        mInstance = AcquireRef(APICreateInstance(&instanceDesc));
+        ASSERT_TRUE(mInstance->GetTogglesState().IsEnabled(
+            Toggle::VulkanRelaxMaxInterStageShaderVariables));
+
+        mPhysicalDevice =
+            AcquireRef(new PhysicalDeviceWithRelaxedInterStageShaderVariables(mInstance.Get()));
+        ASSERT_TRUE(mPhysicalDevice->Initialize().IsSuccess());
+    }
+
+    // Creates the adapter like InstanceBase::CreateAdapter() does, inheriting the instance toggles.
+    Ref<AdapterBase> CreateAdapter(wgpu::FeatureLevel featureLevel) {
+        TogglesState adapterToggles(ToggleStage::Adapter);
+        adapterToggles.InheritFrom(mInstance->GetTogglesState());
+        return AcquireRef(new AdapterBase(mInstance.Get(), mPhysicalDevice, featureLevel,
+                                          adapterToggles, wgpu::PowerPreference::Undefined));
+    }
+
+    Ref<InstanceBase> mInstance;
+    Ref<PhysicalDeviceBase> mPhysicalDevice;
+};
+
+// Test that a device created without required limits doesn't get the default
+// maxInterStageShaderVariables, which is more than what the adapter supports.
+TEST_F(RelaxedMaxInterStageShaderVariablesTests, DefaultLimits) {
+    for (wgpu::FeatureLevel featureLevel :
+         {wgpu::FeatureLevel::Core, wgpu::FeatureLevel::Compatibility}) {
+        Ref<AdapterBase> adapter = CreateAdapter(featureLevel);
+        EXPECT_EQ(adapter->GetLimits().v1.maxInterStageShaderVariables, kRelaxedLimit);
+
+        DeviceDescriptor descriptor = {};
+        Ref<DeviceBase> device = AcquireRef(adapter->APICreateDevice(&descriptor));
+        ASSERT_NE(device, nullptr);
+        EXPECT_EQ(device->GetLimits().v1.maxInterStageShaderVariables, kRelaxedLimit);
+    }
+}
+
+// Test that a device created with the limits of its adapter doesn't get the default
+// maxInterStageShaderVariables, which is more than what the adapter supports.
+TEST_F(RelaxedMaxInterStageShaderVariablesTests, AdapterLimitsRequired) {
+    for (wgpu::FeatureLevel featureLevel :
+         {wgpu::FeatureLevel::Core, wgpu::FeatureLevel::Compatibility}) {
+        Ref<AdapterBase> adapter = CreateAdapter(featureLevel);
+
+        Limits requiredLimits;
+        ASSERT_EQ(adapter->APIGetLimits(&requiredLimits), wgpu::Status::Success);
+        ASSERT_EQ(requiredLimits.maxInterStageShaderVariables, kRelaxedLimit);
+
+        DeviceDescriptor descriptor = {};
+        descriptor.requiredLimits = &requiredLimits;
+        Ref<DeviceBase> device = AcquireRef(adapter->APICreateDevice(&descriptor));
+        ASSERT_NE(device, nullptr);
+        EXPECT_EQ(device->GetLimits().v1.maxInterStageShaderVariables, kRelaxedLimit);
+    }
+}
+
+// Test that requiring the default maxInterStageShaderVariables fails, as the adapter doesn't
+// support it.
+TEST_F(RelaxedMaxInterStageShaderVariablesTests, DefaultLimitRequired) {
+    for (wgpu::FeatureLevel featureLevel :
+         {wgpu::FeatureLevel::Core, wgpu::FeatureLevel::Compatibility}) {
+        Ref<AdapterBase> adapter = CreateAdapter(featureLevel);
+
+        CombinedLimits defaultLimits;
+        GetDefaultLimits(&defaultLimits, featureLevel);
+        ASSERT_GT(defaultLimits.v1.maxInterStageShaderVariables, kRelaxedLimit);
+
+        Limits requiredLimits;
+        requiredLimits.maxInterStageShaderVariables = defaultLimits.v1.maxInterStageShaderVariables;
+
+        DeviceDescriptor descriptor = {};
+        descriptor.requiredLimits = &requiredLimits;
+        Ref<DeviceBase> device = AcquireRef(adapter->APICreateDevice(&descriptor));
+        EXPECT_EQ(device, nullptr);
     }
 }
 

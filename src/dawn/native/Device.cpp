@@ -347,6 +347,12 @@ DeviceBase::DeviceBase(AdapterBase* adapter,
     if (IsToggleEnabled(Toggle::GLLimitTextureImageUnitsTo13)) {
         LimitGLTextureImageUnits(&mLimits);
     }
+    if (IsToggleEnabled(Toggle::VulkanRelaxMaxInterStageShaderVariables)) {
+        // The adapter may support fewer inter-stage shader variables than the default limit.
+        mLimits.v1.maxInterStageShaderVariables =
+            std::min(mLimits.v1.maxInterStageShaderVariables,
+                     adapter->GetLimits().v1.maxInterStageShaderVariables);
+    }
 
     // Get texelCopyBufferRowAlignmentLimits from physical device
     mLimits.texelCopyBufferRowAlignmentLimits =
