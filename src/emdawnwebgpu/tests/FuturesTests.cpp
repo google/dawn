@@ -138,6 +138,8 @@ TEST_F(AdapterLevelTests, RequestDeviceThenDestroy) {
     device = RequestDevice(&descriptor);
 
     auto deviceLostFuture = device.GetLostFuture();
+    // A timeout must not consume the future or prevent a subsequent wait.
+    EXPECT_EQ(instance.WaitAny(deviceLostFuture, 1000000), wgpu::WaitStatus::TimedOut);
     device.Destroy();
     ASSERT_EQ(instance.WaitAny(deviceLostFuture, UINT64_MAX), wgpu::WaitStatus::Success);
     EXPECT_EQ(reason, wgpu::DeviceLostReason::Destroyed);

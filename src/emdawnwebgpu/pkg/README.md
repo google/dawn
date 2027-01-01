@@ -124,6 +124,32 @@ for any reason (you have custom bindings, you're using a pinned snapshot of
     --use-port=path/to/emdawnwebgpu_remoteport_file.py:cpp_bindings=false
     --use-port=path/to/emdawnwebgpu_pkg/emdawnwebgpu.port.py:cpp_bindings=false
 
+### Host-managed suspension
+
+Single-threaded runtimes that manage their own Wasm stacks can use
+`:host_wait=true` instead of building with `-sASYNCIFY` or `-sJSPI`. This
+option is off by default. It requires three C-linkage hooks from the host:
+
+```c
+#include <emscripten/promise.h>
+
+int em_host_suspension_supported(void);
+int em_host_can_suspend(void);
+double em_host_await_number(em_promise_t promise);
+```
+
+The first hook reports a stable runtime capability for `TimedWaitAny`.
+The second reports whether the current entry can suspend. Returning zero
+from it makes a nonzero wait fail without blocking the browser. Zero-timeout
+polls do not call the hooks.
+
+The last hook borrows an Emscripten promise, suspends the current stack, and
+returns its numeric result (zero for a wakeup) or NaN on failure. The host
+must keep the runtime alive, allow the browser event loop to run while
+suspended, and restore the calling stack before returning.
+Emdawnwebgpu owns the promise and handles
+timeouts, callback dispatch and cleanup.
+
 ## Embuilder
 
 If your build process needs a separate step to build the port before linking,
