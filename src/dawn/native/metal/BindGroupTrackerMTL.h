@@ -28,6 +28,8 @@
 #ifndef SRC_DAWN_NATIVE_METAL_BINDGROUPTRACKERMTL_H_
 #define SRC_DAWN_NATIVE_METAL_BINDGROUPTRACKERMTL_H_
 
+#include <array>
+#include <bit>
 #include <utility>
 
 #include "src/dawn/common/MatchVariant.h"
@@ -64,6 +66,7 @@ class BindGroupTracker : public BindGroupTrackerBase<true> {
         }
 
         PipelineLayout* pipelineLayout = ToBackend(mPipeline->GetLayout());
+        PerStage<PendingStageBuffers> pendingBuffers = {};
         for (BindGroupIndex index : mDirtyBindGroupsObjectChangedOrIsDynamic) {
             const auto dynamicOffsets = GetDynamicOffsets(index);
             if (mUseArgumentBuffers) {
@@ -73,8 +76,11 @@ class BindGroupTracker : public BindGroupTrackerBase<true> {
             // With argument buffers, we don't need to rebind to apply a dynamic offset.
             if (!mUseArgumentBuffers || mDirtyBindGroups[index]) {
                 ApplyBindGroup(encoder, index, ToBackend(mBindGroups[index]), dynamicOffsets,
-                               pipelineLayout);
+                               pipelineLayout, &pendingBuffers);
             }
+        }
+        if (!mUseArgumentBuffers) {
+            FlushPendingBuffers(encoder, pendingBuffers);
         }
 
         AfterApply();
@@ -83,6 +89,100 @@ class BindGroupTracker : public BindGroupTrackerBase<true> {
     void SetResourceTable(ResourceTable* resourceTable) { mResourceTable = resourceTable; }
 
   private:
+    static constexpr uint32_t kMaxMetalBufferSlots = 31;
+
+    struct PendingStageBuffers {
+        std::array<id<MTLBuffer>, kMaxMetalBufferSlots> buffers = {};
+        std::array<NSUInteger, kMaxMetalBufferSlots> offsets = {};
+        uint32_t bufferChangedMask = 0;
+        uint32_t offsetOnlyMask = 0;
+    };
+
+    void RecordBufferBinding(PendingStageBuffers* stagePending,
+                             SingleShaderStage stage,
+                             uint32_t slot,
+                             id<MTLBuffer> buffer,
+                             NSUInteger offset) {
+        DAWN_ASSERT(slot < kMaxMetalBufferSlots);
+        if (mBoundBuffers[stage][slot] == buffer) {
+            if (mBoundBufferOffsets[stage][slot] == offset) {
+                return;
+            }
+            mBoundBufferOffsets[stage][slot] = offset;
+            stagePending->offsets[slot] = offset;
+            if ((stagePending->bufferChangedMask & (1u << slot)) == 0) {
+                stagePending->offsetOnlyMask |= (1u << slot);
+            }
+        } else {
+            mBoundBuffers[stage][slot] = buffer;
+            mBoundBufferOffsets[stage][slot] = offset;
+            stagePending->buffers[slot] = buffer;
+            stagePending->offsets[slot] = offset;
+            stagePending->bufferChangedMask |= (1u << slot);
+            stagePending->offsetOnlyMask &= ~(1u << slot);
+        }
+    }
+
+    template <typename SetOffsetFn, typename SetBuffersFn>
+    static void FlushStageBuffers(const PendingStageBuffers& stagePending,
+                                  SetOffsetFn&& setOffset,
+                                  SetBuffersFn&& setBuffers) {
+        uint32_t offsetMask = stagePending.offsetOnlyMask;
+        while (offsetMask != 0) {
+            uint32_t slot = static_cast<uint32_t>(std::countr_zero(offsetMask));
+            setOffset(stagePending.offsets[slot], slot);
+            offsetMask &= ~(1u << slot);
+        }
+
+        uint32_t bufferMask = stagePending.bufferChangedMask;
+        while (bufferMask != 0) {
+            uint32_t start = static_cast<uint32_t>(std::countr_zero(bufferMask));
+            uint32_t count = static_cast<uint32_t>(std::countr_one(bufferMask >> start));
+            setBuffers(&stagePending.buffers[start], &stagePending.offsets[start], start, count);
+            uint32_t clearMask = (count >= 32) ? ~0u : (((1u << count) - 1u) << start);
+            bufferMask &= ~clearMask;
+        }
+    }
+
+    static void FlushPendingBuffers(id<MTLRenderCommandEncoder> render,
+                                    const PerStage<PendingStageBuffers>& pending) {
+        FlushStageBuffers(
+            pending[SingleShaderStage::Vertex],
+            [render](NSUInteger offset, uint32_t slot) {
+                [render setVertexBufferOffset:offset atIndex:slot];
+            },
+            [render](const id<MTLBuffer>* buffers, const NSUInteger* offsets, uint32_t start,
+                     uint32_t count) {
+                [render setVertexBuffers:buffers
+                                 offsets:offsets
+                               withRange:NSMakeRange(start, count)];
+            });
+        FlushStageBuffers(
+            pending[SingleShaderStage::Fragment],
+            [render](NSUInteger offset, uint32_t slot) {
+                [render setFragmentBufferOffset:offset atIndex:slot];
+            },
+            [render](const id<MTLBuffer>* buffers, const NSUInteger* offsets, uint32_t start,
+                     uint32_t count) {
+                [render setFragmentBuffers:buffers
+                                   offsets:offsets
+                                 withRange:NSMakeRange(start, count)];
+            });
+    }
+
+    static void FlushPendingBuffers(id<MTLComputeCommandEncoder> compute,
+                                    const PerStage<PendingStageBuffers>& pending) {
+        FlushStageBuffers(
+            pending[SingleShaderStage::Compute],
+            [compute](NSUInteger offset, uint32_t slot) {
+                [compute setBufferOffset:offset atIndex:slot];
+            },
+            [compute](const id<MTLBuffer>* buffers, const NSUInteger* offsets, uint32_t start,
+                      uint32_t count) {
+                [compute setBuffers:buffers offsets:offsets withRange:NSMakeRange(start, count)];
+            });
+    }
+
     // Handles a call to SetBindGroup, directing the commands to the correct encoder.
     // There is a single function that takes both encoders to factor code. Other approaches
     // like templates wouldn't work because the name of methods are different between the
@@ -93,10 +193,8 @@ class BindGroupTracker : public BindGroupTrackerBase<true> {
         BindGroupIndex index,
         BindGroup* group,
         ityp::span<DynamicOffsetsIndex, const BufferDynamicOffset> dynamicOffsets,
-        PipelineLayout* pipelineLayout) {
-        // TODO(crbug.com/dawn/854): Maintain buffers and offsets arrays in BindGroup
-        // so that we only have to do one setVertexBuffers and one setFragmentBuffers
-        // call here.
+        PipelineLayout* pipelineLayout,
+        PerStage<PendingStageBuffers>* pendingBuffers) {
         const auto bindingIndices = mUseArgumentBuffers
                                         ? group->GetLayout()->GetBufferIndices()
                                         : Range(group->GetLayout()->GetBindingCount());
@@ -176,28 +274,25 @@ class BindGroupTracker : public BindGroupTrackerBase<true> {
                     const id<MTLBuffer> buffer = ToBackend(binding.buffer)->GetMTLBuffer();
                     if (!mUseArgumentBuffers) {
                         NSUInteger offset = binding.offset;
-
-                        // TODO(crbug.com/dawn/854): Record bound buffer status to use
-                        // setBufferOffset to achieve better performance.
                         if (layout.hasDynamicOffset) {
                             offset += uint32_t{
                                 dynamicOffsets[BindingIndexToDynamicOffsetsIndex(bindingIndex)]};
                         }
 
                         if (hasVertStage) {
-                            [render setVertexBuffers:&buffer
-                                             offsets:&offset
-                                           withRange:NSMakeRange(vertIndex, 1)];
+                            RecordBufferBinding(&(*pendingBuffers)[SingleShaderStage::Vertex],
+                                                SingleShaderStage::Vertex, vertIndex, buffer,
+                                                offset);
                         }
                         if (hasFragStage) {
-                            [render setFragmentBuffers:&buffer
-                                               offsets:&offset
-                                             withRange:NSMakeRange(fragIndex, 1)];
+                            RecordBufferBinding(&(*pendingBuffers)[SingleShaderStage::Fragment],
+                                                SingleShaderStage::Fragment, fragIndex, buffer,
+                                                offset);
                         }
                         if (hasComputeStage) {
-                            [compute setBuffers:&buffer
-                                        offsets:&offset
-                                      withRange:NSMakeRange(computeIndex, 1)];
+                            RecordBufferBinding(&(*pendingBuffers)[SingleShaderStage::Compute],
+                                                SingleShaderStage::Compute, computeIndex, buffer,
+                                                offset);
                         }
                     }
                 },
@@ -314,9 +409,11 @@ class BindGroupTracker : public BindGroupTrackerBase<true> {
 
     raw_ptr<StorageBufferLengthTracker> mLengthTracker;
 
-    // Keep track of current texture and sampler bindings to minimize state changes even when bind
-    // groups are dirtied. If an entry is set here, it will be kept alive by refcounting, but it's
-    // also still bound in Metal so will be kept alive for that as well.
+    // Keep track of current buffer, texture and sampler bindings to minimize state changes even
+    // when bind groups are dirtied. If an entry is set here, it will be kept alive by the command
+    // buffer's resource usage tracking until recording finishes.
+    PerStage<std::array<id<MTLBuffer>, kMaxMetalBufferSlots>> mBoundBuffers = {};
+    PerStage<std::array<NSUInteger, kMaxMetalBufferSlots>> mBoundBufferOffsets = {};
     PerStage<absl::flat_hash_map<uint32_t, id<MTLTexture>>> mBoundTextures;
     PerStage<absl::flat_hash_map<uint32_t, id<MTLSamplerState>>> mBoundSamplers;
 

@@ -30,6 +30,10 @@
 #pragma allow_unsafe_buffers
 #endif
 
+#include <algorithm>
+#include <array>
+#include <iterator>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -2383,6 +2387,179 @@ TEST_P(BindGroupTests, VertexPullingDoesNotCollideWithGroup0ArgumentBuffer) {
     queue.Submit(1, &commands);
 
     EXPECT_PIXEL_RGBA8_EQ(utils::RGBA8::kGreen, renderPass.color, 1, 1);
+}
+
+// Regression test for Metal bound-buffer cache, dynamic offset fast path, contiguous batched
+// buffer binding, and vertex buffer cache across draws and multiple render passes.
+TEST_P(BindGroupTests, BufferCacheDynamicOffsetAndVertexBufferReuse) {
+    utils::BasicRenderPass renderPass = utils::CreateBasicRenderPass(device, 4, 4);
+
+    wgpu::ShaderModule module = utils::CreateShaderModule(device, R"(
+        struct Color { value : vec4f }
+        @group(0) @binding(0) var<uniform> vOffset : vec4f;
+        @group(0) @binding(1) var<uniform> c0 : Color;
+        @group(0) @binding(2) var<uniform> c1 : Color;
+        @group(0) @binding(3) var<uniform> c2 : Color;
+
+        struct VertexOut {
+            @builtin(position) pos : vec4f,
+        }
+
+        @vertex
+        fn vsMain(@location(0) pos : vec4f) -> VertexOut {
+            var out : VertexOut;
+            out.pos = pos + vOffset;
+            return out;
+        }
+
+        @fragment
+        fn fsMain() -> @location(0) vec4f {
+            return c0.value + c1.value + c2.value;
+        }
+    )");
+
+    wgpu::BindGroupLayout bgl = utils::MakeBindGroupLayout(
+        device, {
+                    {0, wgpu::ShaderStage::Vertex, wgpu::BufferBindingType::Uniform, true},
+                    {1, wgpu::ShaderStage::Fragment, wgpu::BufferBindingType::Uniform, true},
+                    {2, wgpu::ShaderStage::Fragment, wgpu::BufferBindingType::Uniform, false},
+                    {3, wgpu::ShaderStage::Fragment, wgpu::BufferBindingType::Uniform, false},
+                });
+
+    utils::ComboRenderPipelineDescriptor pipelineDesc;
+    pipelineDesc.layout = MakeBasicPipelineLayout({bgl});
+    pipelineDesc.vertex.module = module;
+    pipelineDesc.cFragment.module = module;
+    pipelineDesc.cTargets[0].format = renderPass.colorFormat;
+    pipelineDesc.vertex.bufferCount = 1;
+    pipelineDesc.cBuffers[0].arrayStride = 4ULL * sizeof(float);
+    pipelineDesc.cBuffers[0].attributeCount = 1;
+    pipelineDesc.cAttributes[0].shaderLocation = 0;
+    pipelineDesc.cAttributes[0].format = wgpu::VertexFormat::Float32x4;
+
+    wgpu::RenderPipeline pipeline = device.CreateRenderPipeline(&pipelineDesc);
+
+    // The two triangles form a full-screen quad with the second starting at byte offset 128.
+    constexpr uint64_t kSecondTriangleOffset = 128;
+    constexpr size_t kSecondTriangleStart = kSecondTriangleOffset / sizeof(float);
+    const float tri1[] = {-1.0f, 1.0f, 0.0f,  1.0f,  1.0f, 1.0f,
+                          0.0f,  1.0f, -1.0f, -1.0f, 0.0f, 1.0f};
+    const float tri2[] = {1.0f, 1.0f, 0.0f,  1.0f,  1.0f, -1.0f,
+                          0.0f, 1.0f, -1.0f, -1.0f, 0.0f, 1.0f};
+    std::array<float, kSecondTriangleStart + std::size(tri2)> vertData{};
+    std::ranges::copy(tri1, vertData.begin());
+    std::ranges::copy(tri2, std::span(vertData).subspan<kSecondTriangleStart>().begin());
+    wgpu::Buffer vertBuffer = utils::CreateBufferFromData(
+        device, vertData.data(), vertData.size() * sizeof(float), wgpu::BufferUsage::Vertex);
+
+    const uint32_t stride = mMinUniformBufferOffsetAlignment;
+    const size_t floatsPerSlot = stride / sizeof(float);
+    // Both vertex offsets are zero. The two color slots hold red and green.
+    std::vector<float> dynData(2 * floatsPerSlot, 0.0f);
+    std::vector<float> colorDynData(2 * floatsPerSlot, 0.0f);
+    colorDynData[0] = 1.0f;  // red
+    colorDynData[3] = 1.0f;
+    colorDynData[floatsPerSlot + 1] = 1.0f;  // green
+    colorDynData[floatsPerSlot + 3] = 1.0f;
+
+    wgpu::Buffer vUniform = utils::CreateBufferFromData(
+        device, dynData.data(), dynData.size() * sizeof(float), wgpu::BufferUsage::Uniform);
+    wgpu::Buffer c0Uniform = utils::CreateBufferFromData(
+        device, colorDynData.data(), colorDynData.size() * sizeof(float),
+        wgpu::BufferUsage::Uniform);
+    wgpu::Buffer zeroUniform = utils::CreateBufferFromData<float>(
+        device, wgpu::BufferUsage::Uniform, {0.0f, 0.0f, 0.0f, 0.0f});
+
+    wgpu::BindGroup bg = utils::MakeBindGroup(device, bgl,
+                                              {
+                                                  {0, vUniform, 0, 16},
+                                                  {1, c0Uniform, 0, 16},
+                                                  {2, zeroUniform, 0, 16},
+                                                  {3, zeroUniform, 0, 16},
+                                              });
+
+    // Pass 1: draw with red dynamic offset, then switch to green dynamic offset + second VB offset.
+    {
+        wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+        wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&renderPass.renderPassInfo);
+        pass.SetPipeline(pipeline);
+        pass.SetVertexBuffer(0, vertBuffer, 0);
+        uint32_t offsets1[2] = {0, 0};
+        pass.SetBindGroup(0, bg, 2, offsets1);
+        pass.Draw(3);
+
+        // Repeat identical vertex buffer + same bind group with updated dynamic offset only.
+        pass.SetVertexBuffer(0, vertBuffer, 0);
+        uint32_t offsets2[2] = {0, stride};
+        pass.SetBindGroup(0, bg, 2, offsets2);
+        pass.Draw(3);
+
+        // Same vertex buffer, different offset.
+        pass.SetVertexBuffer(0, vertBuffer, kSecondTriangleOffset);
+        pass.Draw(3);
+        pass.End();
+
+        wgpu::CommandBuffer commands = encoder.Finish();
+        queue.Submit(1, &commands);
+
+        EXPECT_PIXEL_RGBA8_EQ(utils::RGBA8::kGreen, renderPass.color, 0, 0);
+        EXPECT_PIXEL_RGBA8_EQ(utils::RGBA8::kGreen, renderPass.color, 3, 3);
+    }
+
+    // Pass 2: verify per-pass cache resets properly so a new pass with offset 0 renders red again.
+    {
+        wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+        wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&renderPass.renderPassInfo);
+        pass.SetPipeline(pipeline);
+        pass.SetVertexBuffer(0, vertBuffer, 0);
+        uint32_t offsets[2] = {0, 0};
+        pass.SetBindGroup(0, bg, 2, offsets);
+        pass.Draw(3);
+        pass.SetVertexBuffer(0, vertBuffer, kSecondTriangleOffset);
+        pass.Draw(3);
+        pass.End();
+
+        wgpu::CommandBuffer commands = encoder.Finish();
+        queue.Submit(1, &commands);
+
+        EXPECT_PIXEL_RGBA8_EQ(utils::RGBA8::kRed, renderPass.color, 0, 0);
+        EXPECT_PIXEL_RGBA8_EQ(utils::RGBA8::kRed, renderPass.color, 3, 3);
+    }
+
+    // Pass 3: verify ExecuteBundles + subsequent pass draws with cached vertex/bindgroup slots.
+    {
+        wgpu::RenderBundleEncoderDescriptor bundleDesc = {};
+        bundleDesc.colorFormatCount = 1;
+        bundleDesc.colorFormats = &renderPass.colorFormat;
+        wgpu::RenderBundleEncoder bundleEncoder = device.CreateRenderBundleEncoder(&bundleDesc);
+        bundleEncoder.SetPipeline(pipeline);
+        bundleEncoder.SetVertexBuffer(0, vertBuffer, 0);
+        uint32_t bundleOffsets[2] = {0, stride};
+        bundleEncoder.SetBindGroup(0, bg, 2, bundleOffsets);
+        bundleEncoder.Draw(3);
+        bundleEncoder.SetVertexBuffer(0, vertBuffer, kSecondTriangleOffset);
+        bundleEncoder.Draw(3);
+        wgpu::RenderBundle bundle = bundleEncoder.Finish();
+
+        wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+        wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&renderPass.renderPassInfo);
+        pass.ExecuteBundles(1, &bundle);
+        // Re-bind with offset 0 after bundle to verify cache tracks bundle-applied Metal state.
+        pass.SetPipeline(pipeline);
+        pass.SetVertexBuffer(0, vertBuffer, 0);
+        uint32_t passOffsets[2] = {0, 0};
+        pass.SetBindGroup(0, bg, 2, passOffsets);
+        pass.Draw(3);
+        pass.SetVertexBuffer(0, vertBuffer, kSecondTriangleOffset);
+        pass.Draw(3);
+        pass.End();
+
+        wgpu::CommandBuffer commands = encoder.Finish();
+        queue.Submit(1, &commands);
+
+        EXPECT_PIXEL_RGBA8_EQ(utils::RGBA8::kRed, renderPass.color, 0, 0);
+        EXPECT_PIXEL_RGBA8_EQ(utils::RGBA8::kRed, renderPass.color, 3, 3);
+    }
 }
 
 DAWN_INSTANTIATE_TEST(BindGroupTests,
