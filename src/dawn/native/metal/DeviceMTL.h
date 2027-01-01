@@ -33,9 +33,13 @@
 #import <QuartzCore/QuartzCore.h>
 
 #include <atomic>
+#include <list>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <vector>
+
+#include "absl/container/flat_hash_map.h"
 
 #include "src/dawn/native/Commands.h"
 #include "src/dawn/native/Device.h"
@@ -98,6 +102,29 @@ class Device final : public DeviceBase {
     id<MTLBuffer> GetMockBlitMtlBuffer();
 
     CounterSampleBufferAllocator* GetCounterSampleBufferAllocator() const;
+
+    struct MtlLibraryCacheKey {
+        std::string mslSource;
+        std::string isolationKey;
+        uint64_t languageVersion = 0;
+        bool preserveInvariance = false;
+        bool enableLogging = false;
+        bool fastMathEnabled = true;
+        bool strictMath = false;
+
+        bool operator==(const MtlLibraryCacheKey& other) const = default;
+    };
+
+    struct MtlLibraryCacheKeyHash {
+        size_t operator()(const MtlLibraryCacheKey& k) const;
+    };
+
+    NSPRef<id<MTLLibrary>> LookupMtlLibrary(const MtlLibraryCacheKey& key);
+    void StoreMtlLibrary(MtlLibraryCacheKey key, NSPRef<id<MTLLibrary>> library);
+    void RecordMtlLibraryCacheHitForTesting();
+    void RecordMtlLibraryCacheMissForTesting();
+    uint64_t GetMtlLibraryCacheHitsForTesting() const;
+    uint64_t GetMtlLibraryCacheMissesForTesting() const;
 
   private:
     Device(AdapterBase* adapter,
@@ -174,6 +201,17 @@ class Device final : public DeviceBase {
     std::unique_ptr<CounterSampleBufferAllocator> mCounterSampleBufferAllocator;
 
     Ref<FencedReferencer> mFencedReferencer;
+
+    static constexpr size_t kMaxCachedMtlLibraries = 256;
+    using MtlLibraryLRUList = std::list<std::pair<MtlLibraryCacheKey, NSPRef<id<MTLLibrary>>>>;
+    using MtlLibraryLRUMap = absl::flat_hash_map<MtlLibraryCacheKey,
+                                                 MtlLibraryLRUList::iterator,
+                                                 MtlLibraryCacheKeyHash>;
+    std::mutex mMtlLibraryCacheMutex;
+    MtlLibraryLRUList mMtlLibraryCacheList;
+    MtlLibraryLRUMap mMtlLibraryCacheMap;
+    std::atomic<uint64_t> mMtlLibraryCacheHitsForTesting{0};
+    std::atomic<uint64_t> mMtlLibraryCacheMissesForTesting{0};
 };
 
 }  // namespace dawn::native::metal

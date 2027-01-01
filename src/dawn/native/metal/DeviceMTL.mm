@@ -27,6 +27,7 @@
 
 #include "src/dawn/native/metal/DeviceMTL.h"
 
+#include "absl/hash/hash.h"
 #include "dawn/platform/DawnPlatform.h"
 #include "src/dawn/common/GPUInfo.h"
 #include "src/dawn/native/Adapter.h"
@@ -386,6 +387,11 @@ void Device::DestroyImpl(DestroyReason reason) {
     // - It may be called when the last ref to the device is dropped and the device
     //   is implicitly destroyed. This case is thread-safe because there are no
     //   other threads using the device since there are no other live refs.
+    {
+        std::lock_guard<std::mutex> lock(mMtlLibraryCacheMutex);
+        mMtlLibraryCacheMap.clear();
+        mMtlLibraryCacheList.clear();
+    }
     mCounterSampleBufferAllocator = nullptr;
     mFencedReferencer = nullptr;
     mMtlDevice = nullptr;
@@ -471,6 +477,55 @@ id<MTLBuffer> Device::GetMockBlitMtlBuffer() {
 
 CounterSampleBufferAllocator* Device::GetCounterSampleBufferAllocator() const {
     return mCounterSampleBufferAllocator.get();
+}
+
+size_t Device::MtlLibraryCacheKeyHash::operator()(const MtlLibraryCacheKey& k) const {
+    return absl::HashOf(k.mslSource, k.isolationKey, k.languageVersion, k.preserveInvariance,
+                        k.enableLogging, k.fastMathEnabled, k.strictMath);
+}
+
+NSPRef<id<MTLLibrary>> Device::LookupMtlLibrary(const MtlLibraryCacheKey& key) {
+    std::lock_guard<std::mutex> lock(mMtlLibraryCacheMutex);
+    auto it = mMtlLibraryCacheMap.find(key);
+    if (it == mMtlLibraryCacheMap.end()) {
+        return nullptr;
+    }
+    mMtlLibraryCacheList.splice(mMtlLibraryCacheList.begin(), mMtlLibraryCacheList, it->second);
+    return it->second->second;
+}
+
+void Device::StoreMtlLibrary(MtlLibraryCacheKey key, NSPRef<id<MTLLibrary>> library) {
+    if (library == nullptr) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(mMtlLibraryCacheMutex);
+    auto it = mMtlLibraryCacheMap.find(key);
+    if (it != mMtlLibraryCacheMap.end()) {
+        mMtlLibraryCacheList.splice(mMtlLibraryCacheList.begin(), mMtlLibraryCacheList, it->second);
+        return;
+    }
+    mMtlLibraryCacheList.emplace_front(std::move(key), std::move(library));
+    mMtlLibraryCacheMap.emplace(mMtlLibraryCacheList.front().first, mMtlLibraryCacheList.begin());
+    if (mMtlLibraryCacheList.size() > kMaxCachedMtlLibraries) {
+        mMtlLibraryCacheMap.erase(mMtlLibraryCacheList.back().first);
+        mMtlLibraryCacheList.pop_back();
+    }
+}
+
+void Device::RecordMtlLibraryCacheHitForTesting() {
+    mMtlLibraryCacheHitsForTesting.fetch_add(1, std::memory_order_relaxed);
+}
+
+void Device::RecordMtlLibraryCacheMissForTesting() {
+    mMtlLibraryCacheMissesForTesting.fetch_add(1, std::memory_order_relaxed);
+}
+
+uint64_t Device::GetMtlLibraryCacheHitsForTesting() const {
+    return mMtlLibraryCacheHitsForTesting.load(std::memory_order_acquire);
+}
+
+uint64_t Device::GetMtlLibraryCacheMissesForTesting() const {
+    return mMtlLibraryCacheMissesForTesting.load(std::memory_order_acquire);
 }
 
 void Device::StartTrace() {
