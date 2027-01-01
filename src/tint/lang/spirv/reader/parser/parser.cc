@@ -52,7 +52,6 @@ TINT_BEGIN_DISABLE_WARNING(WEAK_VTABLES);
 TINT_BEGIN_DISABLE_WARNING(UNSAFE_BUFFER_USAGE);
 TINT_BEGIN_DISABLE_WARNING(LIFETIME_SAFETY_INVALIDATION);
 #include "source/opt/build_module.h"
-#include "source/opt/resolve_binding_conflicts_pass.h"
 #include "source/opt/split_combined_image_sampler_pass.h"
 TINT_END_DISABLE_WARNING(LIFETIME_SAFETY_INVALIDATION);
 TINT_END_DISABLE_WARNING(UNSAFE_BUFFER_USAGE);
@@ -147,14 +146,6 @@ class Parser {
                 return Failure("failed to run SplitCombinedImageSamplerPass in SPIR-V opt");
             }
         }
-        if (options_.sampler_mappings.empty()) {
-            spvtools::opt::ResolveBindingConflictsPass pass;
-            auto status = pass.Run(spirv_context_.get());
-            if (status == spvtools::opt::Pass::Status::Failure) {
-                return Failure("failed to run ResolveBindingConflictsPass in SPIR-V opt");
-            }
-        }
-
         // Check for unsupported extensions.
         for (const auto& ext : spirv_context_->extensions()) {
             auto name = ext.GetOperand(0).AsString();
@@ -256,7 +247,7 @@ class Parser {
         TINT_CHECK_RESULT(EmitFunctions());
         TINT_CHECK_RESULT(EmitEntryPointAttributes());
 
-        RemapSamplers();
+        ResolveBindingConflicts();
         RemapBufferBlockAddressSpace();
         AddRefToOutputsIfNeeded();
 
@@ -338,33 +329,55 @@ class Parser {
         }
     }
 
-    void RemapSamplers() {
+    void ResolveBindingConflicts() {
+        struct BindingVar {
+            core::ir::Var* var;
+            uint32_t group;
+            uint32_t binding;
+            bool is_sampler;
+            size_t order;
+        };
+
+        Vector<BindingVar, 8> vars;
+        size_t order = 0;
         for (auto* inst : *ir_.root_block) {
             auto* var = inst->As<core::ir::Var>();
-            if (!var) {
+            if (!var || !var->BindingPoint().has_value()) {
                 continue;
             }
+            auto bp = var->BindingPoint().value();
             auto* ptr = var->Result()->Type()->As<core::type::Pointer>();
             TINT_ASSERT(ptr);
+            vars.Push(
+                {var, bp.group, bp.binding, ptr->StoreType()->Is<core::type::Sampler>(), order++});
+        }
 
-            if (!ptr->StoreType()->As<core::type::Sampler>()) {
+        std::sort(vars.begin(), vars.end(), [](const BindingVar& a, const BindingVar& b) {
+            if (a.group != b.group) {
+                return a.group < b.group;
+            }
+            if (a.binding != b.binding) {
+                return a.binding < b.binding;
+            }
+            if (a.is_sampler != b.is_sampler) {
+                return !a.is_sampler;
+            }
+            return a.order < b.order;
+        });
+
+        std::optional<uint32_t> current_group;
+        uint32_t last_binding = 0;
+        for (auto& v : vars) {
+            if (!current_group.has_value() || current_group.value() != v.group) {
+                current_group = v.group;
+                last_binding = v.binding;
                 continue;
             }
-
-            TINT_ASSERT(var->BindingPoint().has_value());
-
-            auto bp = var->BindingPoint().value();
-            auto used = used_bindings.GetOrAddZero(bp);
-
-            // Only one use is the sampler itself.
-            if (used == 1) {
-                continue;
+            if (v.binding <= last_binding) {
+                v.binding = last_binding + 1;
+                v.var->SetBindingPoint(v.group, v.binding);
             }
-
-            auto& binding = max_binding.GetOrAddZero(bp.group);
-            binding += 1;
-
-            var->SetBindingPoint(bp.group, binding);
+            last_binding = v.binding;
         }
     }
 
@@ -4984,12 +4997,6 @@ class Parser {
                 }
             }
 
-            auto& grp = max_binding.GetOrAddZero(group.value());
-            grp = std::max(grp, binding.value());
-
-            auto& used = used_bindings.GetOrAddZero(BindingPoint{group.value(), binding.value()});
-            used += 1;
-
             io_attributes.binding_point = {group.value(), binding.value()};
         }
         var->SetAttributes(std::move(io_attributes));
@@ -5036,11 +5043,6 @@ class Parser {
     Hashmap<uint32_t, core::ir::Function*, 8> functions_;
     /// A map from a SPIR-V result ID to the corresponding Tint value object.
     Hashmap<uint32_t, core::ir::Value*, 8> values_;
-    /// Maps a `group` number to the largest seen `binding` value for that group
-    Hashmap<uint32_t, uint32_t, 4> max_binding;
-    /// A map of binding point to the count of usages
-    Hashmap<BindingPoint, uint32_t, 4> used_bindings;
-
     /// The SPIR-V context containing the SPIR-V tools intermediate representation.
     std::unique_ptr<spvtools::opt::IRContext> spirv_context_;
     /// The current SPIR-V function being emitted
