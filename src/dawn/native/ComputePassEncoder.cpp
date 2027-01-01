@@ -208,12 +208,6 @@ ObjectType ComputePassEncoder::GetType() const {
 }
 
 void ComputePassEncoder::APIEnd() {
-    if (mEnded && IsValidationEnabled()) {
-        GetDevice()->HandleEncoderError(DAWN_VALIDATION_ERROR("%s was already ended.", this));
-        return;
-    }
-
-    mEnded = true;
     mCommandBufferState.End();
 
     if (mEncodingContext->TryEncode(
