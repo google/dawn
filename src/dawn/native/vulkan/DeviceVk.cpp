@@ -697,6 +697,11 @@ ResultOrError<VulkanDeviceKnobs> Device::CreateDevice(VkPhysicalDevice vkPhysica
         featuresChain.Add(&usedKnobs.demoteToHelperInvocationFeatures);
     }
 
+    if (mDeviceInfo.HasExt(DeviceExt::Maintenance4)) {
+        usedKnobs.maintenance4Features = mDeviceInfo.maintenance4Features;
+        featuresChain.Add(&usedKnobs.maintenance4Features);
+    }
+
     if (mDeviceInfo.HasExt(DeviceExt::Maintenance9)) {
         usedKnobs.maintenance9Features = mDeviceInfo.maintenance9Features;
         featuresChain.Add(&usedKnobs.maintenance9Features);
