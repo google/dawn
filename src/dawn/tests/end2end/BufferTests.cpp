@@ -585,16 +585,8 @@ TEST_P(BufferMappingTests, OffsetNotUpdatedOnError) {
     // and mMapOffset is not updated because the buffer is already being mapped and it doesn't
     // allow multiple MapAsync requests.
     wgpu::FutureWaitInfo f2;
-    // TODO(crbug.com/42241221): Inject a validation error from the wire client, so that behavior
-    // is consistent between native and wire.
-    if (!UsesWire()) {
-        ASSERT_DEVICE_ERROR(
-            f2 = {buffer.MapAsync(wgpu::MapMode::Read, 0, 4, GetParam().mFutureCallbackMode,
-                                  mMockCb.Callback())});
-    } else {
-        f2 = {buffer.MapAsync(wgpu::MapMode::Read, 0, 4, GetParam().mFutureCallbackMode,
-                              mMockCb.Callback())};
-    }
+    ASSERT_DEVICE_ERROR(f2 = {buffer.MapAsync(wgpu::MapMode::Read, 0, 4,
+                                              GetParam().mFutureCallbackMode, mMockCb.Callback())});
 
     switch (GetParam().mFutureCallbackMode) {
         case wgpu::CallbackMode::WaitAnyOnly: {

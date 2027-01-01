@@ -383,9 +383,14 @@ Future Buffer::APIMapAsync(wgpu::MapMode mode,
         return {futureIDInternal};
     }
 
-    bool success = mState.Use([&](auto state) {
+    // Returns the reason why the mapping must be rejected right away, or an empty string if the
+    // request can be sent to the server.
+    std::string_view earlyError = mState.Use([&](auto state) -> std::string_view {
         if (state->pendingMapRequest) {
-            return false;
+            return "Buffer already has an outstanding map pending.";
+        }
+        if (state->mappedState != MapState::Unmapped) {
+            return "Buffer is already mapped.";
         }
 
         // Handle the defaulting of size required by WebGPU.
@@ -406,14 +411,18 @@ Future Buffer::APIMapAsync(wgpu::MapMode mode,
             mapMode = MapRequestType::Write;
         }
         state->pendingMapRequest = {futureIDInternal, offset, size, mapMode};
-        return true;
+        return {};
     });
-    if (!success) {
-        WireResult wireStatus =
-            GetEventManager()
-                .SetFutureReady<MapAsyncEvent>(futureIDInternal, wgpu::MapAsyncStatus::Error,
-                                               "Buffer already has an outstanding map pending.")
-                .IntoResult();
+    if (!earlyError.empty()) {
+        // WebGPU requires mapAsync to be rejected immediately when the buffer isn't unmapped, and
+        // to also generate a validation error on the device. The server never sees this request, so
+        // the error must be injected from here. Do that before completing the future because that
+        // may call back into user code.
+        mDevice->APIInjectError(wgpu::ErrorType::Validation, earlyError);
+        WireResult wireStatus = GetEventManager()
+                                    .SetFutureReady<MapAsyncEvent>(
+                                        futureIDInternal, wgpu::MapAsyncStatus::Error, earlyError)
+                                    .IntoResult();
         DAWN_CHECK(wireStatus == WireResult::Success);
         return {futureIDInternal};
     }

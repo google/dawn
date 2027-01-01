@@ -1217,16 +1217,6 @@ crbug.com/535365151 [ android-pixel-10 ] webgpu:shader,execution,expression,call
 crbug.com/535365151 [ android-pixel-10 ] webgpu:shader,execution,expression,call,builtin,bufferView:array_length:type="vec4h";aspace="storage" [ Failure ]
 crbug.com/535365151 [ android-pixel-10 ] webgpu:shader,execution,expression,call,builtin,bufferView:array_length:type="vec4u";aspace="storage" [ Failure ]
 
-# mapAsync early rejection cases
-crbug.com/487349982 webgpu:api,validation,buffer,mapping:getMappedRange,state,mapped: [ Failure ]
-crbug.com/487349982 webgpu:api,validation,buffer,mapping:getMappedRange,state,mappedAgain: [ Failure ]
-crbug.com/487349982 webgpu:api,validation,buffer,mapping:getMappedRange,state,mappedAtCreation: [ Failure ]
-crbug.com/487349982 webgpu:api,validation,buffer,mapping:getMappedRange,state,mappingPending: [ Failure ]
-crbug.com/487349982 webgpu:api,validation,buffer,mapping:mapAsync,earlyRejection: [ Failure ]
-crbug.com/487349982 webgpu:api,validation,buffer,mapping:mapAsync,state,mapped: [ Failure ]
-crbug.com/487349982 webgpu:api,validation,buffer,mapping:mapAsync,state,mappedAtCreation: [ Failure ]
-crbug.com/487349982 webgpu:api,validation,buffer,mapping:mapAsync,state,mappingPending: [ Failure ]
-
 crbug.com/487613491 [ nvidia-0x2184 nvidia_ge_31.0.15.4601 webgpu-dxc-disabled win ] webgpu:api,validation,render_pipeline,inter_stage:max_variables_count,input:isAsync=false;builtins="all" [ Failure ]
 crbug.com/487613491 [ nvidia-0x2184 nvidia_ge_31.0.15.4601 webgpu-dxc-disabled win ] webgpu:api,validation,render_pipeline,inter_stage:max_variables_count,input:isAsync=true;builtins="all" [ Failure ]
 

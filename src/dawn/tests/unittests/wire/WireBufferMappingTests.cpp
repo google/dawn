@@ -135,6 +135,23 @@ class WireBufferMappingTestShared : public WireBufferMappingTestBase {
         }
     }
 
+    // Maps a buffer that isn't unmapped. The future must be completed with an error right away and
+    // without sending the request to the server, and a validation error must be injected.
+    void ExpectImmediateMapError(wgpu::MapMode mapMode, std::string_view message) {
+        ExpectWireCallbacksWhen([&](auto& mockCb) {
+            EXPECT_CALL(mockCb, Call(wgpu::MapAsyncStatus::Error, SizedString(message))).Times(1);
+
+            // The client isn't flushed so the server can't be what completes the future.
+            MapAsync(mapMode, 0, kBufferSize);
+            FlushCallbacks();
+        });
+
+        EXPECT_CALL(api,
+                    DeviceInjectError(apiDevice, WGPUErrorType_Validation, SizedString(message)))
+            .Times(1);
+        FlushClient();
+    }
+
     // Test to exercise client functions that should override server response for callbacks.
     template <typename CancelFn, typename ExpFn>
     void TestEarlyMapCancelled(CancelFn cancelMapping,
@@ -457,23 +474,9 @@ TEST_P(WireBufferMappingReadTests, MappingErrorWhileAlreadyMapped) {
         FlushCallbacks();
     });
 
-    // Map failure while the buffer is already mapped
-    MapAsync(wgpu::MapMode::Read, 0, kBufferSize);
-
-    EXPECT_CALL(api, OnBufferMapAsync(apiBuffer, WGPUMapMode_Read, 0, kBufferSize, _, _))
-        .WillOnce(WithArg<5>([&](WGPUFuture future) {
-            api.CallBufferMapAsyncCallback(apiBuffer, WGPUMapAsyncStatus_Error,
-                                           ToOutputStringView("Already mapped"), future);
-        }));
-
-    FlushClient();
-    FlushFutures();
-    ExpectWireCallbacksWhen([&](auto& mockCb) {
-        EXPECT_CALL(mockCb, Call(wgpu::MapAsyncStatus::Error, SizedString("Already mapped")))
-            .Times(1);
-
-        FlushCallbacks();
-    });
+    // Mapping while the buffer is already mapped is rejected without reaching the server, and
+    // injects a validation error.
+    ExpectImmediateMapError(wgpu::MapMode::Read, "Buffer is already mapped.");
 
     EXPECT_EQ(mappedBufferContents,
               *static_cast<const uint32_t*>(buffer.GetConstMappedRange(0, kBufferSize)));
@@ -547,22 +550,9 @@ TEST_P(WireBufferMappingWriteTests, MappingErrorWhileAlreadyMapped) {
         FlushCallbacks();
     });
 
-    // Map failure while the buffer is already mapped
-    MapAsync(wgpu::MapMode::Write, 0, kBufferSize);
-    EXPECT_CALL(api, OnBufferMapAsync(apiBuffer, WGPUMapMode_Write, 0, kBufferSize, _, _))
-        .WillOnce(WithArg<5>([&](WGPUFuture future) {
-            api.CallBufferMapAsyncCallback(apiBuffer, WGPUMapAsyncStatus_Error,
-                                           ToOutputStringView("Already mapped"), future);
-        }));
-
-    FlushClient();
-    FlushFutures();
-    ExpectWireCallbacksWhen([&](auto& mockCb) {
-        EXPECT_CALL(mockCb, Call(wgpu::MapAsyncStatus::Error, SizedString("Already mapped")))
-            .Times(1);
-
-        FlushCallbacks();
-    });
+    // Mapping while the buffer is already mapped is rejected without reaching the server, and
+    // injects a validation error.
+    ExpectImmediateMapError(wgpu::MapMode::Write, "Buffer is already mapped.");
 
     EXPECT_NE(nullptr, static_cast<const uint32_t*>(buffer.GetConstMappedRange(0, kBufferSize)));
 }
@@ -652,24 +642,7 @@ TEST_P(WireBufferMappedAtCreationTests, MapFailure) {
     buffer = device.CreateBuffer(&descriptor);
     FlushClient();
 
-    MapAsync(wgpu::MapMode::Write, 0, kBufferSize);
-
-    // Note that the validation logic is entirely on the native side so we inject the validation
-    // error here and flush the server response to mock the expected behavior.
-    EXPECT_CALL(api, OnBufferMapAsync(apiBuffer, WGPUMapMode_Write, 0, kBufferSize, _, _))
-        .WillOnce(WithArg<5>([&](WGPUFuture future) {
-            api.CallBufferMapAsyncCallback(apiBuffer, WGPUMapAsyncStatus_Error,
-                                           ToOutputStringView("Already mapped"), future);
-        }));
-
-    FlushClient();
-    FlushFutures();
-    ExpectWireCallbacksWhen([&](auto& mockCb) {
-        EXPECT_CALL(mockCb, Call(wgpu::MapAsyncStatus::Error, SizedString("Already mapped")))
-            .Times(1);
-
-        FlushCallbacks();
-    });
+    ExpectImmediateMapError(wgpu::MapMode::Write, "Buffer is already mapped.");
 
     EXPECT_NE(nullptr, static_cast<const uint32_t*>(buffer.GetConstMappedRange(0, kBufferSize)));
 
@@ -804,6 +777,12 @@ TEST_P(WireBufferMappingTests, PendingMapImmediateError) {
     if (mapMode & wgpu::MapMode::Read) {
         ExpectMappedRangeCall();
     }
+
+    // The second map never reaches the server, but it injects a validation error.
+    EXPECT_CALL(api,
+                DeviceInjectError(apiDevice, WGPUErrorType_Validation,
+                                  SizedString("Buffer already has an outstanding map pending.")))
+        .Times(1);
 
     if (IsSpontaneous()) {
         // In spontaneous mode, the second map on the pending immediately calls the callback.
@@ -977,12 +956,13 @@ TEST_P(WireBufferMappingTests, MapInsideCallbackBeforeDestroy) {
 
     static constexpr size_t kNumRequests = 10;
     if (IsSpontaneous()) {
-        // In spontaneous mode, when the success callback fires, the first MapAsync request
-        // generated by the callback is queued, then all subsequent requests' callbacks are
-        // immediately called with Error because there's already a pending map. Finally, when we
-        // call Destroy, the queued request's callback is then called with Aborted.
+        // In spontaneous mode, when the success callback fires, the buffer is unmapped so the first
+        // MapAsync request generated by the callback is queued, then all subsequent requests'
+        // callbacks are immediately called with Error because there's already a pending map.
+        // Finally, when we call Destroy, the queued request's callback is then called with Aborted.
         ExpectWireCallbacksWhen([&](auto& mockCb) {
             EXPECT_CALL(mockCb, Call(wgpu::MapAsyncStatus::Success, _)).WillOnce([&]() {
+                buffer.Unmap();
                 for (size_t i = 0; i < kNumRequests; i++) {
                     MapAsync(mapMode, 0, kBufferSize);
                 }
@@ -1010,6 +990,7 @@ TEST_P(WireBufferMappingTests, MapInsideCallbackBeforeDestroy) {
         // them.
         ExpectWireCallbacksWhen([&](auto& mockCb) {
             EXPECT_CALL(mockCb, Call(wgpu::MapAsyncStatus::Success, _)).WillOnce([&]() {
+                buffer.Unmap();
                 for (size_t i = 0; i < kNumRequests; i++) {
                     MapAsync(mapMode, 0, kBufferSize);
                 }
