@@ -2308,17 +2308,6 @@ fn f() -> f32 {
     return 2.0f;
   }
 }
-)",
-             R"(
-fn f() -> f32 {
-  var cond : bool = true;
-  if (cond) {
-    return 1.0f;
-  } else {
-    return 2.0f;
-  }
-  return f32();
-}
 )");
 }
 

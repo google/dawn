@@ -2337,6 +2337,59 @@ fn f() -> f32 {
   } else {
     return 2.0f;
   }
+}
+)");
+}
+
+TEST_F(IRToProgramTest, If_Return_ElseIf_Return_Else_Return) {
+    auto* fn = b.Function("f", ty.f32());
+
+    b.Append(fn->Block(), [&] {
+        auto* cond = Var("cond", true);
+        auto* outer = b.If(b.Load(cond));
+        b.Append(outer->True(), [&] { b.Return(fn, 1.0_f); });
+        b.Append(outer->False(), [&] {
+            auto* inner = b.If(b.Load(cond));
+            b.Append(inner->True(), [&] { b.Return(fn, 2.0_f); });
+            b.Append(inner->False(), [&] { b.Return(fn, 3.0_f); });
+            b.Unreachable();
+        });
+
+        b.Unreachable();
+    });
+
+    EXPECT_WGSL(R"(
+fn f() -> f32 {
+  var cond : bool = true;
+  if (cond) {
+    return 1.0f;
+  } else if (cond) {
+    return 2.0f;
+  } else {
+    return 3.0f;
+  }
+}
+)");
+}
+
+// The `return` is needed here because the end of the function is reachable in WGSL.
+TEST_F(IRToProgramTest, If_Return_Unreachable) {
+    auto* fn = b.Function("f", ty.f32());
+
+    b.Append(fn->Block(), [&] {
+        auto* cond = Var("cond", true);
+        auto* if_ = b.If(b.Load(cond));
+        b.Append(if_->True(), [&] { b.Return(fn, 1.0_f); });
+
+        b.Unreachable();
+    });
+
+    EXPECT_WGSL(R"(
+fn f() -> f32 {
+  var cond : bool = true;
+  if (cond) {
+    return 1.0f;
+  }
   return f32();
 }
 )");

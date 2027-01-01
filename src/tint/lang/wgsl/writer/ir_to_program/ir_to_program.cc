@@ -412,15 +412,33 @@ class State {
             TINT_ICE_ON_NO_MATCH);
     }
 
+    /// @returns true if `stmt` returns on every path
+    static bool AlwaysReturns(const ast::Statement* stmt) {
+        if (!stmt) {
+            return false;
+        }
+        if (auto* block = stmt->As<ast::BlockStatement>()) {
+            return AlwaysReturns(block->Last());
+        }
+        if (auto* if_ = stmt->As<ast::IfStatement>()) {
+            return AlwaysReturns(if_->body) && AlwaysReturns(if_->else_statement);
+        }
+        return stmt->Is<ast::ReturnStatement>();
+    }
+
     // In the case of an `unreachable` as the last statement in a non-void function, swap it to a
-    // `return` of the zero value for the return type. This is to satisfy the requirement for WGSL
-    // to always end in a `return` but `unreachable` really only meaning undefined behaviour if you
-    // get here.
+    // `return` of the zero value for the return type. WGSL requires a `return` if the end of the
+    // function is reachable by its behavior analysis, but `unreachable` really only means undefined
+    // behaviour if you get here. Omit the `return` if the previous statement always returns.
     void Unreachable(const core::ir::Unreachable* u) {
         if (current_function_->ReturnType()->Is<core::type::Void>()) {
             return;
         }
         if (u != current_function_->Block()->Terminator()) {
+            return;
+        }
+
+        if (!statements_->IsEmpty() && AlwaysReturns(statements_->Back())) {
             return;
         }
 
