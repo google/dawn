@@ -4971,6 +4971,184 @@ fn main() {
     }
 }
 
+// Regression test for crbug.com/600081564: pipeline creation fails on Adreno 8xx when a struct that
+// contains a struct is loaded from a storage buffer and passed to a function.
+TEST_P(ShaderTests, StorageStructPassedByValueNested) {
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(R"(
+struct Petal {
+  middle: f32,
+  halfWidth: f32,
+  halfLength: f32,
+  soft: f32,
+  tip: f32,
+}
+
+struct Drawing {
+  color: vec3f,
+  kind: f32,
+  center: vec2f,
+  pointing: vec2f,
+  size: f32,
+  count: f32,
+  extra: f32,
+  petal: Petal,
+}
+
+@group(0) @binding(0) var<storage, read> drawings: array<Drawing>;
+@group(0) @binding(1) var<storage, read_write> result: array<f32>;
+
+fn smoothMin(a: f32, b: f32, k: f32) -> f32 {
+  let h = saturate(0.5 + 0.5 * (a - b) / max(k, 1e-4));
+  return mix(a, b, h) - k * h * (1.0 - h);
+}
+
+fn smoothMax(a: f32, b: f32, k: f32) -> f32 {
+  return -smoothMin(-a, -b, k);
+}
+
+fn nextCopy(p: vec2f, count: f32) -> vec2f {
+  let c = cos(6.283185307179586 / count);
+  let s = sin(6.283185307179586 / count);
+  return vec2f(c * p.x - s * p.y, s * p.x + c * p.y);
+}
+
+fn lens(p: vec2f, middle: f32, halfWidth: f32, halfLength: f32, soft: f32) -> f32 {
+  let radius = 0.5 * (halfLength * halfLength / halfWidth + halfWidth);
+  let off = vec2f(radius - halfWidth, 0.0);
+  let q = p - vec2f(0.0, middle);
+  return smoothMax(length(q + off), length(q - off), soft) - radius;
+}
+
+fn petalAt(p: vec2f, petal: Petal) -> f32 {
+  let body = lens(p, petal.middle, petal.halfWidth, petal.halfLength, petal.soft);
+  if (petal.tip == 0.0) {
+    return body;
+  }
+  let tip = lens(p, petal.middle, 0.6 * petal.halfWidth, petal.halfLength + petal.tip, 0.0);
+  return smoothMin(body, tip, 0.5 * petal.halfWidth);
+}
+
+fn shape(d: Drawing, p: vec2f) -> f32 {
+  switch u32(d.kind) {
+    case 1u: {
+      return petalAt(p, d.petal);
+    }
+    case 2u: {
+      return max(petalAt(p, d.petal), petalAt(nextCopy(p, d.count), d.petal));
+    }
+    default: {
+      return length(p) - 1.0;
+    }
+  }
+}
+
+@compute @workgroup_size(1)
+fn main() {
+  for (var i = 0u; i < arrayLength(&drawings); i++) {
+    let d = drawings[i];
+    result[i] = shape(d, d.center);
+  }
+}
+)",
+                                                           "main");
+
+    // color, kind, center, pointing, size, count, extra, then the petal:
+    // middle, halfWidth, halfLength, soft, tip.
+    const std::vector<float> drawings = {
+        0, 0, 0, 1, 0, 0.5, 0, -1, 1, 8, 0, 0.5, 0.24, 0.42, 0, 0,     // petal, no tip
+        0, 0, 0, 1, 0, 0.5, 0, -1, 1, 8, 0, 0.5, 0.24, 0.42, 0, 0.08,  // petal, with a tip
+        0, 0, 0, 2, 0, 0.5, 0, -1, 1, 8, 0, 0.5, 0.24, 0.42, 0, 0.08,  // overlap
+        0, 0, 0, 0, 3, 4,   0, -1, 1, 8, 0, 0.5, 0.24, 0.42, 0, 0,     // disc
+    };
+    wgpu::Buffer input = utils::CreateBufferFromData(
+        device, drawings.data(), drawings.size() * sizeof(float), wgpu::BufferUsage::Storage);
+    wgpu::Buffer output = CreateBuffer(4);
+    wgpu::BindGroup bindGroup =
+        utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0), {{0, input}, {1, output}});
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+    pass.SetPipeline(pipeline);
+    pass.SetBindGroup(0, bindGroup);
+    pass.DispatchWorkgroups(1);
+    pass.End();
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    const std::array<float, 4> expected = {-0.24f, -0.2412f, 0.128964f, 4.0f};
+    EXPECT_BUFFER_FLOAT_RANGE_TOLERANCE_EQ(expected.data(), output, 0, expected.size(), 1e-3f);
+}
+
+// Regression test for crbug.com/600081564: Adreno 8xx ignores the layout of structs and arrays that
+// are loaded from a storage buffer and passed to a function, and reads the wrong members.
+TEST_P(ShaderTests, StorageStructPassedByValueLayout) {
+    wgpu::ComputePipeline pipeline = CreateComputePipeline(R"(
+struct Packed {
+  a: vec3f,
+  b: f32,
+  c: vec2f,
+  d: f32,
+  e: f32,
+}
+
+struct Padded {
+  @size(16) a: f32,
+  b: f32,
+  @align(16) c: f32,
+}
+
+struct Input {
+  packed: Packed,
+  padded: Padded,
+  elements: array<Packed, 2>,
+}
+
+@group(0) @binding(0) var<storage, read> input: Input;
+@group(0) @binding(1) var<storage, read_write> result: array<vec4f, 3>;
+
+fn readPacked(p: Packed) -> vec4f {
+  return vec4f(p.b, p.c.x, p.d, p.e);
+}
+
+fn readPadded(p: Padded) -> vec4f {
+  return vec4f(p.a, p.b, p.c, 0);
+}
+
+fn readElements(e: array<Packed, 2>) -> vec4f {
+  return vec4f(e[0].b, e[0].e, e[1].a.x, e[1].b);
+}
+
+@compute @workgroup_size(1)
+fn main() {
+  result[0] = readPacked(input.packed);
+  result[1] = readPadded(input.padded);
+  result[2] = readElements(input.elements);
+}
+)",
+                                                           "main");
+
+    // Each float is its own index.
+    std::vector<float> data(36);
+    std::iota(data.begin(), data.end(), 0.0f);
+    wgpu::Buffer input = utils::CreateBufferFromData(
+        device, data.data(), data.size() * sizeof(float), wgpu::BufferUsage::Storage);
+    wgpu::Buffer output = CreateBuffer(12);
+    wgpu::BindGroup bindGroup =
+        utils::MakeBindGroup(device, pipeline.GetBindGroupLayout(0), {{0, input}, {1, output}});
+
+    wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    wgpu::ComputePassEncoder pass = encoder.BeginComputePass();
+    pass.SetPipeline(pipeline);
+    pass.SetBindGroup(0, bindGroup);
+    pass.DispatchWorkgroups(1);
+    pass.End();
+    wgpu::CommandBuffer commands = encoder.Finish();
+    queue.Submit(1, &commands);
+
+    const std::array<float, 12> expected = {3, 4, 6, 7, 8, 12, 16, 0, 23, 27, 28, 31};
+    EXPECT_BUFFER_FLOAT_RANGE_EQ(expected.data(), output, 0, expected.size());
+}
+
 // Regression test for crbug.com/595106524: dead loop with nested switches in a large shader.
 TEST_P(ShaderTests, DeadLoopNestedSwitchLargeShader) {
     std::ostringstream wgsl;

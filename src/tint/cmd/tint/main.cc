@@ -178,6 +178,7 @@ struct Options {
     bool use_float_controls_32bit = false;
     bool use_float_controls_16bit = false;
     bool polyfill_nested_aggregate_construct = false;
+    bool polyfill_storage_aggregate_load = false;
     bool polyfill_bool_vec_construct = false;
     bool disguise_transpose_matrix_multiply = false;
     bool split_large_blocks = false;
@@ -552,6 +553,11 @@ subgroup uniformity violations that may be produced)",
         Default{false});
     TINT_DEFER(opts->polyfill_nested_aggregate_construct =
                    *polyfill_nested_aggregate_construct.value);
+
+    auto& polyfill_storage_aggregate_load = options.Add<BoolOption>(
+        "polyfill-storage-aggregate-load",
+        "Load structs from storage buffers member by member (SPIR-V only)", Default{false});
+    TINT_DEFER(opts->polyfill_storage_aggregate_load = *polyfill_storage_aggregate_load.value);
 
     auto& polyfill_bool_vec_construct = options.Add<BoolOption>(
         "polyfill-bool-vec-construct",
@@ -1199,6 +1205,8 @@ std::string Disassemble(const std::vector<uint32_t>& data) {
     gen_options.workarounds.polyfill_bool_vec_dynamic_load = options.polyfill_bool_vec_dynamic_load;
     gen_options.workarounds.polyfill_nested_aggregate_construct =
         options.polyfill_nested_aggregate_construct;
+    gen_options.workarounds.polyfill_storage_aggregate_load =
+        options.polyfill_storage_aggregate_load;
     gen_options.workarounds.polyfill_bool_vec_construct = options.polyfill_bool_vec_construct;
     gen_options.workarounds.polyfill_pow = options.polyfill_pow;
     gen_options.workarounds.disguise_transpose_matrix_multiply =

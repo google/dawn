@@ -96,6 +96,7 @@ struct FuzzedOptions {
     bool guard_sample_rate_fragment_shaders;
     bool guard_subgroup_fragment_shaders;
     bool polyfill_nested_aggregate_construct;
+    bool polyfill_storage_aggregate_load;
     bool polyfill_pow;
     bool fork_explicit_layout_matrix_structs;
     bool guard_control_flow_conditions;
@@ -149,6 +150,7 @@ struct FuzzedOptions {
                  guard_sample_rate_fragment_shaders,
                  guard_subgroup_fragment_shaders,
                  polyfill_nested_aggregate_construct,
+                 polyfill_storage_aggregate_load,
                  polyfill_pow,
                  fork_explicit_layout_matrix_structs,
                  guard_control_flow_conditions,
@@ -438,6 +440,8 @@ Result<SuccessType> IRFuzzer(core::ir::Module& module,
         fuzzed_options.guard_subgroup_fragment_shaders;
     options.workarounds.polyfill_nested_aggregate_construct =
         fuzzed_options.polyfill_nested_aggregate_construct;
+    options.workarounds.polyfill_storage_aggregate_load =
+        fuzzed_options.polyfill_storage_aggregate_load;
     options.workarounds.polyfill_pow = fuzzed_options.polyfill_pow;
     options.workarounds.fork_explicit_layout_matrix_structs =
         fuzzed_options.fork_explicit_layout_matrix_structs;

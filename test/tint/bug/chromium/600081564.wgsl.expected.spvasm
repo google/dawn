@@ -1,0 +1,158 @@
+; SPIR-V
+; Version: 1.3
+; Generator: Google Tint Compiler; 1
+; Bound: 88
+; Schema: 0
+               OpCapability Shader
+         %45 = OpExtInstImport "GLSL.std.450"
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+               OpMemberName %Outer_tint_explicit_layout 0 "c"
+               OpMemberName %Inner 0 "a"
+               OpMemberName %Inner 1 "b"
+               OpName %Inner "Inner"
+               OpMemberName %Outer_tint_explicit_layout 1 "inner"
+               OpMemberName %Outer_tint_explicit_layout 2 "elements"
+               OpName %Outer_tint_explicit_layout "Outer_tint_explicit_layout"
+               OpMemberName %input_block_tint_explicit_layout 0 "inner"
+               OpName %input_block_tint_explicit_layout "input_block_tint_explicit_layout"
+               OpMemberName %output_block 0 "inner"
+               OpName %output_block "output_block"
+               OpName %read_inner "read_inner"
+               OpName %i "i"
+               OpName %read_outer "read_outer"
+               OpMemberName %Outer 0 "c"
+               OpMemberName %Outer 1 "inner"
+               OpMemberName %Outer 2 "elements"
+               OpName %Outer "Outer"
+               OpName %o "o"
+               OpName %main "main"
+               OpName %idx "idx"
+               OpMemberDecorate %Outer_tint_explicit_layout 0 Offset 0
+               OpMemberDecorate %Inner 0 Offset 0
+               OpMemberDecorate %Inner 1 Offset 12
+               OpMemberDecorate %Outer_tint_explicit_layout 1 Offset 16
+               OpDecorate %_arr_Inner_uint_2 ArrayStride 16
+               OpMemberDecorate %Outer_tint_explicit_layout 2 Offset 32
+               OpDecorate %_runtimearr_Outer_tint_explicit_layout ArrayStride 64
+               OpMemberDecorate %input_block_tint_explicit_layout 0 Offset 0
+               OpDecorate %input_block_tint_explicit_layout Block
+               OpDecorate %1 DescriptorSet 0
+               OpDecorate %1 Binding 0
+               OpDecorate %1 NonWritable
+               OpMemberDecorate %output_block 0 Offset 0
+               OpDecorate %output_block Block
+               OpDecorate %12 DescriptorSet 0
+               OpDecorate %12 Binding 1
+               OpDecorate %12 Coherent
+      %float = OpTypeFloat 32
+    %v3float = OpTypeVector %float 3
+      %Inner = OpTypeStruct %v3float %float
+       %uint = OpTypeInt 32 0
+     %uint_2 = OpConstant %uint 2
+%_arr_Inner_uint_2 = OpTypeArray %Inner %uint_2
+%Outer_tint_explicit_layout = OpTypeStruct %float %Inner %_arr_Inner_uint_2
+%_runtimearr_Outer_tint_explicit_layout = OpTypeRuntimeArray %Outer_tint_explicit_layout
+%input_block_tint_explicit_layout = OpTypeStruct %_runtimearr_Outer_tint_explicit_layout
+%_ptr_StorageBuffer_input_block_tint_explicit_layout = OpTypePointer StorageBuffer %input_block_tint_explicit_layout
+          %1 = OpVariable %_ptr_StorageBuffer_input_block_tint_explicit_layout StorageBuffer
+%output_block = OpTypeStruct %float
+%_ptr_StorageBuffer_output_block = OpTypePointer StorageBuffer %output_block
+         %12 = OpVariable %_ptr_StorageBuffer_output_block StorageBuffer
+         %17 = OpTypeFunction %float %Inner
+%_arr_Inner_uint_2_0 = OpTypeArray %Inner %uint_2
+      %Outer = OpTypeStruct %float %Inner %_arr_Inner_uint_2_0
+         %26 = OpTypeFunction %float %Outer
+       %void = OpTypeVoid
+         %36 = OpTypeFunction %void
+%_ptr_StorageBuffer__runtimearr_Outer_tint_explicit_layout = OpTypePointer StorageBuffer %_runtimearr_Outer_tint_explicit_layout
+     %uint_0 = OpConstant %uint 0
+     %uint_1 = OpConstant %uint 1
+%_ptr_StorageBuffer_Outer_tint_explicit_layout = OpTypePointer StorageBuffer %Outer_tint_explicit_layout
+%_ptr_Function_Outer = OpTypePointer Function %Outer
+         %50 = OpConstantNull %Outer
+%_ptr_StorageBuffer_float = OpTypePointer StorageBuffer %float
+%_ptr_Function_float = OpTypePointer Function %float
+%_ptr_StorageBuffer_v3float = OpTypePointer StorageBuffer %v3float
+%_ptr_Function_v3float = OpTypePointer Function %v3float
+%_ptr_StorageBuffer_float_0 = OpTypePointer StorageBuffer %float
+%_ptr_Function_uint = OpTypePointer Function %uint
+       %bool = OpTypeBool
+ %read_inner = OpFunction %float None %17
+          %i = OpFunctionParameter %Inner
+         %18 = OpLabel
+         %19 = OpCompositeExtract %float %i 0 0
+         %20 = OpCompositeExtract %float %i 1
+         %21 = OpFAdd %float %19 %20
+               OpReturnValue %21
+               OpFunctionEnd
+ %read_outer = OpFunction %float None %26
+          %o = OpFunctionParameter %Outer
+         %27 = OpLabel
+         %28 = OpCompositeExtract %float %o 0
+         %29 = OpCompositeExtract %Inner %o 1
+         %30 = OpFunctionCall %float %read_inner %29
+         %31 = OpFAdd %float %28 %30
+         %32 = OpCompositeExtract %float %o 2 1 1
+         %33 = OpFAdd %float %31 %32
+               OpReturnValue %33
+               OpFunctionEnd
+       %main = OpFunction %void None %36
+         %37 = OpLabel
+         %48 = OpVariable %_ptr_Function_Outer Function
+        %idx = OpVariable %_ptr_Function_uint Function
+         %38 = OpAccessChain %_ptr_StorageBuffer__runtimearr_Outer_tint_explicit_layout %1 %uint_0
+         %41 = OpArrayLength %uint %1 0
+         %42 = OpISub %uint %41 %uint_1
+         %44 = OpExtInst %uint %45 UMin %uint_1 %42
+         %46 = OpAccessChain %_ptr_StorageBuffer_Outer_tint_explicit_layout %1 %uint_0 %44
+               OpStore %48 %50
+         %51 = OpAccessChain %_ptr_StorageBuffer_float %46 %uint_0
+         %53 = OpAccessChain %_ptr_Function_float %48 %uint_0
+         %55 = OpLoad %float %51 None
+               OpStore %53 %55 None
+         %56 = OpAccessChain %_ptr_StorageBuffer_v3float %46 %uint_1 %uint_0
+         %58 = OpAccessChain %_ptr_Function_v3float %48 %uint_1 %uint_0
+         %60 = OpLoad %v3float %56 None
+               OpStore %58 %60 None
+         %61 = OpAccessChain %_ptr_StorageBuffer_float %46 %uint_1 %uint_1
+         %62 = OpAccessChain %_ptr_Function_float %48 %uint_1 %uint_1
+         %63 = OpLoad %float %61 None
+               OpStore %62 %63 None
+               OpBranch %64
+         %64 = OpLabel
+               OpStore %idx %uint_0
+               OpBranch %67
+         %67 = OpLabel
+               OpLoopMerge %68 %66 None
+               OpBranch %65
+         %65 = OpLabel
+         %75 = OpLoad %uint %idx None
+         %76 = OpUGreaterThanEqual %bool %75 %uint_2
+               OpSelectionMerge %78 None
+               OpBranchConditional %76 %79 %78
+         %79 = OpLabel
+               OpBranch %68
+         %78 = OpLabel
+         %80 = OpAccessChain %_ptr_StorageBuffer_v3float %46 %uint_2 %75 %uint_0
+         %81 = OpAccessChain %_ptr_Function_v3float %48 %uint_2 %75 %uint_0
+         %82 = OpLoad %v3float %80 None
+               OpStore %81 %82 None
+         %83 = OpAccessChain %_ptr_StorageBuffer_float %46 %uint_2 %75 %uint_1
+         %84 = OpAccessChain %_ptr_Function_float %48 %uint_2 %75 %uint_1
+         %85 = OpLoad %float %83 None
+               OpStore %84 %85 None
+               OpBranch %66
+         %66 = OpLabel
+         %86 = OpLoad %uint %idx None
+         %87 = OpIAdd %uint %86 %uint_1
+               OpStore %idx %87 None
+               OpBranch %67
+         %68 = OpLabel
+         %69 = OpLoad %Outer %48 None
+         %70 = OpFunctionCall %float %read_outer %69
+         %71 = OpAccessChain %_ptr_StorageBuffer_float_0 %12 %uint_0
+               OpStore %71 %70 None
+               OpReturn
+               OpFunctionEnd

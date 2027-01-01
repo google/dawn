@@ -1127,6 +1127,12 @@ void PhysicalDevice::SetupBackendDeviceToggles(dawn::platform::Platform* platfor
         // TODO(crbug.com/590811404): Gate this on driver version once a fixed driver is available.
         deviceToggles->Default(Toggle::VulkanPolyfillNestedAggregateConstruct, true);
 
+        // crbug.com/600081564: Adreno 8xx's shader compiler ignores the explicit layout of structs
+        // and arrays that are loaded from a storage buffer and passed to a function. It reads
+        // members from the wrong offsets, fails, or allocates memory without bound.
+        // TODO(crbug.com/600081564): Gate this on driver version once a fixed driver is available.
+        deviceToggles->Default(Toggle::VulkanPolyfillStorageAggregateLoad, IsAdreno8xx());
+
         // crbug.com/592333142: Qualcomm's shader compiler crashes on some pow() calls.
         // TODO(crbug.com/593149887): Gate this on driver version once a fixed driver is available.
         deviceToggles->Default(Toggle::PolyfillPow, true);
@@ -1755,6 +1761,11 @@ bool PhysicalDevice::IsAdreno6xx() const {
 bool PhysicalDevice::IsAdreno7xx() const {
     return gpu_info::IsQualcommPCIAdreno7xx(GetVendorId(), GetDeviceId()) ||
            gpu_info::IsQualcommACPIAdreno7xx(GetVendorId(), GetDeviceId());
+}
+
+bool PhysicalDevice::IsAdreno8xx() const {
+    return gpu_info::IsQualcommPCIAdreno8xx(GetVendorId(), GetDeviceId()) ||
+           gpu_info::IsQualcommACPIAdreno8xx(GetVendorId(), GetDeviceId());
 }
 
 bool PhysicalDevice::IsPixel10() const {

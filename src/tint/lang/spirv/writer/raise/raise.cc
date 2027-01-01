@@ -71,6 +71,7 @@
 #include "src/tint/lang/spirv/writer/raise/pass_matrix_by_pointer.h"
 #include "src/tint/lang/spirv/writer/raise/polyfill_bool_vec_construct.h"
 #include "src/tint/lang/spirv/writer/raise/polyfill_nested_aggregate_construct.h"
+#include "src/tint/lang/spirv/writer/raise/polyfill_storage_aggregate_load.h"
 #include "src/tint/lang/spirv/writer/raise/remove_unreachable_in_loop_continuing.h"
 #include "src/tint/lang/spirv/writer/raise/replace_unsigned_compare_zero.h"
 #include "src/tint/lang/spirv/writer/raise/resource_table_helper.h"
@@ -387,6 +388,12 @@ Result<SuccessType> Raise(core::ir::Module& module, const Options& options) {
     // struct, as SPIR-V requires push constant variables to be typed as a struct. Storage and
     // uniform variables already carry a block struct from the earlier run and are left untouched.
     TINT_CHECK_RESULT(core::ir::transform::BlockDecoratedStructs(module));
+
+    // PolyfillStorageAggregateLoad must come after DecomposeAccess, and before
+    // ForkExplicitLayoutTypes as it introduces function-scope variables.
+    if (options.workarounds.polyfill_storage_aggregate_load) {
+        TINT_CHECK_RESULT(raise::PolyfillStorageAggregateLoad(module));
+    }
 
     // PolyfillNestedAggregateConstruct must come before ForkExplicitLayoutTypes so any newly
     // created function-scope variables are considered when deciding whether types need to be
