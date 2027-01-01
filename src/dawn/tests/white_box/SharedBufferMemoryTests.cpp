@@ -1095,6 +1095,24 @@ TEST_P(SharedBufferMemoryTests, CreateBufferFakeOOM) {
     Check(false, true, &descriptor);
 }
 
+// Regression test: dropping the last reference to an imported buffer with a pending
+// Queue::WriteBuffer before submitting must keep the buffer alive until command list execution.
+TEST_P(SharedBufferMemoryTests, WriteBufferThenReleaseBeforeSubmit) {
+    wgpu::SharedBufferMemory memory =
+        GetParam().mBackend->CreateSharedBufferMemory(device, kStorageUsages, kBufferSize);
+    wgpu::Buffer buffer = memory.CreateBuffer();
+
+    wgpu::SharedBufferMemoryBeginAccessDescriptor beginAccessDesc = {};
+    beginAccessDesc.initialized = true;
+    ASSERT_EQ(memory.BeginAccess(buffer, &beginAccessDesc), wgpu::Status::Success);
+
+    queue.WriteBuffer(buffer, 0, &kBufferData, kBufferSize);
+    buffer = nullptr;
+
+    queue.Submit(0, nullptr);
+    WaitForAllOperations();
+}
+
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(SharedBufferMemoryTests);
 
 }  // anonymous namespace
