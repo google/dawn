@@ -1405,11 +1405,7 @@ void TextureBase::DestroyImpl(DestroyReason reason) {
 
     mState.destroyed = true;
 
-    // Drop all the cache references to TextureViews.
-    mTextureViewCache = nullptr;
-
-    // Clear the default view associated with the texture.
-    mDefaultView = nullptr;
+    ClearCachedViews();
 
     // Destroy all of the views associated with the texture as well.
     mTextureViews.Destroy(DestroyReason::EarlyDestroy);
@@ -1441,15 +1437,23 @@ void TextureBase::WillAddFirstExternalRef() {
     // created for internal uses, such as workarounds, from being kept alive by the views in the
     // cache.
     if (!IsError()) {
-        mTextureViewCache = std::make_unique<TextureViewCache>(kDefaultTextureViewCacheCapacity);
+        mCachedViews->cache = AcquireRef(new TextureViewCache(kDefaultTextureViewCacheCapacity));
     }
 }
 
 void TextureBase::WillDropLastExternalRef() {
+    // Dropping the cached references can destroy TextureViews, which needs the device lock.
+    auto deviceGuard = GetDevice()->GetGuard();
+
     // Drop all the additional references to TextureViews that we were holding as a part of the
     // cache.
-    mTextureViewCache = nullptr;
-    mDefaultView = nullptr;
+    ClearCachedViews();
+}
+
+void TextureBase::ClearCachedViews() {
+    // The references are released when `cachedViews` goes out of scope, after unlocking.
+    CachedViews cachedViews =
+        mCachedViews.Use([](auto views) { return std::exchange(*views, CachedViews{}); });
 }
 
 std::string TextureBase::GetSizeLabel() const {
@@ -1786,6 +1790,9 @@ ApiObjectList* TextureBase::GetViewTrackingList() {
 
 TextureViewBase* TextureBase::APICreateView(const TextureViewDescriptor* descriptor) {
     DeviceBase* device = GetDevice();
+    // Creating the backend view uses the backend texture, so it needs the same synchronization as
+    // destroying it.
+    auto deviceGuard = UseDeviceGuardForDestroy();
 
     Ref<TextureViewBase> result;
     if (device->ConsumedError(CreateView(descriptor), &result, "calling %s.CreateView(%s).", this,
@@ -1844,17 +1851,23 @@ uint64_t TextureBase::ComputeEstimatedByteSize() const {
 }
 
 ResultOrUnknownError<Ref<TextureViewBase>> TextureBase::GetOrCreateDefaultView() {
-    // Texture view caching is not enabled, so don't cache the default view.
-    if (!mTextureViewCache) {
-        return GetDevice()->CreateTextureView(this, nullptr);
+    Ref<TextureViewBase> defaultView = mCachedViews->defaultView;
+    if (defaultView) {
+        return defaultView;
     }
 
     // Lazily initialize and cache a default view when asked for it.
-    if (!mDefaultView) {
-        DAWN_TRY_ASSIGN(mDefaultView, GetDevice()->CreateTextureView(this, nullptr));
-    }
-    DAWN_CHECK(mDefaultView);
-    return mDefaultView;
+    DAWN_TRY_ASSIGN(defaultView, GetDevice()->CreateTextureView(this, nullptr));
+    DAWN_CHECK(defaultView);
+
+    return mCachedViews.Use([&](auto views) {
+        // Don't cache the default view if texture view caching is not enabled, or if another thread
+        // already cached one.
+        if (views->cache && !views->defaultView) {
+            views->defaultView = defaultView;
+        }
+        return views->defaultView ? views->defaultView : defaultView;
+    });
 }
 
 std::optional<DeviceGuard> TextureBase::UseDeviceGuardForDestroy() {

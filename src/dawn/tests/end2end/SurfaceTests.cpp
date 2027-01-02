@@ -37,6 +37,7 @@
 #include "src/dawn/tests/DawnTest.h"
 #include "src/dawn/utils/ComboRenderBundleEncoderDescriptor.h"
 #include "src/dawn/utils/ComboRenderPipelineDescriptor.h"
+#include "src/dawn/utils/TestUtils.h"
 #include "src/dawn/utils/WGPUHelpers.h"
 #include "webgpu/webgpu_glfw.h"
 
@@ -933,6 +934,47 @@ TEST_P(SurfaceTests, ConfigureWithViewFormats) {
     surface.Present();
 }
 
+class SurfaceMultithreadTests : public SurfaceTests {
+  protected:
+    std::vector<wgpu::FeatureName> GetRequiredFeatures() override {
+        // TODO(crbug.com/dawn/1678): DawnWire doesn't support thread safe API yet.
+        if (UsesWire()) {
+            return {};
+        }
+        return {wgpu::FeatureName::ImplicitDeviceSynchronization};
+    }
+};
+
+// Test that dropping the last external reference to the current texture on one thread while the
+// swapchain destroys that texture on another thread works. Both clear the texture's view cache.
+TEST_P(SurfaceMultithreadTests, ReleaseCurrentTextureWhileReconfiguring) {
+    // TODO(crbug.com/500793592): Causes cascading failures on Windows 11/AMD
+    // RX 5500 XT w/ backend validation.
+    DAWN_SUPPRESS_TEST_IF(IsWindows11() && IsAMD() && IsVulkan() && IsBackendValidationEnabled());
+
+    // TODO(crbug.com/500766623): Fails due to backend validation errors on
+    // Windows 11/AMD RX 5500 XT w/ D3D12.
+    DAWN_SUPPRESS_TEST_IF(IsWindows11() && IsAMD() && IsD3D12() && IsBackendValidationEnabled());
+
+    wgpu::Surface surface = CreateTestSurface();
+    wgpu::SurfaceConfiguration config = GetPreferredConfiguration(surface);
+    surface.Configure(&config);
+
+    for (uint32_t i = 0; i < 20; ++i) {
+        wgpu::SurfaceTexture surfaceTexture;
+        surface.GetCurrentTexture(&surfaceTexture);
+        ASSERT_NE(nullptr, surfaceTexture.texture.Get());
+
+        // Populate both the cached default view and the view cache.
+        wgpu::TextureView view = surfaceTexture.texture.CreateView();
+
+        // Reconfiguring detaches the previous swapchain, which destroys its current texture.
+        utils::RunInParallel(
+            1, [&](uint32_t) { surfaceTexture.texture = nullptr; },
+            [&] { surface.Configure(&config); });
+    }
+}
+
 // TODO(crbug.com/465183957): Implement swap chain for WebGPUBackend.
 DAWN_INSTANTIATE_TEST(SurfaceTests,
                       D3D11Backend(),
@@ -943,6 +985,13 @@ DAWN_INSTANTIATE_TEST(SurfaceTests,
                       OpenGLESBackend(),
                       VulkanBackend(),
                       WebGPUBackend());
+
+// TODO(crbug.com/451928481): multithread support in GL is incomplete.
+DAWN_INSTANTIATE_TEST(SurfaceMultithreadTests,
+                      D3D11Backend(),
+                      D3D12Backend(),
+                      MetalBackend(),
+                      VulkanBackend());
 
 }  // anonymous namespace
 }  // namespace dawn
