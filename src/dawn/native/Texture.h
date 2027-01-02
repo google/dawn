@@ -35,6 +35,9 @@
 #include "absl/container/flat_hash_set.h"
 #include "partition_alloc/pointers/raw_ref.h"
 #include "src/dawn/common/LRUCache.h"
+#include "src/dawn/common/MutexProtected.h"
+#include "src/dawn/common/Ref.h"
+#include "src/dawn/common/RefCounted.h"
 #include "src/dawn/common/RefCountedWithExternalCount.h"
 #include "src/dawn/common/WeakRef.h"
 #include "src/dawn/common/ityp_array.h"
@@ -327,14 +330,30 @@ class TextureBase : public RefCountedWithExternalCount<SharedResource>, public C
     TextureState mState;
     wgpu::TextureFormat mFormatEnumForReflection = wgpu::TextureFormat::Undefined;
 
-    Ref<TextureViewBase> mDefaultView;
     // Textures track texture views created from them so that they can be destroyed when the texture
     // is destroyed.
     ApiObjectList mTextureViews;
 
-    using TextureViewCache =
-        LRUCache<TextureViewQuery, Ref<TextureViewBase>, TextureViewCacheFuncs>;
-    std::unique_ptr<TextureViewCache> mTextureViewCache;
+    // The cache is ref-counted so that a CreateView() that started using it can finish even if the
+    // texture concurrently stops caching views.
+    class TextureViewCache
+        : public RefCounted,
+          public LRUCache<TextureViewQuery, Ref<TextureViewBase>, TextureViewCacheFuncs> {
+      public:
+        using LRUCache::LRUCache;
+    };
+    struct CachedViews {
+        // Null when view caching is disabled, in which case defaultView is null as well.
+        Ref<TextureViewCache> cache;
+        Ref<TextureViewBase> defaultView;
+    };
+    // Drops all the references to TextureViews held by the caches, and disables caching.
+    void ClearCachedViews();
+
+    // The lock only protects the references themselves and must not be held while creating or
+    // releasing views. The device lock isn't enough because some backends don't acquire it in
+    // APIDestroy(), see UseDeviceGuardForDestroy().
+    MutexProtected<CachedViews> mCachedViews;
 
     absl::flat_hash_set<WeakRef<ResourceTableBase>> mResourceTableUses;
 
@@ -354,11 +373,12 @@ ResultOrUnknownError<Ref<TextureViewBase>> TextureBase::GetOrCreateViewFromCache
 
     // Skip the cache when not present, but also for Vulkan YCbCr textures that don't have all their
     // info unpacked in the TextureViewQuery.
-    if (!mTextureViewCache || desc.Has<YCbCrVkDescriptor>()) {
+    Ref<TextureViewCache> cache = mCachedViews->cache;
+    if (!cache || desc.Has<YCbCrVkDescriptor>()) {
         return createFn(query);
     }
 
-    return mTextureViewCache->GetOrCreate(query, createFn);
+    return cache->GetOrCreate(query, createFn);
 }
 
 class TextureViewBase : public ApiObjectBase, public CmdRefed {

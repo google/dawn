@@ -1158,6 +1158,73 @@ TEST_P(MultithreadTests, DestroyTextureAndViewsAtSameTime) {
     }
 }
 
+// Test that creating TextureViews on several threads while the Texture is destroyed on another
+// thread works. There was a data race on the Texture's view cache here previously.
+TEST_P(MultithreadTests, CreateViewAndDestroyTextureAtSameTime) {
+    // More layers than the view cache can hold so that views also get evicted.
+    constexpr uint32_t kNumLayers = 8;
+    constexpr uint32_t kNumViewThreads = 8;
+    constexpr uint32_t kNumThreads = kNumViewThreads + 1;
+    constexpr uint32_t kNumViewsPerThread = 10;
+
+    for (uint32_t j = 0; j < 50; ++j) {
+        wgpu::TextureDescriptor texDescriptor = {};
+        texDescriptor.size = {1, 1, kNumLayers};
+        texDescriptor.format = wgpu::TextureFormat::RGBA8Unorm;
+        texDescriptor.usage =
+            wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::RenderAttachment;
+        wgpu::Texture texture = device.CreateTexture(&texDescriptor);
+
+        // Wait for all threads to be ready to create views and destroy the Texture at the same
+        // time.
+        // TODO(kylechar): std::latch would be much simpler here but MSVC bots fail to run
+        // dawn_end2end_tests when it's used.
+        std::mutex mutex;
+        std::condition_variable cv;
+        uint32_t waiting = kNumThreads;
+
+        utils::RunInParallel(kNumThreads, [&](uint32_t id) {
+            bool notify = false;
+            {
+                std::lock_guard lock(mutex);
+                if (--waiting == 0) {
+                    notify = true;
+                }
+            }
+            if (notify) {
+                cv.notify_all();
+            } else {
+                std::unique_lock lock(mutex);
+                cv.wait(lock, [&waiting]() { return waiting == 0; });
+            }
+
+            if (id == 0) {
+                texture.Destroy();
+                return;
+            }
+
+            for (uint32_t i = 0; i < kNumViewsPerThread; ++i) {
+                // The default view is cached separately from the other views.
+                EXPECT_NE(nullptr, texture.CreateView().Get());
+
+                // All threads use the same descriptor, so this mostly hits the cache.
+                wgpu::TextureViewDescriptor viewDescriptor = {};
+                viewDescriptor.dimension = wgpu::TextureViewDimension::e2D;
+                viewDescriptor.baseArrayLayer = 0;
+                viewDescriptor.arrayLayerCount = 1;
+                EXPECT_NE(nullptr, texture.CreateView(&viewDescriptor).Get());
+
+                // Each thread cycles through the layers, so this mostly misses the cache.
+                viewDescriptor.baseArrayLayer = (id + i) % kNumLayers;
+                EXPECT_NE(nullptr, texture.CreateView(&viewDescriptor).Get());
+            }
+        });
+
+        // Creating a view of a destroyed Texture is valid, only using it in a submit is an error.
+        EXPECT_NE(nullptr, texture.CreateView().Get());
+    }
+}
+
 // Test that creating, labeling and using various objects in parallel works.
 TEST_P(MultithreadTests, SetLabelInParallel) {
     // TODO(crbug.com/451928481): multithread support in GL is incomplete
